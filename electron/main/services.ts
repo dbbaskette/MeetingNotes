@@ -202,6 +202,14 @@ export async function createServices(smokeRoot: string | null) {
       promptAfterMs: settings.get('silencePromptAfterS') * 1000,
       countdownMs: settings.get('silenceCountdownS') * 1000,
     }),
+    // Meeting boundaries: the next calendar meeting, or a long recording.
+    // Read on every check, like the silence policy.
+    getBoundaryPolicy: () => ({
+      calendarAware: settings.get('calendarAware'),
+      autoSplit: settings.get('autoSplitOnNextMeeting'),
+      countdownMs: settings.get('boundaryCountdownS') * 1000,
+      reminderAfterMs: settings.get('longRecordingReminderMin') * 60_000,
+    }),
     onAutoStop: (sessionId, silentForMs) =>
       logger.info('recording:auto-stop-silence', { sessionId, silentForMs }),
     onDiagnostic: (sessionId, diagnostic) => {

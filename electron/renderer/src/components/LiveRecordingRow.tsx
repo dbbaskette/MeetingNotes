@@ -11,6 +11,7 @@ import {
 } from '../lib/capture-health';
 import { liveCapture, useCapturePeaks, useCaptureSignals } from '../lib/live-capture';
 import { fmtCountdown, silencePrompts, useCountdownSeconds, useSilencePrompt } from '../lib/silence-prompt';
+import { boundaryPrompts, boundaryPromptText, useBoundaryPrompt } from '../lib/boundary-prompt';
 
 /** How long the "Confirm stop" state stays armed before reverting to the
  *  plain Stop button. Long enough for a deliberate second click, short
@@ -54,6 +55,9 @@ export function LiveRecordingRow({
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const silence = useSilencePrompt(sessionId);
   const silenceSeconds = useCountdownSeconds(silence?.autoStopAtMs ?? null);
+  const boundary = useBoundaryPrompt(sessionId);
+  const boundarySeconds = useCountdownSeconds(boundary?.autoActionAtMs ?? null);
+  const [answering, setAnswering] = useState<'split' | 'keep' | null>(null);
 
   const parsedStart = Date.parse(startedAt);
   // One 1 s tick (`nowMs`) drives both the elapsed label and capture health.
@@ -128,6 +132,16 @@ export function LiveRecordingRow({
     finally { if (mounted.current) setContinuing(false); }
   }
 
+  // Next meeting: the split itself runs in main (it saves this recording
+  // first); the new recording replaces this row when it starts.
+  async function answerBoundary(action: 'split' | 'keep'): Promise<void> {
+    if (operation.current) return;
+    setAnswering(action); setRestartError(null);
+    try { await boundaryPrompts.respond(sessionId, action); }
+    catch (error) { if (mounted.current) setRestartError(`Could not ${action === 'split' ? 'start a new recording' : 'keep recording'}: ${(error as Error).message}`); }
+    finally { if (mounted.current) setAnswering(null); }
+  }
+
   // Two-step stop: the first click arms a danger-styled "Confirm stop" that
   // auto-reverts after a few seconds; only a second click actually stops.
   function handleStopClick(): void {
@@ -183,6 +197,25 @@ export function LiveRecordingRow({
             {continuing ? 'Continuing…' : 'Continue recording'}
           </button>
           <button type="button" className="btn-danger px-2.5 py-1 text-xs" onClick={() => void stop()}>Stop now</button>
+        </div>
+      )}
+      {/* Next meeting: the calendar's next event started, or the recording
+          has run a long time. Main owns the countdown; when it runs out this
+          recording is saved and a new one starts. Silence takes precedence. */}
+      {boundary && !silence && !stopping && (
+        <div role="status" aria-live="polite" className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-status-processingBg text-ink text-xs font-medium px-3 py-2">
+          <Icon name="calendar" className="w-3.5 h-3.5 shrink-0" />
+          <span className="flex-1 min-w-[12rem]">
+            {answering === 'split' ? 'Saving this recording and starting a new one…'
+              : boundaryPromptText(boundary, elapsed !== null ? Math.floor(elapsed / 60) : 0, fmtCountdown(boundarySeconds))}
+          </span>
+          <button type="button" className="btn-secondary" disabled={answering !== null} onClick={() => void answerBoundary('split')}>
+            Start new recording
+          </button>
+          <button type="button" className="btn-secondary" disabled={answering !== null} onClick={() => void answerBoundary('keep')}>
+            {answering === 'keep' ? 'Keeping…' : 'Keep as one'}
+          </button>
+          <button type="button" className="btn-danger px-2.5 py-1 text-xs" disabled={answering !== null} onClick={() => void stop()}>Stop</button>
         </div>
       )}
       {health.state === 'checking' && !stopping && (

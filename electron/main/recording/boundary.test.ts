@@ -1,0 +1,376 @@
+import { EventEmitter } from 'node:events';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { RecordingSessionsRepo } from '../storage/recording-sessions-repo.js';
+import { CalendarService, type CalendarEventSnapshot } from '../calendar/service.js';
+import {
+  BOUNDARY_SPLIT_FAILED_REASON, BOUNDARY_SPLIT_REASON, BOUNDARY_STOP_REASON, RecordingManager,
+  type BoundaryPolicy, type BoundaryPrompt, type BoundarySplitOutcome, type SilencePolicy,
+} from './manager.js';
+import { BOUNDARY_CHECK_INTERVAL_MS, readBoundaryPolicy, sameCalendarEvent } from './boundary.js';
+
+const T0 = Date.parse('2026-12-03T10:00:00.000Z');
+const MIN = 60_000;
+const COUNTDOWN = 90_000;
+const iso = (ms: number): string => new Date(ms).toISOString();
+const event = (title: string, startMs: number, endMs: number, seriesId: string | null = null): CalendarEventSnapshot =>
+  ({ title, start: iso(startMs), end: iso(endMs), attendees: [], seriesId });
+const FIRST = event('Design review', T0, T0 + 30 * MIN);
+const NEXT = event('Weekly sync', T0 + 30 * MIN, T0 + 60 * MIN);
+
+function fakeRepo() {
+  const repo = {
+    insert: vi.fn(),
+    updateHelperPid: vi.fn(),
+    finalize: vi.fn(),
+    markError: vi.fn(),
+    setCalendarEvent: vi.fn(),
+    setTitleIfUnset: vi.fn(() => true),
+    findOpen: () => [],
+    findOrphaned: () => [],
+  };
+  return repo as typeof repo & RecordingSessionsRepo;
+}
+
+function fakeProcess() {
+  const stdout = Object.assign(new EventEmitter(), { setEncoding: () => {} });
+  const proc = Object.assign(new EventEmitter(), {
+    pid: 4242,
+    stdout,
+    stderr: { on: () => {}, setEncoding: () => {} },
+    kill: vi.fn((signal: string) => {
+      if (signal === 'SIGTERM') queueMicrotask(() => proc.emit('exit', 0));
+      return true;
+    }),
+  }) as unknown as ChildProcessWithoutNullStreams;
+  queueMicrotask(() => stdout.emit('data', '{"event":"started"}\n'));
+  return proc;
+}
+
+interface Options {
+  policy?: Partial<BoundaryPolicy>;
+  silence?: Partial<SilencePolicy>;
+  /** What the calendar says at the start of the recording. */
+  initial?: CalendarEventSnapshot | null;
+  /** Replaces the fake lookup (a real CalendarService, say). */
+  calendarEventAt?: (now: Date) => Promise<CalendarEventSnapshot | null>;
+  failSecondSpawn?: boolean;
+}
+
+async function recording(opts: Options = {}) {
+  vi.useFakeTimers();
+  vi.setSystemTime(T0);
+  const repo = fakeRepo(), onFinalized = vi.fn();
+  const procs: ChildProcessWithoutNullStreams[] = [];
+  const spawn = vi.fn((_cmd: string, args: string[]) => {
+    if (opts.failSecondSpawn && procs.length >= 1) throw new Error('helper missing');
+    const proc = fakeProcess();
+    procs.push(proc);
+    void args;
+    return proc;
+  });
+  const calendar = { now: opts.initial === undefined ? FIRST : opts.initial };
+  const eventAt = vi.fn(async (_now: Date) => calendar.now);
+  // Mutable on purpose: the manager must read it again, not remember it.
+  const policy: BoundaryPolicy = { calendarAware: true, autoSplit: true, countdownMs: COUNTDOWN, reminderAfterMs: 0, ...opts.policy };
+  const silence: SilencePolicy = { autoStopOnSilence: false, promptAfterMs: 120_000, countdownMs: 60_000, ...opts.silence };
+  const alive = { value: true };
+  const mgr = new RecordingManager({
+    helperPath: '/h', recordingsDir: '/synthetic', repo, spawn, onFinalized,
+    calendarEventAt: opts.calendarEventAt ?? eventAt,
+    getBoundaryPolicy: () => policy,
+    getSilencePolicy: () => silence,
+    isProcessAlive: () => alive.value,
+  });
+  const prompts: BoundaryPrompt[] = [], cleared: string[] = [], splits: BoundarySplitOutcome[] = [];
+  const states: [string, string, string | undefined][] = [];
+  mgr.on('boundary-prompt', (p) => prompts.push(p));
+  mgr.on('boundary-cleared', (id, reason) => cleared.push(`${id}:${reason}`));
+  mgr.on('boundary-split', (o) => splits.push(o));
+  mgr.on('state-change', (id, state, reason) => states.push([id, state, reason]));
+  // Never both prompts on screen at once.
+  const both = vi.fn();
+  mgr.on('boundary-prompt', () => { if (mgr.silenceState()) both(); });
+  mgr.on('silence-prompt', () => { if (mgr.boundaryState()) both(); });
+  const { sessionId } = await mgr.start({ targetPid: 77, targetLabel: 'Zoom', mic: true, groupId: 'g1', title: 'Picked title' });
+  const advance = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+  /** Move the clock to `ms` after the recording started. */
+  const at = (ms: number): Promise<unknown> => advance(T0 + ms - Date.now());
+  return { mgr, repo, spawn, procs, onFinalized, eventAt, calendar, policy, silence, alive, prompts, cleared, splits, states, both, sessionId, advance, at };
+}
+
+afterEach(() => { vi.useRealTimers(); });
+
+describe('meeting boundaries: the next calendar meeting', () => {
+  it('asks when a different event starts, then splits when nobody answers', async () => {
+    const t = await recording();
+    await t.at(29 * MIN);
+    expect(t.prompts).toEqual([]);
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    const prompt = { sessionId: t.sessionId, kind: 'calendar', nextTitle: 'Weekly sync', autoActionAtMs: T0 + 30 * MIN + COUNTDOWN };
+    expect(t.prompts).toEqual([prompt]);
+    expect(t.mgr.boundaryState()).toEqual(prompt);
+    // Asking changes nothing yet.
+    expect(t.mgr.state(t.sessionId)).toBe('recording');
+    expect(t.procs[0]!.kill).not.toHaveBeenCalled();
+
+    await t.advance(COUNTDOWN - 1);
+    expect(t.splits).toEqual([]);
+    await t.advance(1);
+    // The old recording was stopped and finalized normally...
+    expect(t.procs[0]!.kill).toHaveBeenCalledWith('SIGTERM');
+    expect(t.repo.finalize).toHaveBeenCalledWith(t.sessionId);
+    expect(t.onFinalized).toHaveBeenCalledWith(t.sessionId, expect.stringContaining(t.sessionId));
+    // ...before a new one started from the same source, mic and group, with no title.
+    expect(t.spawn).toHaveBeenCalledTimes(2);
+    expect(t.spawn.mock.calls[0]![1].slice(0, 3)).toEqual(['--pid', '77', '--mic']);
+    expect(t.spawn.mock.calls[1]![1].slice(0, 3)).toEqual(['--pid', '77', '--mic']);
+    expect(t.repo.finalize.mock.invocationCallOrder[0]!).toBeLessThan(t.spawn.mock.invocationCallOrder[1]!);
+    const [first, second] = t.repo.insert.mock.calls.map((c) => c[0] as { id: string; targetPid: number; targetLabel: string; groupId: string | null; title?: string });
+    expect(first).toMatchObject({ targetPid: 77, targetLabel: 'Zoom', groupId: 'g1', title: 'Picked title' });
+    expect(second).toMatchObject({ targetPid: 77, targetLabel: 'Zoom', groupId: 'g1' });
+    expect(second!.title).toBeUndefined();
+    const next = t.splits[0]!;
+    expect(next).toMatchObject({ oldSessionId: t.sessionId, automatic: true, kind: 'calendar', nextTitle: 'Weekly sync', result: 'started',
+      startInput: { targetPid: 77, targetLabel: 'Zoom', mic: true, groupId: 'g1' } });
+    const newId = (next as { sessionId: string }).sessionId;
+    expect(newId).toBe(second!.id);
+    expect(t.mgr.active().map((a) => [a.sessionId, a.state])).toEqual([[newId, 'recording']]);
+    expect(t.cleared).toEqual([`${t.sessionId}:split`]);
+    expect(t.states).toContainEqual([t.sessionId, 'idle', BOUNDARY_SPLIT_REASON]);
+    expect(t.mgr.boundaryState()).toBeNull();
+    // The new recording takes the new event's title through the normal lookup.
+    await t.advance(0);
+    expect(t.repo.setTitleIfUnset).toHaveBeenCalledWith(newId, 'Weekly sync');
+    // ...and is in that event, so it is not asked about it again.
+    await t.advance(10 * MIN);
+    expect(t.prompts).toHaveLength(1);
+    await t.mgr.stop(newId);
+  });
+
+  it('Start new recording splits at once, without waiting for the countdown', async () => {
+    const t = await recording();
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    await t.mgr.respondToBoundary(t.sessionId, 'split');
+    expect(t.splits).toHaveLength(1);
+    expect(t.splits[0]).toMatchObject({ automatic: false, result: 'started' });
+    expect(t.repo.finalize).toHaveBeenCalledWith(t.sessionId);
+    // A second answer (another window, the notification) does nothing.
+    await t.mgr.respondToBoundary(t.sessionId, 'split');
+    expect(t.spawn).toHaveBeenCalledTimes(2);
+    await t.mgr.stop((t.splits[0] as { sessionId: string }).sessionId);
+  });
+
+  it('never asks while the calendar shows the same event, or an event that has not started yet', async () => {
+    const t = await recording();
+    // Same event, details reformatted (seriesId and start decide).
+    t.calendar.now = { ...FIRST, attendees: ['Ann'] };
+    await t.at(20 * MIN);
+    // The next meeting shows up five minutes early in the lookup window.
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN - 1);
+    expect(t.prompts).toEqual([]);
+    expect(t.eventAt.mock.calls.length).toBeGreaterThan(25);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('ignores all-day events (through the real calendar lookup)', async () => {
+    const allDay = { title: 'Offsite', start: iso(T0 - 8 * 60 * MIN), end: iso(T0 + 16 * 60 * MIN), attendees: [], seriesId: null, allDay: true, declined: false };
+    const runner = vi.fn(async (args: string[]) => ({
+      stdout: args[1] === 'status' ? '{"status":"fullAccess"}' : JSON.stringify({ events: [allDay] }),
+    }));
+    const calendar = new CalendarService({ helperPath: '/h', enabled: () => true, runner });
+    const t = await recording({ calendarEventAt: (now) => calendar.eventAt(now) });
+    await t.at(45 * MIN);
+    expect(runner.mock.calls.some((c) => c[0][1] === 'events')).toBe(true);
+    expect(t.prompts).toEqual([]);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('never asks the calendar while calendar-aware recording is off', async () => {
+    const runner = vi.fn(async () => ({ stdout: '{"status":"fullAccess"}' }));
+    const calendar = new CalendarService({ helperPath: '/h', enabled: () => false, runner });
+    const lookup = vi.fn((now: Date) => calendar.eventAt(now));
+    const t = await recording({ policy: { calendarAware: false }, calendarEventAt: lookup });
+    await t.at(3 * 60 * MIN);
+    // Only the existing start-of-recording lookup, which is itself off.
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(runner).not.toHaveBeenCalled();
+    expect(t.prompts).toEqual([]);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('Keep as one: no second question about that event, and the recording carries on', async () => {
+    const t = await recording();
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    await t.mgr.respondToBoundary(t.sessionId, 'keep');
+    expect(t.cleared).toEqual([`${t.sessionId}:kept`]);
+    expect(t.mgr.boundaryState()).toBeNull();
+    await t.advance(COUNTDOWN + 20 * MIN);
+    expect(t.prompts).toHaveLength(1);
+    expect(t.splits).toEqual([]);
+    expect(t.mgr.state(t.sessionId)).toBe('recording');
+    // A third meeting is a new question.
+    t.calendar.now = event('Retro', T0 + 60 * MIN, T0 + 90 * MIN);
+    await t.at(61 * MIN);
+    expect(t.prompts.map((p) => p.nextTitle)).toEqual(['Weekly sync', 'Retro']);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('Stop ends the recording, says why, and starts nothing', async () => {
+    const t = await recording();
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    await t.mgr.respondToBoundary(t.sessionId, 'stop');
+    expect(t.cleared).toEqual([`${t.sessionId}:stopped`]);
+    expect(t.repo.finalize).toHaveBeenCalledTimes(1);
+    expect(t.states.at(-1)).toEqual([t.sessionId, 'idle', BOUNDARY_STOP_REASON]);
+    expect(t.mgr.active()).toEqual([]);
+    await t.advance(COUNTDOWN * 2);
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('with automatic splitting off, the question stays and nothing happens', async () => {
+    const t = await recording({ policy: { autoSplit: false } });
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    expect(t.prompts).toEqual([{ sessionId: t.sessionId, kind: 'calendar', nextTitle: 'Weekly sync', autoActionAtMs: null }]);
+    await t.advance(30 * MIN);
+    expect(t.splits).toEqual([]);
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+    expect(t.mgr.boundaryState()).not.toBeNull();
+    await t.mgr.stop(t.sessionId);
+    expect(t.cleared).toEqual([`${t.sessionId}:recording-ended`]);
+  });
+
+  it('turned off during the countdown: the expiry does nothing and the countdown is withdrawn', async () => {
+    const t = await recording();
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    t.policy.autoSplit = false;
+    await t.advance(COUNTDOWN);
+    expect(t.splits).toEqual([]);
+    expect(t.prompts.at(-1)).toEqual({ sessionId: t.sessionId, kind: 'calendar', nextTitle: 'Weekly sync', autoActionAtMs: null });
+    expect(t.mgr.state(t.sessionId)).toBe('recording');
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('a new recording that cannot start leaves the old one finalized and reports the error', async () => {
+    const t = await recording({ failSecondSpawn: true });
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN + COUNTDOWN);
+    expect(t.repo.finalize).toHaveBeenCalledWith(t.sessionId);
+    expect(t.onFinalized).toHaveBeenCalledTimes(1);
+    expect(t.splits).toEqual([expect.objectContaining({ result: 'start-failed', error: 'helper missing', oldSessionId: t.sessionId })]);
+    expect(t.states.at(-1)).toEqual([t.sessionId, 'idle', BOUNDARY_SPLIT_FAILED_REASON]);
+    expect(t.mgr.active()).toEqual([]);
+  });
+
+  it('when the recorded app has quit, only stops, and says so', async () => {
+    const t = await recording();
+    t.alive.value = false;
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN + COUNTDOWN);
+    expect(t.repo.finalize).toHaveBeenCalledTimes(1);
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+    expect(t.splits).toEqual([expect.objectContaining({ result: 'app-gone', targetLabel: 'Zoom' })]);
+    expect(t.states.at(-1)).toEqual([t.sessionId, 'idle', BOUNDARY_SPLIT_FAILED_REASON]);
+  });
+
+  it('withdraws the question when the recording ends another way', async () => {
+    const t = await recording();
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    t.procs[0]!.emit('exit', 1);
+    expect(t.cleared).toEqual([`${t.sessionId}:recording-ended`]);
+    expect(t.mgr.boundaryState()).toBeNull();
+    await t.advance(COUNTDOWN * 2);
+    expect(t.splits).toEqual([]);
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('the silence prompt takes precedence, and its automatic stop wins', async () => {
+    const t = await recording({ silence: { autoStopOnSilence: true, promptAfterMs: 2 * MIN, countdownMs: MIN } });
+    t.calendar.now = event('Weekly sync', T0 + MIN, T0 + 30 * MIN);
+    await t.at(MIN);
+    expect(t.prompts).toHaveLength(1);
+    // Two minutes of silence: the boundary question gives way.
+    await t.at(2 * MIN);
+    expect(t.cleared).toEqual([`${t.sessionId}:superseded`]);
+    expect(t.mgr.boundaryState()).toBeNull();
+    expect(t.mgr.silenceState()).not.toBeNull();
+    // The silence countdown stops the recording; no split ever happens.
+    await t.at(3 * MIN + COUNTDOWN);
+    expect(t.mgr.active()).toEqual([]);
+    expect(t.splits).toEqual([]);
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+    expect(t.prompts).toHaveLength(1);
+    expect(t.both).not.toHaveBeenCalled();
+  });
+});
+
+describe('meeting boundaries: the long-recording reminder', () => {
+  it('reminds once at the set length, and its expiry does nothing', async () => {
+    const t = await recording({ policy: { calendarAware: false, reminderAfterMs: 60 * MIN }, initial: null });
+    await t.at(60 * MIN - 1);
+    expect(t.prompts).toEqual([]);
+    await t.at(60 * MIN);
+    expect(t.prompts).toEqual([{ sessionId: t.sessionId, kind: 'reminder', nextTitle: null, autoActionAtMs: null }]);
+    await t.advance(3 * 60 * MIN);
+    expect(t.prompts).toHaveLength(1);
+    expect(t.splits).toEqual([]);
+    expect(t.mgr.state(t.sessionId)).toBe('recording');
+    await t.mgr.respondToBoundary(t.sessionId, 'keep');
+    await t.advance(3 * 60 * MIN);
+    expect(t.prompts).toHaveLength(1);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('is off at 0', async () => {
+    const t = await recording({ policy: { calendarAware: false, reminderAfterMs: 0 } });
+    await t.advance(8 * 60 * MIN);
+    expect(t.prompts).toEqual([]);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('the calendar question wins over a pending reminder', async () => {
+    const t = await recording({ policy: { reminderAfterMs: 20 * MIN } });
+    await t.at(20 * MIN);
+    expect(t.prompts.map((p) => p.kind)).toEqual(['reminder']);
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    expect(t.cleared).toEqual([`${t.sessionId}:superseded`]);
+    expect(t.prompts.map((p) => p.kind)).toEqual(['reminder', 'calendar']);
+    expect(t.mgr.boundaryState()?.kind).toBe('calendar');
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('a reminder split starts a new recording from the same source', async () => {
+    const t = await recording({ policy: { calendarAware: false, reminderAfterMs: 15 * MIN }, initial: null });
+    await t.at(15 * MIN);
+    await t.mgr.respondToBoundary(t.sessionId, 'split');
+    expect(t.splits).toEqual([expect.objectContaining({ kind: 'reminder', result: 'started', automatic: false })]);
+    await t.mgr.stop((t.splits[0] as { sessionId: string }).sessionId);
+  });
+});
+
+describe('boundary helpers', () => {
+  it('compares events by start and series, else by start and title', () => {
+    expect(sameCalendarEvent(FIRST, { ...FIRST, attendees: ['x'] })).toBe(true);
+    expect(sameCalendarEvent(FIRST, NEXT)).toBe(false);
+    expect(sameCalendarEvent({ ...FIRST, seriesId: 's' }, { ...FIRST, title: 'Renamed', seriesId: 's' })).toBe(true);
+    expect(sameCalendarEvent({ ...FIRST, seriesId: 's' }, { ...FIRST, seriesId: 't' })).toBe(false);
+    expect(sameCalendarEvent(FIRST, { ...FIRST, title: 'Other' })).toBe(false);
+  });
+
+  it('reads a missing or broken policy as the defaults', () => {
+    expect(readBoundaryPolicy()).toEqual({ calendarAware: false, autoSplit: true, countdownMs: 90_000, reminderAfterMs: 3_600_000 });
+    expect(readBoundaryPolicy(() => { throw new Error('db closed'); }).autoSplit).toBe(true);
+    expect(readBoundaryPolicy(() => ({ calendarAware: true, autoSplit: false, countdownMs: -1, reminderAfterMs: 0 })))
+      .toEqual({ calendarAware: true, autoSplit: false, countdownMs: 90_000, reminderAfterMs: 0 });
+    expect(BOUNDARY_CHECK_INTERVAL_MS).toBe(60_000);
+  });
+});

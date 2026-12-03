@@ -5,6 +5,11 @@ import { assertBackupIdle } from '../storage/backup-gate.js';
 import path from 'node:path';
 import type { RecordingSessionsRepo } from '../storage/recording-sessions-repo.js';
 import type { CalendarEventSnapshot } from '../calendar/service.js';
+import {
+  MeetingBoundaryWatcher, type BoundaryAction, type BoundaryClearReason, type BoundaryPolicy, type BoundaryPrompt,
+} from './boundary.js';
+
+export type { BoundaryAction, BoundaryClearReason, BoundaryPolicy, BoundaryPrompt } from './boundary.js';
 
 export type RecordingState = 'idle' | 'starting' | 'recording' | 'stopping' | 'error';
 
@@ -47,6 +52,18 @@ export const SILENCE_AUTO_STOP_REASON = 'Stopped automatically after audio went 
 /** A pending stop-or-continue prompt. `autoStopAtMs` is epoch milliseconds. */
 export interface SilencePrompt { sessionId: string; silentForMs: number; autoStopAtMs: number }
 export type SilenceClearReason = 'audio-resumed' | 'continued' | 'stopped' | 'auto-stopped';
+/** Reasons on the `idle` state change of a recording that a meeting
+ *  boundary ended. The renderer keeps hand-written twins (lib/boundary-prompt.ts). */
+export const BOUNDARY_SPLIT_REASON = 'Stopped to start a new recording for the next meeting';
+export const BOUNDARY_SPLIT_FAILED_REASON = 'Stopped for the next meeting, but a new recording could not start';
+export const BOUNDARY_STOP_REASON = 'Stopped when the meeting ended';
+/** What a split did. The old recording is always stopped and finalized
+ *  first; `started` names the new one. */
+export type BoundarySplitOutcome = { oldSessionId: string; automatic: boolean; kind: BoundaryPrompt['kind']; nextTitle: string | null } & (
+  | { result: 'started'; sessionId: string; startedAt: string; startInput: StartInput }
+  | { result: 'app-gone'; targetLabel: string }
+  | { result: 'start-failed'; error: string }
+  | { result: 'stop-failed'; error: string });
 
 export type RecordingLevelSource = 'mic' | 'system' | 'mixed';
 const CAPTURE_TIMING_FIELDS = ['sample_rate', 'channels', 'requested_frames', 'input_frames',
@@ -84,6 +101,9 @@ type LevelListener = (sessionId: string, source: RecordingLevelSource, peakDb: n
 type StateListener = (sessionId: string, state: RecordingState, reason?: string) => void;
 type SilencePromptListener = (prompt: SilencePrompt) => void;
 type SilenceClearedListener = (sessionId: string, reason: SilenceClearReason) => void;
+type BoundaryPromptListener = (prompt: BoundaryPrompt) => void;
+type BoundaryClearedListener = (sessionId: string, reason: BoundaryClearReason) => void;
+type BoundarySplitListener = (outcome: BoundarySplitOutcome) => void;
 type Timer = ReturnType<typeof setTimeout>;
 
 /** Silence handling for one recording. With `prompt` null it is detecting:
@@ -112,6 +132,11 @@ interface SessionEntry {
   disposable: boolean;
   input: StartInput;
   startedAt: string;
+  /** The calendar event the recording is in: undefined while the lookup
+   *  started with the recording is running, null when there is none. */
+  calendarEvent: CalendarEventSnapshot | null | undefined;
+  /** Meeting-boundary checks; set once the recording is under way. */
+  boundary: MeetingBoundaryWatcher | null;
 }
 
 export class RecordingManager {
@@ -124,6 +149,9 @@ export class RecordingManager {
     stateChange: new Set<(sessionId: string, state: RecordingState, reason?: string) => void>(),
     silencePrompt: new Set<SilencePromptListener>(),
     silenceCleared: new Set<SilenceClearedListener>(),
+    boundaryPrompt: new Set<BoundaryPromptListener>(),
+    boundaryCleared: new Set<BoundaryClearedListener>(),
+    boundarySplit: new Set<BoundarySplitListener>(),
   };
 
   constructor(private readonly deps: {
@@ -146,6 +174,12 @@ export class RecordingManager {
      *  `title` is the event title when it was applied, else null. The
      *  session may already be stopped and its meeting cataloged. */
     onCalendarEvent?: (info: { sessionId: string; outputPath: string; event: CalendarEventSnapshot; title: string | null }) => void;
+    /** How meeting boundaries are handled; read each time it is needed.
+     *  Omitted = defaults (calendar off, reminder after an hour). */
+    getBoundaryPolicy?: () => BoundaryPolicy;
+    /** Whether the recorded app is still running, checked before a split
+     *  starts the new recording. Default: signal 0 to the pid. */
+    isProcessAlive?: (pid: number) => boolean;
   }) {}
 
   async start(input: StartInput, internal: { outputDir?: string; disposable?: boolean; expectedRevision?: number } = {}): Promise<StartResult> {
@@ -210,6 +244,8 @@ export class RecordingManager {
       disposable: internal.disposable ?? false,
       input,
       startedAt: now.toISOString(),
+      calendarEvent: !internal.disposable && this.deps.calendarEventAt ? undefined : null,
+      boundary: null,
     };
     this.sessions.set(sessionId, entry);
     this.transition(sessionId, 'starting');
@@ -299,7 +335,10 @@ export class RecordingManager {
     this.transition(sessionId, 'recording');
     entry.started = true;
     // A test capture is short and has no live row to answer a prompt.
-    if (!entry.disposable) this.watchForSilence(sessionId, entry);
+    if (!entry.disposable) {
+      this.watchForSilence(sessionId, entry);
+      this.watchForBoundary(sessionId, entry, now.getTime());
+    }
     // Keep draining stdout for level events for the lifetime of the session.
     // The handler installed above keeps running because we never removed it.
     proc.on('exit', (code: number | null) => {
@@ -310,6 +349,7 @@ export class RecordingManager {
         // renderer can tell the user WHY their capture ended instead of
         // silently swallowing the banner (#191).
         this.endSilenceWatch(sessionId, cur, 'stopped');
+        cur.boundary?.stop('recording-ended');
         this.transition(sessionId, 'idle', `helper exited unexpectedly (code=${code ?? 'null'})`);
         try { this.finalize(sessionId, cur, code === 0); } catch { /* best-effort */ }
         this.sessions.delete(sessionId);
@@ -334,6 +374,7 @@ export class RecordingManager {
 
   private async performStop(sessionId: string, s: SessionEntry): Promise<void> {
     this.endSilenceWatch(sessionId, s, 'stopped');
+    s.boundary?.stop('recording-ended');
     this.transition(sessionId, 'stopping');
     if (!s.exited) await new Promise<void>((resolve, reject) => {
       let done = false;
@@ -393,12 +434,22 @@ export class RecordingManager {
   on(event: 'state-change', cb: StateListener): () => void;
   on(event: 'silence-prompt', cb: SilencePromptListener): () => void;
   on(event: 'silence-cleared', cb: SilenceClearedListener): () => void;
-  on(event: 'level' | 'state-change' | 'silence-prompt' | 'silence-cleared',
-    cb: LevelListener | StateListener | SilencePromptListener | SilenceClearedListener): () => void {
-    const set = (event === 'level' ? this.listeners.level
-      : event === 'state-change' ? this.listeners.stateChange
-        : event === 'silence-prompt' ? this.listeners.silencePrompt
-          : this.listeners.silenceCleared) as Set<typeof cb>;
+  on(event: 'boundary-prompt', cb: BoundaryPromptListener): () => void;
+  on(event: 'boundary-cleared', cb: BoundaryClearedListener): () => void;
+  on(event: 'boundary-split', cb: BoundarySplitListener): () => void;
+  on(event: 'level' | 'state-change' | 'silence-prompt' | 'silence-cleared' | 'boundary-prompt' | 'boundary-cleared' | 'boundary-split',
+    cb: LevelListener | StateListener | SilencePromptListener | SilenceClearedListener
+      | BoundaryPromptListener | BoundaryClearedListener | BoundarySplitListener): () => void {
+    const sets = {
+      'level': this.listeners.level,
+      'state-change': this.listeners.stateChange,
+      'silence-prompt': this.listeners.silencePrompt,
+      'silence-cleared': this.listeners.silenceCleared,
+      'boundary-prompt': this.listeners.boundaryPrompt,
+      'boundary-cleared': this.listeners.boundaryCleared,
+      'boundary-split': this.listeners.boundarySplit,
+    };
+    const set = sets[event] as Set<typeof cb>;
     set.add(cb);
     return () => { set.delete(cb); };
   }
@@ -429,7 +480,10 @@ export class RecordingManager {
     const lookup = this.deps.calendarEventAt!;
     void (async () => {
       let event: CalendarEventSnapshot | null;
-      try { event = await lookup(now); } catch { return; }
+      try { event = await lookup(now); } catch { event = null; }
+      // The boundary watcher compares later events against this one.
+      const entry = this.sessions.get(sessionId);
+      if (entry && entry.calendarEvent === undefined) entry.calendarEvent = event;
       if (!event) return;
       try {
         this.deps.repo.setCalendarEvent(sessionId, event);
@@ -562,6 +616,8 @@ export class RecordingManager {
 
   /** Phase 2: tell the user, keep recording, and stop when the countdown ends. */
   private promptForSilence(sessionId: string, entry: SessionEntry, silentForMs: number, countdownMs: number): void {
+    // Never both prompts: silence (and its automatic stop) wins.
+    entry.boundary?.yieldToSilence();
     const prompt: SilencePrompt = { sessionId, silentForMs, autoStopAtMs: Date.now() + countdownMs };
     entry.silence.prompt = prompt;
     this.setSilenceTimer(entry, countdownMs, () => {
@@ -617,5 +673,108 @@ export class RecordingManager {
     this.clearSilencePrompt(sessionId, entry, reason);
     if (entry.silence.timer !== null) clearTimeout(entry.silence.timer);
     entry.silence.timer = null;
+  }
+
+  // --- Meeting boundaries: split when the next meeting starts --------------
+
+  /** The "is this a new meeting?" prompt that is waiting, if any. */
+  boundaryState(): BoundaryPrompt | null {
+    for (const entry of this.sessions.values()) {
+      const prompt = entry.boundary?.state();
+      if (prompt) return prompt;
+    }
+    return null;
+  }
+
+  /** Answer the boundary prompt. `split` stops and finalizes this recording
+   *  and starts a new one from the same source; `keep` leaves it as one;
+   *  `stop` stops it. Does nothing when no prompt is pending, so a second
+   *  answer from another window or the notification is harmless. */
+  async respondToBoundary(sessionId: string, action: BoundaryAction): Promise<void> {
+    const entry = this.sessions.get(sessionId);
+    const prompt = entry?.boundary?.state();
+    if (!entry?.boundary || !prompt || entry.state !== 'recording') return;
+    if (action === 'keep') { entry.boundary.keep(); return; }
+    if (action === 'stop') {
+      entry.boundary.clear('stopped');
+      await this.stop(sessionId);
+      // Nobody pressed a window's Stop, so say why it ended.
+      this.transition(sessionId, 'idle', BOUNDARY_STOP_REASON);
+      return;
+    }
+    await this.split(sessionId, entry, prompt, false);
+  }
+
+  private watchForBoundary(sessionId: string, entry: SessionEntry, startedAtMs: number): void {
+    const watcher = new MeetingBoundaryWatcher({
+      sessionId,
+      startedAtMs,
+      policy: () => this.deps.getBoundaryPolicy?.() as BoundaryPolicy,
+      eventAt: this.deps.calendarEventAt,
+      recordingEvent: () => entry.calendarEvent,
+      silencePromptActive: () => entry.silence.prompt !== null,
+      onPrompt: (prompt) => {
+        for (const cb of this.listeners.boundaryPrompt) {
+          try { cb({ ...prompt }); } catch { /* an observer cannot interrupt capture */ }
+        }
+      },
+      onCleared: (reason) => {
+        for (const cb of this.listeners.boundaryCleared) {
+          try { cb(sessionId, reason); } catch { /* an observer cannot interrupt capture */ }
+        }
+      },
+      onAutoSplit: (prompt) => {
+        if (this.sessions.get(sessionId) !== entry || entry.state !== 'recording') return;
+        void this.split(sessionId, entry, prompt, true);
+      },
+    });
+    entry.boundary = watcher;
+    watcher.start();
+  }
+
+  /** Stop and finalize this recording, then start a new one from the same
+   *  source, group and microphone, with no title so it takes the new
+   *  event's title from the calendar. Audio is never lost: the old
+   *  recording is finalized before anything new starts, and a new one that
+   *  cannot start leaves it that way. */
+  private async split(sessionId: string, entry: SessionEntry, prompt: BoundaryPrompt, automatic: boolean): Promise<void> {
+    entry.boundary?.clear('split');
+    const { targetPid, targetLabel, mic, groupId } = entry.input;
+    const base = { oldSessionId: sessionId, automatic, kind: prompt.kind, nextTitle: prompt.nextTitle };
+    const report = (outcome: BoundarySplitOutcome): void => {
+      for (const cb of this.listeners.boundarySplit) {
+        try { cb(outcome); } catch { /* observer only */ }
+      }
+    };
+    try {
+      await this.stop(sessionId);
+    } catch (error) {
+      this.transition(sessionId, 'stopping', 'Could not stop for the next meeting. Retry Stop to confirm recorder exit.');
+      report({ ...base, result: 'stop-failed', error: (error as Error).message });
+      return;
+    }
+    if (typeof targetPid === 'number' && !this.processAlive(targetPid)) {
+      this.transition(sessionId, 'idle', BOUNDARY_SPLIT_FAILED_REASON);
+      report({ ...base, result: 'app-gone', targetLabel });
+      return;
+    }
+    const startInput: StartInput = { targetPid, targetLabel, mic, ...(groupId !== undefined ? { groupId } : {}) };
+    try {
+      const started = await this.start(startInput);
+      const live = this.sessions.get(started.sessionId);
+      this.transition(sessionId, 'idle', BOUNDARY_SPLIT_REASON);
+      report({ ...base, result: 'started', sessionId: started.sessionId, startedAt: live?.startedAt ?? new Date().toISOString(), startInput });
+    } catch (error) {
+      this.transition(sessionId, 'idle', BOUNDARY_SPLIT_FAILED_REASON);
+      report({ ...base, result: 'start-failed', error: (error as Error).message });
+    }
+  }
+
+  private processAlive(pid: number): boolean {
+    if (this.deps.isProcessAlive) {
+      try { return this.deps.isProcessAlive(pid); } catch { return false; }
+    }
+    try { process.kill(pid, 0); return true; }
+    catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; }
   }
 }

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openDb } from './db.js';
-import { SettingsRepo, DEFAULT_SETTINGS, normalizeAutoDetectMeetings, normalizeSilenceSeconds } from './settings-repo.js';
+import { SettingsRepo, DEFAULT_SETTINGS, normalizeAutoDetectMeetings, normalizeBoundaryValue, normalizeSilenceSeconds } from './settings-repo.js';
 
 let repo: SettingsRepo;
 beforeEach(() => {
@@ -120,6 +120,26 @@ describe('silence prompt settings', () => {
     expect(normalizeSilenceSeconds('silenceCountdownS', 9000)).toBe(600);
     expect(normalizeSilenceSeconds('silenceCountdownS', Number.NaN)).toBe(60);
     expect(normalizeSilenceSeconds('silenceCountdownS', null)).toBe(60);
+  });
+});
+
+describe('next-meeting settings', () => {
+  it('defaults to splitting after 90 seconds and a reminder after an hour', () => {
+    expect(repo.getAll()).toMatchObject({ autoSplitOnNextMeeting: true, boundaryCountdownS: 90, longRecordingReminderMin: 60 });
+  });
+  it('round-trips a change, keeps 0 as off, and reads a malformed row as a usable value', () => {
+    repo.set('autoSplitOnNextMeeting', false);
+    repo.set('boundaryCountdownS', 30);
+    repo.set('longRecordingReminderMin', 0);
+    expect(repo.getAll()).toMatchObject({ autoSplitOnNextMeeting: false, boundaryCountdownS: 30, longRecordingReminderMin: 0 });
+    repo.set('autoSplitOnNextMeeting', 'no' as unknown as boolean);
+    repo.set('boundaryCountdownS', 5);
+    repo.set('longRecordingReminderMin', 'soon' as unknown as number);
+    expect(repo.getAll()).toMatchObject({ autoSplitOnNextMeeting: true, boundaryCountdownS: 15, longRecordingReminderMin: 60 });
+    expect(normalizeBoundaryValue('longRecordingReminderMin', 5)).toBe(15);
+    expect(normalizeBoundaryValue('longRecordingReminderMin', 9999)).toBe(480);
+    expect(normalizeBoundaryValue('longRecordingReminderMin', -3)).toBe(0);
+    expect(normalizeBoundaryValue('boundaryCountdownS', 9999)).toBe(600);
   });
 });
 

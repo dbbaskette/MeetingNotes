@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DEFAULT_SETTINGS, SILENCE_LIMITS } from './settings-repo.js';
+import { BOUNDARY_LIMITS, DEFAULT_SETTINGS, SILENCE_LIMITS } from './settings-repo.js';
 import { existingFolder } from '../lib/pasted-path.js';
 
 const enums: Record<string, readonly [string, ...string[]]> = {
@@ -19,6 +19,14 @@ export function validateSetting(key: string, value: unknown): unknown {
   if (key === 'silencePromptAfterS' || key === 'silenceCountdownS') {
     const { min, max } = SILENCE_LIMITS[key];
     return z.number().int().min(min).max(max).parse(value);
+  }
+  if (key === 'boundaryCountdownS') {
+    const { min, max } = BOUNDARY_LIMITS.boundaryCountdownS;
+    return z.number().int().min(min).max(max).parse(value);
+  }
+  if (key === 'longRecordingReminderMin') {
+    const { min, max } = BOUNDARY_LIMITS.longRecordingReminderMin;
+    return z.union([z.literal(0), z.number().int().min(min).max(max)]).parse(value);
   }
   if (key === 'libraryPath' || key === 'audioWatchPath') {
     const input = z.string().max(4096).parse(value);

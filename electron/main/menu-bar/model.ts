@@ -10,6 +10,10 @@ export interface MenuBarState {
   /** Set while the recorder is asking whether to stop because every audio
    *  source went silent (#305). `autoStopAt` is epoch milliseconds. */
   silencePrompt?: { autoStopAt: number } | null;
+  /** Set while the recorder is asking whether the recording has moved on to
+   *  another meeting. `autoSplitAt` (epoch ms) is when a new recording
+   *  starts by itself; null = only when answered. */
+  boundaryPrompt?: { kind: 'calendar' | 'reminder'; nextTitle: string | null; autoSplitAt: number | null } | null;
   /** Title of the meeting being processed, if any. */
   processingTitle: string | null;
   queued: number;
@@ -21,6 +25,8 @@ export type MenuBarAction =
   | 'record-choose'
   | 'stop'
   | 'continue-silence'
+  | 'boundary-split'
+  | 'boundary-keep'
   | 'open-window'
   | 'toggle-queue'
   | 'quit';
@@ -43,7 +49,23 @@ export function menuBarTitle(state: MenuBarState, now: number): string {
   if (!state.recording) return '';
   const elapsed = ` ${formatElapsed(now - state.recording.startedAt)}`;
   // The title is redrawn every second while recording, so this counts down.
-  return state.silencePrompt ? `${elapsed} · stops in ${formatElapsed(state.silencePrompt.autoStopAt - now)}` : elapsed;
+  if (state.silencePrompt) return `${elapsed} · stops in ${formatElapsed(state.silencePrompt.autoStopAt - now)}`;
+  const boundary = state.boundaryPrompt;
+  if (boundary?.autoSplitAt != null) return `${elapsed} · new recording in ${formatElapsed(boundary.autoSplitAt - now)}`;
+  if (boundary) return `${elapsed} · new meeting?`;
+  return elapsed;
+}
+
+/** The pending next-meeting question, or null. The silence prompt wins
+ *  when both are set (the recorder never shows both). */
+export function menuBarBoundaryStatus(state: MenuBarState, now: number): string | null {
+  const boundary = state.boundaryPrompt;
+  if (!state.recording || !boundary || state.silencePrompt) return null;
+  if (boundary.kind === 'reminder') return `Recording for ${Math.max(1, Math.round((now - state.recording.startedAt) / 60_000))} min — still the same meeting?`;
+  const next = boundary.nextTitle ? `“${clip(boundary.nextTitle, 32)}”` : 'The next meeting';
+  return boundary.autoSplitAt != null
+    ? `${next} has started — new recording in ${formatElapsed(boundary.autoSplitAt - now)}`
+    : `${next} has started`;
 }
 
 /** The pending automatic stop, or null. The menu is built when it opens, so
@@ -70,6 +92,7 @@ export function menuBarStatus(state: MenuBarState, now: number): string {
 export function buildMenuBarItems(state: MenuBarState, now: number): MenuBarItem[] {
   const recording = state.recording !== null;
   const silence = menuBarSilenceStatus(state, now);
+  const boundary = menuBarBoundaryStatus(state, now);
   return [
     { type: 'status', label: menuBarStatus(state, now) },
     // While the recorder is waiting for an answer, the answer comes first.
@@ -78,12 +101,18 @@ export function buildMenuBarItems(state: MenuBarState, now: number): MenuBarItem
       { type: 'action', action: 'continue-silence', label: 'Continue recording', enabled: true },
       { type: 'action', action: 'stop', label: 'Stop now', enabled: true },
     ] satisfies MenuBarItem[] : []),
+    ...(boundary ? [
+      { type: 'status', label: boundary },
+      { type: 'action', action: 'boundary-split', label: 'Start New Recording', enabled: true },
+      { type: 'action', action: 'boundary-keep', label: 'Keep as One', enabled: true },
+      { type: 'action', action: 'stop', label: 'Stop now', enabled: true },
+    ] satisfies MenuBarItem[] : []),
     { type: 'separator' },
     // Starting while a capture is open is refused by the recorder with its own
     // guidance; disabling here just avoids offering it.
     { type: 'action', action: 'record-system', label: 'Record All System Audio', enabled: !recording },
     { type: 'action', action: 'record-choose', label: 'Choose What to Record…', enabled: !recording },
-    ...(silence ? [] : [{ type: 'action', action: 'stop', label: 'Stop Recording', enabled: recording }] satisfies MenuBarItem[]),
+    ...(silence || boundary ? [] : [{ type: 'action', action: 'stop', label: 'Stop Recording', enabled: recording }] satisfies MenuBarItem[]),
     { type: 'separator' },
     { type: 'action', action: 'toggle-queue', label: state.paused ? 'Resume Processing' : 'Pause Processing', enabled: true },
     { type: 'action', action: 'open-window', label: 'Open MeetingNotes', enabled: true },

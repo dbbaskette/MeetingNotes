@@ -298,6 +298,11 @@ export const IPC_CHANNELS = {
   /** The pending silence prompt `{ sessionId, silentForMs, autoStopAtMs }`,
    *  or null. Lets a window that opens mid-countdown show it. */
   recordingSilenceState: 'recording:silence-state',
+  /** The pending next-meeting prompt `{ sessionId, kind, nextTitle,
+   *  autoActionAtMs }`, or null. Lets a window that opens mid-prompt show it. */
+  recordingBoundaryState: 'recording:boundary-state',
+  /** Answer the next-meeting prompt. Args: sessionId, 'split' | 'keep' | 'stop'. */
+  recordingBoundaryRespond: 'recording:boundary-respond',
   setupHealth: 'setup:health',
   recordingLevelEvent: 'recording:level',
   recordingStateEvent: 'recording:state-change',
@@ -308,6 +313,14 @@ export const IPC_CHANNELS = {
   /** Push channel: the silence prompt is over. `reason` is 'audio-resumed',
    *  'continued', 'stopped' or 'auto-stopped'. */
   recordingSilenceClearedEvent: 'recording:silence-cleared',
+  /** Push channel: the recording may have moved on to another meeting.
+   *  `kind` 'calendar' (the next calendar event started; a new recording
+   *  starts at `autoActionAtMs` unless answered, or never when null) or
+   *  'reminder' (the recording has run a long time; nothing automatic). */
+  recordingBoundaryPromptEvent: 'recording:boundary-prompt',
+  /** Push channel: the next-meeting prompt is over. `reason` is 'split',
+   *  'kept', 'stopped', 'recording-ended' or 'superseded'. */
+  recordingBoundaryClearedEvent: 'recording:boundary-cleared',
   recoveryList: 'recovery:list',
   recoveryItem: 'recovery:item',
   recoveryRecover: 'recovery:recover',
