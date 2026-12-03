@@ -26,6 +26,8 @@ const Text = z.string().max(100_000);
 const Document = z.string().max(20_000_000);
 const handlerValidated = z.unknown();
 const none = z.tuple([]);
+/** A time in a recording, in seconds (at most 48 hours). */
+const SplitSeconds = z.number().finite().min(0).max(48 * 3600);
 
 const WeekArgs = [z.number().int(), z.number().int()] as const;
 
@@ -75,6 +77,9 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.meetingsDelete]: z.tuple([Id]),
   [C.meetingsUndoDelete]: z.tuple([Id]),
   [C.meetingsRerun]: z.tuple([Id, z.string().min(1).max(100)]),
+  [C.meetingsSplitSuggestions]: z.tuple([Id]),
+  [C.meetingsSplitContext]: z.tuple([Id, SplitSeconds]),
+  [C.meetingsSplit]: z.tuple([Id, SplitSeconds]),
   [C.meetingsStart]: z.tuple([Id]),
   [C.meetingsStartManyDetailed]: z.tuple([handlerValidated]),
   [C.meetingsSetSkipSpeakerId]: z.tuple([Id, z.boolean()]),

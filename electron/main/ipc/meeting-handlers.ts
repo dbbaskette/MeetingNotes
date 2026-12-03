@@ -1,4 +1,4 @@
-import type { IpcMain } from 'electron';
+import { BrowserWindow, type IpcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -28,6 +28,7 @@ import { isMyItem, userIsIdentified } from '../exporters/owner-filter.js';
 import { createCountsCache } from '../library/page-counts.js';
 import { TRANSCRIPTION_ENGINE_LABELS } from '../../shared/native-speech.js';
 import { listMeetingSpeakers, unidentifiedCount, speakerReviewForFolder } from './meeting-speakers.js';
+import { splitMeeting, splitPreview, splitContext } from '../meetings/split.js';
 
 const RerunSchema = z.object({
   id: z.string().min(1),
@@ -347,6 +348,23 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     clearGateNotified(parsed.id, s.gateNotified);
     s.meetings.updateStatus(parsed.id, 'processing');
     s.pipeline.enqueue(parsed.id);
+  });
+
+  // Split recording… (one recording that holds two meetings). Suggestions
+  // are only offered; nothing is cut until the user confirms a time.
+  ipc.handle(IPC_CHANNELS.meetingsSplitSuggestions, (_e, id: string) =>
+    splitPreview({ meetings: s.meetings, libraryRoot: s.libraryRoot }, id));
+  ipc.handle(IPC_CHANNELS.meetingsSplitContext, (_e, id: string, atS: number) =>
+    splitContext({ meetings: s.meetings, libraryRoot: s.libraryRoot }, id, atS));
+  ipc.handle(IPC_CHANNELS.meetingsSplit, async (_e, id: string, atS: number) => {
+    const result = await splitMeeting({
+      meetings: s.meetings, groups: s.groups, libraryRoot: s.libraryRoot, pipeline: s.pipeline, logger: s.logger,
+      activeRecordingPaths: () => s.recordingManager.active().map((r) => r.outputPath),
+    }, id, atS);
+    for (const w of BrowserWindow.getAllWindows()) {
+      for (const added of [result.firstId, result.secondId]) w.webContents.send(IPC_CHANNELS.meetingsAddedEvent, { id: added });
+    }
+    return result;
   });
 
   const startOne = (id: string, pendingOnly = false): boolean => {

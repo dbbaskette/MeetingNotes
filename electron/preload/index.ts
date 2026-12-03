@@ -12,6 +12,7 @@ import type {BackupPreview,BackupStatus} from '../shared/backup';
 import type { NotesVersion, NotesComparison } from '../shared/notes-history';
 import type { ObsidianOptions, ObsidianPreview, ObsidianStatus, ObsidianComparison } from '../shared/obsidian.js';
 import type { TermScope, TermInput, TermRule, TermPreviewInput, TermCommitInput, TermReview } from '../shared/terminology.js';
+import type { SplitContext, SplitPreview, SplitResult } from '../shared/split-suggestions.js';
 
 interface RecoveryItem {
   id: string; targetLabel: string; startedAt: string; outputPath: string;
@@ -87,6 +88,9 @@ const IPC_CHANNELS = {
   meetingsUndoDelete: 'meetings:undo-delete',
   trashList: 'trash:list',
   meetingsRerun: 'meetings:rerun',
+  meetingsSplitSuggestions: 'meetings:split-suggestions',
+  meetingsSplitContext: 'meetings:split-context',
+  meetingsSplit: 'meetings:split',
   meetingsStart: 'meetings:start',
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
@@ -293,6 +297,17 @@ const api = {
     undoDelete: (id: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.meetingsUndoDelete, id) as Promise<boolean>,
     rerun: (id: string, fromStage: string) => ipcRenderer.invoke(IPC_CHANNELS.meetingsRerun, id, fromStage),
+    /** Split recording…: suggested points (never applied on their own), the
+     *  "may hold two meetings" flag and transcript lines around each point. */
+    splitSuggestions: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsSplitSuggestions, id) as Promise<SplitPreview>,
+    /** Transcript lines within ±90 s of `atS` seconds, split at that time. */
+    splitContext: (id: string, atS: number) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsSplitContext, id, atS) as Promise<SplitContext>,
+    /** Cut the recording (and its stems) at `atS` into two new meetings that
+     *  are processed from the start; the original moves to Trash (30 days). */
+    split: (id: string, atS: number) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsSplit, id, atS) as Promise<SplitResult>,
     start: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.meetingsStart, id),
     /** Pending-only snapshot operation. At most 1,000 raw IDs per batch;
      * missing, deleted, non-pending, and failed items remain retryable. */

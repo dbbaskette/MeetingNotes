@@ -1,6 +1,7 @@
 // electron/renderer/src/views/MeetingDetailView.tsx
 // The meeting page. State and effects live in meeting-detail/hooks and the
 // sub-components in meeting-detail/ (#256); this file keeps the layout.
+import { useState } from 'react';
 import { MeetingRowMenu } from '../components/MeetingRowMenu';
 import { MoveToGroupDialog } from '../components/MoveToGroupDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -18,6 +19,12 @@ import { CenterPane } from './meeting-detail/CenterPane';
 import { RightRail } from './meeting-detail/RightRail';
 import { MeetingAsk } from './meeting-detail/MeetingAsk';
 import { canAskMeeting } from './meeting-detail/meeting-ask';
+import { useToast } from '../components/Toasts';
+import { requestNavigation } from '../lib/deep-link';
+import { SplitBanner } from './meeting-detail/SplitBanner';
+import { SplitRecordingDialog } from './meeting-detail/SplitRecordingDialog';
+import { canSplitMeeting } from './meeting-detail/split-banner';
+import type { SplitResult } from '../../../shared/split-suggestions';
 
 // Existing importers reach these through this module.
 export type { MeetingDetail } from './meeting-detail/types';
@@ -56,6 +63,17 @@ export function MeetingDetailView({
     summaryMode, setSummaryMode, summaryDraft, setSummaryDraft, summarySaved, setSummarySaved,
     discardOpen, settleDiscard,
   } = notes;
+  const [splitOpen, setSplitOpen] = useState(false);
+  const toast = useToast();
+  const onSplit = (result: SplitResult): void => {
+    setSplitOpen(false);
+    requestNavigation({ kind: 'detail', id: result.firstId });
+    toast.show({
+      message: 'Split into two meetings. Both are being processed; the original is in Recently deleted.',
+      action: { label: 'Open part 2', onClick: () => requestNavigation({ kind: 'detail', id: result.secondId }) },
+      durationMs: 12_000,
+    });
+  };
 
   if (!m && problem?.id === id)
     return <DetailUnavailable problem={problem} onBack={onBack} onRetry={() => { setProblem(null); void reload(); }} />;
@@ -115,9 +133,12 @@ export function MeetingDetailView({
             meeting={{ id: m.id, title: m.title, groupId: m.groupId, groupName: m.groupName }}
             onChanged={() => void reload()}
             onDeleted={() => onBack()}
+            split={{ enabled: canSplitMeeting(m), onOpen: () => setSplitOpen(true) }}
           />
         </div>
       </div>
+
+      {splitOpen && <SplitRecordingDialog meetingId={m.id} onClose={() => setSplitOpen(false)} onSplit={onSplit} />}
 
       {moveGroupOpen && <MoveToGroupDialog ids={[m.id]} meeting={m} onClose={() => setMoveGroupOpen(false)} onChanged={() => void reload()} />}
 
@@ -135,6 +156,12 @@ export function MeetingDetailView({
           timeline and no explanation. Returns null when not failed. */}
       <div className="shrink-0">
         <FailureBanner meeting={m} onReload={reload} />
+      </div>
+
+      {/* "This recording may contain two meetings" — a hint only; the user
+          confirms any split point in the dialog. Dismissal is per meeting. */}
+      <div className="shrink-0">
+        <SplitBanner meeting={m} onReview={() => setSplitOpen(true)} />
       </div>
 
       {/* The timeline is the canonical "where is this meeting in the pipeline"

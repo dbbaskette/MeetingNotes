@@ -67,6 +67,16 @@ describe('IPC argument schemas', () => {
     ['search:ask', ['pricing?', { meetingId: 'm', facets: {} }]],
     ['search:ask', ['pricing?', { everything: true }]],
     ['search:ask', ['pricing?', 'm1']],
+    ['meetings:split', ['id']],
+    ['meetings:split', ['id', '5322']],
+    ['meetings:split', ['id', -1]],
+    ['meetings:split', ['id', Number.NaN]],
+    ['meetings:split', ['id', Number.POSITIVE_INFINITY]],
+    ['meetings:split', ['', 100]],
+    ['meetings:split', ['id', 100, 'extra']],
+    ['meetings:split-context', ['id', { atS: 10 }]],
+    ['meetings:split-suggestions', []],
+    ['meetings:split-suggestions', [7]],
   ])('rejects malformed arguments for %s: %j', (channel, args) => {
     expect(checkIpcArgs(channel, args)).toMatch(new RegExp(`^Invalid .* for ${channel}: `));
   });
@@ -100,6 +110,9 @@ describe('IPC argument schemas', () => {
     ['recording:boundary-respond', ['a1b2c3d4', 'keep']],
     ['recording:boundary-respond', ['a1b2c3d4', 'stop']],
     ['calendar:status', []],
+    ['meetings:split-suggestions', ['abc']],
+    ['meetings:split-context', ['abc', 5322.5]],
+    ['meetings:split', ['abc', 5322]],
   ])('accepts the shapes the preload sends for %s: %j', (channel, args) => {
     expect(checkIpcArgs(channel, args)).toBeNull();
   });

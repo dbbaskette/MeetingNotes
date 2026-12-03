@@ -150,6 +150,27 @@ Above the tabs, **Ask about this meeting** answers a question from this meeting'
 
 In the speakers rail, voices that need review are always listed in full. When more than four voices are already named, they fold into one **N named voices** row; **Show all** expands it.
 
+## Splitting a recording that holds two meetings
+
+If you forget to stop recording and walk into the next meeting, one recording holds both. On the meeting page, open the **⋯** menu and choose **Split recording…**. It is available when the meeting is not being processed and the recording is at least two minutes long.
+
+The dialog suggests where the second meeting may start:
+
+- **speakers change**: the people talking before that point are not the ones talking after it. This comes from speaker separation, so it needs a processed meeting.
+- **calendar meeting ended**: the calendar event the recording started in was scheduled to end there.
+
+Suggestions can be wrong (speaker labels sometimes change partway through an ordinary meeting), so nothing is split until you confirm. Pick a suggestion or type the time the second meeting starts as h:mm:ss. Below it, the transcript lines from the 90 seconds before and after the point are shown with the cut marked, so you can read where it falls. The point must be at least one minute from the start and the end.
+
+**Split into two meetings** then:
+
+1. cuts the recording, and the microphone and app tracks when they exist, into two new recordings in the same folder, without re-encoding. The second one's start time is the original start plus the split point;
+2. creates two meetings from them, both processed again from the start. A title you set yourself is kept for part 1 and becomes "*title* (part 2)" for part 2; automatic titles stay automatic. Both keep the group, and part 1 keeps the calendar event;
+3. moves the original meeting, with its recording and transcript, to **Recently deleted**, where you can restore it for 30 days.
+
+You land on part 1; the confirmation offers **Open part 2**. If anything fails before the original is moved, the new files and meetings are removed and the original is left as it was.
+
+When a finished meeting looks like two meetings (a clear change of speakers in a recording of 40 minutes or more, or ten minutes or more of speech after its calendar event ended), the meeting page shows **This recording may contain two meetings** with **Review split…**. It only opens the dialog. **Dismiss** hides it for that meeting.
+
 ## Asking your meetings
 
 Ask a question in plain words and get a short answer with numbered sources. The answer is written only from passages of your notes and transcripts; when nothing relevant is found it says so instead of guessing.

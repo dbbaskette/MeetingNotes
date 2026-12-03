@@ -264,6 +264,13 @@ export const IPC_CHANNELS = {
    *  files are already gone. Restore goes through meetings:undo-delete. */
   trashList: 'trash:list',
   meetingsRerun: 'meetings:rerun',
+  /** Split recording…: suggested split points, the "may hold two meetings"
+   *  flag and transcript lines around each point (SplitPreview). */
+  meetingsSplitSuggestions: 'meetings:split-suggestions',
+  /** Transcript lines within ±90 s of any time the user types (SplitContext). */
+  meetingsSplitContext: 'meetings:split-context',
+  /** Split one meeting into two at `atS` seconds; the original moves to Trash. */
+  meetingsSplit: 'meetings:split',
   meetingsStart: 'meetings:start',
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
