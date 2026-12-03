@@ -78,6 +78,7 @@ window.api = {
     get: async (id: string) => ({ ...structuredClone(data.find(row => row.id === id)),
       summaryMd: null, audioPath: '', userIdentified: false, speakers: [], actionItems: [], models: {} }),
     getSpeakerReview: async () => ({ speakers: [] }),
+    splitHint: async () => ({ looksLikeTwo: false, best: null }),
     listIds: async (filter: MeetingFilter) => { calls.ids.push(filter); return matching(filter).map((row) => row.id); },
     getMany: async (ids: string[]) => structuredClone(ids.flatMap((id) => live().filter((row) => row.id === id))),
     onAdded: (listener: () => void) => { subscribers.add(listener); return () => subscribers.delete(listener); },

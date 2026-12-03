@@ -20,7 +20,9 @@ export function SplitBanner({ meeting, onReview }: {
     if (!applies || dismissed) return;
     let live = true;
     // The cheap, cached check; the full preview loads only when the dialog opens.
-    api.meetings.splitHint(meeting.id)
+    // Called inside the promise chain so a missing or throwing bridge method
+    // (an older preload, a test double) cannot take the meeting page down.
+    Promise.resolve().then(() => api.meetings.splitHint(meeting.id))
       .then((p) => { if (live) setLooksLikeTwo(!!p?.looksLikeTwo); })
       .catch(() => { /* a hint only; stay quiet */ });
     return () => { live = false; };
