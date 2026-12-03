@@ -22,7 +22,8 @@ describe('suggestSplitPoints', () => {
     expect(suggestions[0]).toMatchObject({ reason: 'speakers', score: 1, detail: 'speakers change' });
     expect(suggestions[0]!.atS).toBeGreaterThan(lastA);
     expect(suggestions[0]!.atS).toBeLessThan(3612);
-    expect(looksLikeTwoMeetings({ segments: [...a, ...b], durationS: 6000 })).toBe(true);
+    // Without a known start time there is no wall clock, so no banner.
+    expect(looksLikeTwoMeetings({ segments: [...a, ...b], durationS: 6000 })).toBe(false);
   });
 
   it('still only suggests (never decides) when labels drift inside one ordinary meeting', () => {
@@ -58,14 +59,51 @@ describe('suggestSplitPoints', () => {
       calendar: { start: '2026-05-01T10:00:00.000Z', end: '2026-05-01T10:30:00.000Z', title: 'Standup' },
     };
     const suggestions = suggestSplitPoints(input);
-    expect(suggestions).toEqual([{ atS: expect.any(Number), reason: 'calendar', detail: 'calendar meeting ended' }]);
+    expect(suggestions).toEqual([{ atS: expect.any(Number), reason: 'calendar', detail: 'calendar meeting ended', clockTime: expect.any(String) }]);
     expect(Math.abs(suggestions[0]!.atS - 1800)).toBeLessThanOrEqual(15);
-    // 30 min of speech after the scheduled end: worth a gentle banner.
-    expect(looksLikeTwoMeetings(input)).toBe(true);
+    // A calendar end alone never shows the banner.
+    expect(looksLikeTwoMeetings(input)).toBe(false);
     // Not offered when the event ends within 5 min of either edge, or after.
     expect(suggestSplitPoints({ ...input, calendar: { ...input.calendar, end: '2026-05-01T10:57:00.000Z' } })).toEqual([]);
     expect(suggestSplitPoints({ ...input, calendar: { ...input.calendar, end: '2026-05-01T11:30:00.000Z' } })).toEqual([]);
     expect(suggestSplitPoints({ ...input, startedAt: null })).toEqual([]);
+  });
+
+  it('banners a strong speaker change only on :00/:30 local time or at the calendar end', () => {
+    // Meeting A for 60 min 5 s, then new voices. Started 10:00 in Chicago (CDT, UTC-5).
+    const segments = [...talk(['A1', 'A2', 'A3'], 0, 3600), ...talk(['B1', 'B2'], 3612, 6000)];
+    const base = { segments, durationS: 6000, timeZone: 'America/Chicago' };
+    // Boundary at 11:00 local: banner.
+    expect(looksLikeTwoMeetings({ ...base, startedAt: '2026-05-01T15:00:00.000Z' })).toBe(true);
+    // Same recording started at 10:14 local: boundary at 11:14, drift-like: no banner.
+    expect(looksLikeTwoMeetings({ ...base, startedAt: '2026-05-01T15:14:00.000Z' })).toBe(false);
+    // ...unless the calendar event ended there (within 2 min).
+    expect(looksLikeTwoMeetings({ ...base, startedAt: '2026-05-01T15:14:00.000Z',
+      calendar: { start: '2026-05-01T15:14:00.000Z', end: '2026-05-01T16:15:00.000Z' } })).toBe(true);
+    // The time zone matters: 15:00Z is 20:30 in Kolkata (on the half hour), 15:14Z is 20:44.
+    expect(looksLikeTwoMeetings({ ...base, timeZone: 'Asia/Kolkata', startedAt: '2026-05-01T15:00:00.000Z' })).toBe(true);
+    expect(looksLikeTwoMeetings({ ...base, timeZone: 'Asia/Kathmandu', startedAt: '2026-05-01T15:00:00.000Z' })).toBe(false);
+    // Under 35 minutes: never.
+    const short = [...talk(['A1', 'A2'], 0, 1020), ...talk(['B1', 'B2'], 1020, 2040)];
+    expect(looksLikeTwoMeetings({ segments: short, durationS: 2040, timeZone: 'UTC', startedAt: '2026-05-01T09:43:00.000Z' })).toBe(false);
+  });
+
+  it('adds the local clock time and ranks a half-hour point first among near-equal scores', () => {
+    const segments = [...talk(['A1', 'A2', 'A3'], 0, 3600), ...talk(['B1', 'B2'], 3612, 6000)];
+    const [s] = suggestSplitPoints({ segments, durationS: 6000, timeZone: 'UTC', startedAt: '2026-05-01T10:00:00.000Z' });
+    expect(s!.clockTime).toMatch(/11:00/);
+    // Two equally strong changes: one at 10:43 local, one at 11:30 local.
+    const three = [...talk(['A1', 'A2'], 0, 2580), ...talk(['B1', 'B2'], 2592, 5400), ...talk(['C1', 'C2'], 5412, 8000)];
+    const ranked = suggestSplitPoints({ segments: three, durationS: 8000, timeZone: 'UTC', startedAt: '2026-05-01T10:00:00.000Z' });
+    expect(ranked.map((r) => r.clockTime)).toEqual([expect.stringMatching(/11:30/), expect.stringMatching(/10:43/)]);
+  });
+
+  it('does not banner an overrunning meeting: calendar end + 12 min of the same voices', () => {
+    const segments = talk(['A1', 'A2'], 0, 4320);
+    expect(looksLikeTwoMeetings({
+      segments, durationS: 4320, timeZone: 'UTC', startedAt: '2026-05-01T10:00:00.000Z',
+      calendar: { start: '2026-05-01T10:00:00.000Z', end: '2026-05-01T11:00:00.000Z' },
+    })).toBe(false);
   });
 
   it('does not flag a calendar end followed by little speech', () => {

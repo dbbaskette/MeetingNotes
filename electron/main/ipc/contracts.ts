@@ -267,6 +267,9 @@ export const IPC_CHANNELS = {
   /** Split recording…: suggested split points, the "may hold two meetings"
    *  flag and transcript lines around each point (SplitPreview). */
   meetingsSplitSuggestions: 'meetings:split-suggestions',
+  /** The banner's cheap check (looksLikeTwo + best point), cached in main
+   *  per meeting by diarization.json mtime (SplitHint). */
+  meetingsSplitHint: 'meetings:split-hint',
   /** Transcript lines within ±90 s of any time the user types (SplitContext). */
   meetingsSplitContext: 'meetings:split-context',
   /** Split one meeting into two at `atS` seconds; the original moves to Trash. */

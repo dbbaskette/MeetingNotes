@@ -21,6 +21,9 @@ export interface SplitSuggestion {
   score?: number;
   /** Plain-language reason shown next to the time. */
   detail: string;
+  /** Wall-clock time of the point in the local time zone ("12:29 PM"),
+   *  when the meeting's start is known. */
+  clockTime?: string;
 }
 
 export interface SplitInput {
@@ -28,8 +31,11 @@ export interface SplitInput {
   durationS: number;
   /** The calendar event the recording started in, if any. ISO instants. */
   calendar?: { start: string; end: string; title?: string } | null;
-  /** The meeting's started_at (ISO instant). Needed for the calendar rule. */
+  /** The meeting's started_at (ISO instant). Needed for the calendar rule
+   *  and for wall-clock times. */
   startedAt?: string | null;
+  /** IANA time zone for wall-clock times; defaults to this machine's. */
+  timeZone?: string;
 }
 
 export interface SplitContextLine { startS: number; speaker: string | null; text: string }
@@ -37,6 +43,7 @@ export interface SplitContext { atS: number; before: SplitContextLine[]; after: 
 
 /** What the Split dialog and the meeting-page banner read. */
 export interface SplitPreview {
+  /** Probed length of the recording file (falls back to the stored one). */
   durationS: number;
   suggestions: SplitSuggestion[];
   looksLikeTwo: boolean;
@@ -47,6 +54,9 @@ export interface SplitPreview {
 }
 
 export interface SplitResult { firstId: string; secondId: string }
+
+/** Cheap banner check: no transcript, no probe; cached in main. */
+export interface SplitHint { looksLikeTwo: boolean; best: SplitSuggestion | null }
 
 export const SPLIT_STEP_S = 30;
 /** Each side of a speaker suggestion is at least this long. */
@@ -60,6 +70,12 @@ export const SPLIT_MIN_SCORE = 0.6;
 export const SPLIT_CALENDAR_SIDE_S = 300;
 /** The split point itself must leave this much audio on each side. */
 export const SPLIT_EDGE_S = 60;
+/** The banner needs a recording at least this long. */
+export const SPLIT_BANNER_MIN_DURATION_S = 35 * 60;
+/** A real meeting change lands this close to :00 or :30 local time... */
+export const SPLIT_BANNER_HALF_HOUR_S = 3 * 60;
+/** ...or this close to the end of the calendar event. */
+export const SPLIT_BANNER_CALENDAR_S = 2 * 60;
 /** Context shown around a split point in the dialog. */
 export const SPLIT_CONTEXT_S = 90;
 
@@ -146,6 +162,39 @@ export function parseSplitTime(text: string): number | null {
   return parts.reduce((acc, p) => acc * 60 + p, 0);
 }
 
+/** Seconds past the hour, in `timeZone` (default: this machine's). */
+function secondsPastHour(ms: number, timeZone?: string): number | null {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { minute: 'numeric', second: 'numeric', timeZone }).formatToParts(new Date(ms));
+    const minute = Number(parts.find((p) => p.type === 'minute')?.value);
+    const second = Number(parts.find((p) => p.type === 'second')?.value);
+    return Number.isFinite(minute) && Number.isFinite(second) ? minute * 60 + second : null;
+  } catch { return null; }
+}
+
+function pointMs(input: SplitInput, atS: number): number | null {
+  const start = input.startedAt ? Date.parse(input.startedAt) : NaN;
+  return Number.isFinite(start) ? start + atS * 1000 : null;
+}
+
+/** True when the point falls within `withinS` of :00 or :30 local time. */
+export function nearHalfHour(input: SplitInput, atS: number, withinS = SPLIT_BANNER_HALF_HOUR_S): boolean {
+  const ms = pointMs(input, atS);
+  if (ms === null) return false;
+  const past = secondsPastHour(ms, input.timeZone);
+  if (past === null) return false;
+  return [0, 1800, 3600].some((mark) => Math.abs(past - mark) <= withinS);
+}
+
+/** "12:29 PM" (in the user's locale) for a point, or undefined. */
+export function clockTimeAt(input: SplitInput, atS: number): string | undefined {
+  const ms = pointMs(input, atS);
+  if (ms === null) return undefined;
+  try {
+    return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: input.timeZone }).format(new Date(ms));
+  } catch { return undefined; }
+}
+
 function speakerCandidates(segments: readonly SpeechSegment[], durationS: number): SplitSuggestion[] {
   const lo = SPLIT_MIN_SIDE_S;
   const hi = durationS - SPLIT_MIN_SIDE_S;
@@ -222,7 +271,16 @@ export function suggestSplitPoints(input: SplitInput): SplitSuggestion[] {
   const durationS = Number.isFinite(input.durationS) ? input.durationS : 0;
   if (durationS < 2 * SPLIT_EDGE_S) return [];
   const segments = cleanSegments(input.segments, durationS);
-  const speakers = speakerCandidates(segments, durationS);
+  // Within 0.05 of each other, a point on :00 / :30 local time ranks first:
+  // meetings start on the half hour, label drift does not.
+  const speakers = speakerCandidates(segments, durationS).sort((a, b) => {
+    const diff = (b.score ?? 0) - (a.score ?? 0);
+    if (Math.abs(diff) <= 0.05) {
+      const onA = nearHalfHour(input, a.atS); const onB = nearHalfHour(input, b.atS);
+      if (onA !== onB) return onA ? -1 : 1;
+    }
+    return diff;
+  });
   const calendar = calendarCandidate({ ...input, durationS }, segments);
   const strong = speakers.filter((s) => (s.score ?? 0) >= 0.9);
   const weak = speakers.filter((s) => (s.score ?? 0) < 0.9);
@@ -233,24 +291,31 @@ export function suggestSplitPoints(input: SplitInput): SplitSuggestion[] {
     else ordered.push(calendar);
   }
   ordered.push(...weak);
-  return ordered.filter((s) => s.atS >= SPLIT_EDGE_S && s.atS <= durationS - SPLIT_EDGE_S).slice(0, MAX_SUGGESTIONS);
+  return ordered.filter((s) => s.atS >= SPLIT_EDGE_S && s.atS <= durationS - SPLIT_EDGE_S).slice(0, MAX_SUGGESTIONS)
+    .map((s) => {
+      const clockTime = clockTimeAt(input, s.atS);
+      return clockTime ? { ...s, clockTime } : s;
+    });
 }
 
-/** True only when the evidence is strong enough to mention unprompted: a
- *  speaker change scoring ≥ 0.9 in a recording of ≥ 40 min with ≥ 10 min on
- *  each side, or a calendar end followed by ≥ 10 min of speech. */
+/** True only when the evidence is strong enough to mention unprompted.
+ *  On real recordings, true meeting changes land on the half hour (or when
+ *  the calendar event ends) while label drift lands anywhere, so it needs:
+ *  a speaker change scoring ≥ 0.9 with ≥ 10 min on each side, in a recording
+ *  of ≥ 35 min, whose local wall-clock time is within 3 min of :00 or :30 or
+ *  within 2 min of the calendar event's end. A calendar end alone (an
+ *  overrunning meeting) never counts. */
 export function looksLikeTwoMeetings(input: SplitInput): boolean {
   const durationS = Number.isFinite(input.durationS) ? input.durationS : 0;
+  if (durationS < SPLIT_BANNER_MIN_DURATION_S) return false;
   const segments = cleanSegments(input.segments, durationS);
-  if (durationS >= 2400) {
-    const strong = speakerCandidates(segments, durationS).some((s) => (s.score ?? 0) >= 0.9
-      && s.atS >= SPLIT_MIN_SIDE_S && durationS - s.atS >= SPLIT_MIN_SIDE_S);
-    if (strong) return true;
-  }
-  const cal = calendarCandidate({ ...input, durationS }, segments);
-  if (!cal) return false;
-  const speechAfter = segments.reduce((sum, s) => sum + Math.max(0, s.end - Math.max(s.start, cal.atS)), 0);
-  return speechAfter >= SPLIT_MIN_SIDE_S;
+  const calendarEnd = input.calendar ? Date.parse(input.calendar.end) : NaN;
+  return speakerCandidates(segments, durationS).some((s) => {
+    if ((s.score ?? 0) < 0.9 || s.atS < SPLIT_MIN_SIDE_S || durationS - s.atS < SPLIT_MIN_SIDE_S) return false;
+    if (nearHalfHour(input, s.atS)) return true;
+    const ms = pointMs(input, s.atS);
+    return ms !== null && Number.isFinite(calendarEnd) && Math.abs(ms - calendarEnd) <= SPLIT_BANNER_CALENDAR_S * 1000;
+  });
 }
 
 /** Transcript lines within ±windowS of `atS`, split at the cut. */

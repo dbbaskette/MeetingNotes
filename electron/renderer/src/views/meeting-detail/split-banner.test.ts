@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { canSplitMeeting, dismissSplitBanner, splitBannerApplies, splitBannerDismissed } from './split-banner';
+import {
+  canSplitMeeting, dismissSplitBanner, splitBannerApplies, splitBannerDismissed, splitRestoreNotice, splitSuggestionLabel,
+} from './split-banner';
+
+describe('split labels and notices', () => {
+  it('labels a suggestion with its offset and, when known, the local clock time', () => {
+    expect(splitSuggestionLabel({ atS: 5318, reason: 'speakers', score: 1, detail: 'speakers change', clockTime: '12:29 PM' }))
+      .toBe('1:28:38 in · 12:29 PM — speakers change');
+    expect(splitSuggestionLabel({ atS: 3600, reason: 'calendar', detail: 'calendar meeting ended' }))
+      .toBe('1:00:00 in — calendar meeting ended');
+  });
+
+  it('explains a restored split original and stays quiet otherwise', () => {
+    expect(splitRestoreNotice({ restored: true, splitInto: ['a', 'b'] })).toBe('The two meetings made from this recording are still in your Library.');
+    expect(splitRestoreNotice(true)).toBeNull();
+    expect(splitRestoreNotice(false)).toBeNull();
+  });
+});
 
 function memoryStore() {
   const data = new Map<string, string>();

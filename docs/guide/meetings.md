@@ -163,13 +163,17 @@ Suggestions can be wrong (speaker labels sometimes change partway through an ord
 
 **Split into two meetings** then:
 
-1. cuts the recording, and the microphone and app tracks when they exist, into two new recordings in the same folder, without re-encoding. The second one's start time is the original start plus the split point;
-2. creates two meetings from them, both processed again from the start. A title you set yourself is kept for part 1 and becomes "*title* (part 2)" for part 2; automatic titles stay automatic. Both keep the group, and part 1 keeps the calendar event;
+1. cuts the recording, and the microphone and app tracks when they exist, into two new recordings in the same folder, without re-encoding. Because nothing is re-encoded, the cut lands on the nearest audio frame, so it can be off by up to about 20 ms. The second one's start time is the original start plus the split point. A microphone or app track that stopped before the split point has no copy in part 2;
+2. creates two meetings from them, both processed again from scratch: transcript, speakers, notes and action items are made anew for each part, and voices are identified again as for any new recording. A title you set yourself is kept for part 1 and becomes "*title* (part 2)" for part 2; automatic titles stay automatic. Both keep the group, and part 1 keeps the calendar event;
 3. moves the original meeting, with its recording and transcript, to **Recently deleted**, where you can restore it for 30 days.
 
-You land on part 1; the confirmation offers **Open part 2**. If anything fails before the original is moved, the new files and meetings are removed and the original is left as it was.
+You land on part 1; the confirmation offers **Open part 2**. If anything fails before the original is moved, or the app quits partway, the new files and meetings are removed (at the next launch, after a quit) and the original is left as it was. While a split runs, the meeting cannot be processed or re-run.
 
-When a finished meeting looks like two meetings (a clear change of speakers in a recording of 40 minutes or more, or ten minutes or more of speech after its calendar event ended), the meeting page shows **This recording may contain two meetings** with **Review split…**. It only opens the dialog. **Dismiss** hides it for that meeting.
+Restoring the original from **Recently deleted** does not remove the two meetings made from it; the confirmation says so. Part 1 keeps its copy of the calendar event, so after a restore both the original and part 1 show it.
+
+Each suggestion shows how far into the recording it is and the time of day, for example *1:28:38 in · 12:29 PM — speakers change*.
+
+When a finished meeting looks like two meetings, the meeting page shows **This recording may contain two meetings** with **Review split…**. That needs a clear change of speakers in a recording of 35 minutes or more, with at least ten minutes on each side, at a time of day within three minutes of the hour or half hour, or within two minutes of when the calendar event ended. A meeting that simply ran past its calendar end does not show it. The notice only opens the dialog. **Dismiss** hides it for that meeting.
 
 ## Asking your meetings
 

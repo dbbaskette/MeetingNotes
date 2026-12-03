@@ -120,6 +120,7 @@ export const overrides: PreviewOverrides = {
     startManyDetailed: async () => ({ startedIds: [], failedIds: [] }),
     get: async () => null,
     undoDelete: async () => false,
+    splitHint: async () => ({ looksLikeTwo: false, best: null }),
     splitSuggestions: async () => ({ durationS: 0, suggestions: [], looksLikeTwo: false, context: [], hasTranscript: false }),
     saveSummary: async () => '',
     importDropped: async () => ({ imported: 0, skipped: [] }),

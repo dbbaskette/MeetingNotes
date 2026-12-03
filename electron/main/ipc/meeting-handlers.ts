@@ -28,7 +28,10 @@ import { isMyItem, userIsIdentified } from '../exporters/owner-filter.js';
 import { createCountsCache } from '../library/page-counts.js';
 import { TRANSCRIPTION_ENGINE_LABELS } from '../../shared/native-speech.js';
 import { listMeetingSpeakers, unidentifiedCount, speakerReviewForFolder } from './meeting-speakers.js';
-import { splitMeeting, splitPreview, splitContext } from '../meetings/split.js';
+import {
+  isSplitting, recoverInterruptedSplits, splitContext, splitHint, splitMeeting, splitPreview, SPLIT_BUSY_MESSAGE,
+} from '../meetings/split.js';
+import { readTrashManifest } from '../storage/trash.js';
 
 const RerunSchema = z.object({
   id: z.string().min(1),
@@ -137,6 +140,17 @@ export function registerGroupHandlers(ipc: IpcMain, s: IpcServices): void {
 }
 
 export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
+  // Handlers are registered once at launch, before any split can start:
+  // roll back a split that a crash or quit interrupted. Its part meetings are
+  // still 'pending' (queued only after the split commits), so the resume of
+  // in-progress meetings has not picked them up.
+  try {
+    const rolledBack = recoverInterruptedSplits({ meetings: s.meetings, libraryRoot: s.libraryRoot, logger: s.logger });
+    if (rolledBack > 0) s.logger.info('meetings:split-recovery', { rolledBack });
+  } catch (error) {
+    s.logger.warn?.('meetings:split-recovery-failed', { error: String(error) });
+  }
+
   ipc.handle(IPC_CHANNELS.meetingsGet, async (_e, id: unknown) => {
     if (typeof id !== 'string' || id.length === 0) throw new Error('meeting id required');
     const m = s.meetings.findById(id);
@@ -299,8 +313,13 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     const m = s.meetings.findById(id);
     if (!m) return false; // purge already ran
     if (!m.deletedAt) return true; // not deleted — nothing to undo, report success
+    // A meeting trashed by "Split recording…": its two parts stay in the
+    // Library, and the renderer says so (truthy object, so callers that only
+    // test for success are unchanged).
+    const splitInto = readTrashManifest(s.libraryRoot, id)?.splitInto;
     const restored = restoreFromTrash(s.libraryRoot, id);
     if (restored) s.meetings.restore(id);
+    if (restored && splitInto && splitInto.length > 0) return { restored: true as const, splitInto };
     return restored;
   });
 
@@ -327,6 +346,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     const meeting = s.meetings.findById(parsed.id);
     if (!meeting || meeting.deletedAt) throw new Error('Meeting no longer exists');
     if (meeting.status === 'processing') throw new Error('Wait for processing to finish before restarting');
+    if (isSplitting(parsed.id)) throw new Error(SPLIT_BUSY_MESSAGE);
     if (shouldClearActionItems(parsed.fromStage)) s.notesHistory?.capture(parsed.id, 'Before reprocessing');
     s.meetings.recordProcessingEvent(parsed.id, 'retry', parsed.fromStage, 'User requested reprocessing; original audio retained and existing notes/action items saved to history when present.');
     if (meeting) {
@@ -352,6 +372,8 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
 
   // Split recording… (one recording that holds two meetings). Suggestions
   // are only offered; nothing is cut until the user confirms a time.
+  ipc.handle(IPC_CHANNELS.meetingsSplitHint, (_e, id: string) =>
+    splitHint({ meetings: s.meetings, libraryRoot: s.libraryRoot }, id));
   ipc.handle(IPC_CHANNELS.meetingsSplitSuggestions, (_e, id: string) =>
     splitPreview({ meetings: s.meetings, libraryRoot: s.libraryRoot }, id));
   ipc.handle(IPC_CHANNELS.meetingsSplitContext, (_e, id: string, atS: number) =>
@@ -361,14 +383,23 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
       meetings: s.meetings, groups: s.groups, libraryRoot: s.libraryRoot, pipeline: s.pipeline, logger: s.logger,
       activeRecordingPaths: () => s.recordingManager.active().map((r) => r.outputPath),
     }, id, atS);
+    // meetings:delete itself sends no event (the deleting window refreshes).
+    // Here every window learns: meetings:added for the parts makes Library
+    // lists re-query (the trashed original drops out), and a stage-change for
+    // the original makes an open page of it reload and find it deleted.
     for (const w of BrowserWindow.getAllWindows()) {
       for (const added of [result.firstId, result.secondId]) w.webContents.send(IPC_CHANNELS.meetingsAddedEvent, { id: added });
+      w.webContents.send(IPC_CHANNELS.meetingStageEvent, id);
     }
     return result;
   });
 
   const startOne = (id: string, pendingOnly = false): boolean => {
     if (typeof id !== 'string' || id.length === 0) return false;
+    if (isSplitting(id)) {
+      if (pendingOnly) return false;
+      throw new Error(SPLIT_BUSY_MESSAGE);
+    }
     const m = s.meetings.findById(id);
     if (!m) return false;
     if (pendingOnly && (m.deletedAt || m.status !== 'pending')) return false;
@@ -397,6 +428,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     if (skip) {
       const m = s.meetings.findById(id);
       if (m?.pipelineStage === 'awaiting_speaker_id') {
+        if (isSplitting(id)) throw new Error(SPLIT_BUSY_MESSAGE);
         // Re-merge transcript.md with whatever identifications the user made
         // before flipping the skip switch — they may have labeled some but
         // not all voices, and they still deserve names in the transcript.
@@ -418,6 +450,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     // Only meaningful when parked at the gate — guard so an accidental double-
     // click or stale UI state can't re-kick a meeting that's already running.
     if (m.pipelineStage !== 'awaiting_speaker_id') return;
+    if (isSplitting(id)) throw new Error(SPLIT_BUSY_MESSAGE);
     // Leaving the gate — forget the notified flag so a future re-entry alerts.
     clearGateNotified(id, s.gateNotified);
     // Rewrite transcript.md with the user's roster assignments BEFORE

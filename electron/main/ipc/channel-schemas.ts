@@ -78,6 +78,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.meetingsUndoDelete]: z.tuple([Id]),
   [C.meetingsRerun]: z.tuple([Id, z.string().min(1).max(100)]),
   [C.meetingsSplitSuggestions]: z.tuple([Id]),
+  [C.meetingsSplitHint]: z.tuple([Id]),
   [C.meetingsSplitContext]: z.tuple([Id, SplitSeconds]),
   [C.meetingsSplit]: z.tuple([Id, SplitSeconds]),
   [C.meetingsStart]: z.tuple([Id]),

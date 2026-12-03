@@ -3,6 +3,8 @@
 // notice. A preference only: when storage is unavailable the notice simply
 // shows again next time.
 
+import { formatSplitTime, type SplitSuggestion } from '../../../../shared/split-suggestions';
+
 const KEY = 'splitBannerDismissed';
 const MAX_REMEMBERED = 500;
 
@@ -30,6 +32,22 @@ export function dismissSplitBanner(meetingId: string, store: Store = window.loca
 /** The notice is for finished meetings (done, or waiting at speaker review). */
 export function splitBannerApplies(m: { status: string }): boolean {
   return m.status === 'done' || m.status === 'awaiting_user';
+}
+
+/** "1:28:38 in · 12:29 PM — speakers change" (the clock part only when the
+ *  meeting's start is known). */
+export function splitSuggestionLabel(s: SplitSuggestion): string {
+  const offset = `${formatSplitTime(s.atS)} in`;
+  return `${s.clockTime ? `${offset} · ${s.clockTime}` : offset} — ${s.detail}`;
+}
+
+/** Plain notice after restoring a meeting that was split, or null. */
+export function splitRestoreNotice(result: unknown): string | null {
+  if (!result || typeof result !== 'object') return null;
+  const splitInto = (result as { splitInto?: unknown }).splitInto;
+  return Array.isArray(splitInto) && splitInto.length > 0
+    ? 'The two meetings made from this recording are still in your Library.'
+    : null;
 }
 
 /** "Split recording…" needs at least two minutes of audio and no processing. */

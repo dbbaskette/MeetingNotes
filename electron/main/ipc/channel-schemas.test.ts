@@ -77,6 +77,8 @@ describe('IPC argument schemas', () => {
     ['meetings:split-context', ['id', { atS: 10 }]],
     ['meetings:split-suggestions', []],
     ['meetings:split-suggestions', [7]],
+    ['meetings:split-hint', []],
+    ['meetings:split-hint', [{ id: 'x' }]],
   ])('rejects malformed arguments for %s: %j', (channel, args) => {
     expect(checkIpcArgs(channel, args)).toMatch(new RegExp(`^Invalid .* for ${channel}: `));
   });
@@ -111,6 +113,7 @@ describe('IPC argument schemas', () => {
     ['recording:boundary-respond', ['a1b2c3d4', 'stop']],
     ['calendar:status', []],
     ['meetings:split-suggestions', ['abc']],
+    ['meetings:split-hint', ['abc']],
     ['meetings:split-context', ['abc', 5322.5]],
     ['meetings:split', ['abc', 5322]],
   ])('accepts the shapes the preload sends for %s: %j', (channel, args) => {

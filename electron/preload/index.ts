@@ -12,7 +12,7 @@ import type {BackupPreview,BackupStatus} from '../shared/backup';
 import type { NotesVersion, NotesComparison } from '../shared/notes-history';
 import type { ObsidianOptions, ObsidianPreview, ObsidianStatus, ObsidianComparison } from '../shared/obsidian.js';
 import type { TermScope, TermInput, TermRule, TermPreviewInput, TermCommitInput, TermReview } from '../shared/terminology.js';
-import type { SplitContext, SplitPreview, SplitResult } from '../shared/split-suggestions.js';
+import type { SplitContext, SplitHint, SplitPreview, SplitResult } from '../shared/split-suggestions.js';
 
 interface RecoveryItem {
   id: string; targetLabel: string; startedAt: string; outputPath: string;
@@ -89,6 +89,7 @@ const IPC_CHANNELS = {
   trashList: 'trash:list',
   meetingsRerun: 'meetings:rerun',
   meetingsSplitSuggestions: 'meetings:split-suggestions',
+  meetingsSplitHint: 'meetings:split-hint',
   meetingsSplitContext: 'meetings:split-context',
   meetingsSplit: 'meetings:split',
   meetingsStart: 'meetings:start',
@@ -293,12 +294,18 @@ const api = {
     delete: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.meetingsDelete, id) as Promise<boolean>,
     /** Restore a soft-deleted meeting. Returns true if the files were
      *  moved back and the row's deleted_at cleared; false if the
-     *  retention window already expired. */
+     *  retention window already expired. A meeting that "Split recording…"
+     *  trashed returns `{ restored: true, splitInto }` instead: the two
+     *  meetings made from it stay in the Library. */
     undoDelete: (id: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.meetingsUndoDelete, id) as Promise<boolean>,
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsUndoDelete, id) as Promise<boolean | { restored: true; splitInto: string[] }>,
     rerun: (id: string, fromStage: string) => ipcRenderer.invoke(IPC_CHANNELS.meetingsRerun, id, fromStage),
     /** Split recording…: suggested points (never applied on their own), the
      *  "may hold two meetings" flag and transcript lines around each point. */
+    /** Cheap check for the meeting-page banner: looksLikeTwo and the best
+     *  point only, cached in main until diarization.json changes. */
+    splitHint: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsSplitHint, id) as Promise<SplitHint>,
     splitSuggestions: (id: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.meetingsSplitSuggestions, id) as Promise<SplitPreview>,
     /** Transcript lines within ±90 s of `atS` seconds, split at that time. */

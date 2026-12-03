@@ -19,7 +19,8 @@ export function SplitBanner({ meeting, onReview }: {
   useEffect(() => {
     if (!applies || dismissed) return;
     let live = true;
-    api.meetings.splitSuggestions(meeting.id)
+    // The cheap, cached check; the full preview loads only when the dialog opens.
+    api.meetings.splitHint(meeting.id)
       .then((p) => { if (live) setLooksLikeTwo(!!p?.looksLikeTwo); })
       .catch(() => { /* a hint only; stay quiet */ });
     return () => { live = false; };

@@ -9,12 +9,9 @@ import { api } from '../../ipc/client';
 import { ModalShell } from '../../components/ModalShell';
 import {
   formatSplitTime, parseSplitTime, SPLIT_EDGE_S,
-  type SplitContext, type SplitContextLine, type SplitPreview, type SplitResult, type SplitSuggestion,
+  type SplitContext, type SplitContextLine, type SplitPreview, type SplitResult,
 } from '../../../../shared/split-suggestions';
-
-function suggestionLabel(s: SplitSuggestion): string {
-  return `${formatSplitTime(s.atS)} — ${s.detail}`;
-}
+import { splitSuggestionLabel as suggestionLabel } from './split-banner';
 
 function ContextLines({ lines }: { lines: SplitContextLine[] }): JSX.Element {
   return (
