@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT201260)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-333333?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT211814)
-[![Version](https://img.shields.io/badge/version-1.23.0-brightgreen)](docs/releases/v1.23.0.md)
+[![Version](https://img.shields.io/badge/version-1.24.0-brightgreen)](docs/releases/v1.24.0.md)
 [![Electron](https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Website](https://img.shields.io/badge/website-dbbaskette.github.io%2FMeetingNotes-FFB224)](https://dbbaskette.github.io/MeetingNotes/)
 
@@ -65,6 +65,12 @@ question inside one meeting** with answers that jump to the quoted moment. A
 silent recording now asks before it stops, tasks keep their owners, and
 Library-wide Ask follows your search filters. See the
 [1.23 release notes](docs/releases/v1.23.0.md).
+
+**1.24** keeps one meeting per recording when you forget to stop. With calendar
+awareness on, a recording still running when your next meeting starts is saved
+and a new one begins, after a countdown you can answer. **Split recording…**
+repairs recordings that already hold two meetings, suggesting where the second
+one starts. See the [1.24 release notes](docs/releases/v1.24.0.md).
 
 ## Optional automatic voice matching
 
