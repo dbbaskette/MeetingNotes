@@ -21,11 +21,14 @@ export interface MeetingRowMenuProps {
   /** Optional: called after a successful delete so the detail view can
    *  route back to Library if the deleted meeting is currently open. */
   onDeleted?: (id: string) => void;
+  /** Meeting page only: "Split recording…" (one recording holding two
+   *  meetings). Disabled while processing or for audio under two minutes. */
+  split?: { enabled: boolean; onOpen: () => void };
 }
 
 type ModalKind = null | 'rename' | 'delete' | 'move';
 
-export function MeetingRowMenu({ meeting, onChanged, onDeleted }: MeetingRowMenuProps): JSX.Element {
+export function MeetingRowMenu({ meeting, onChanged, onDeleted, split }: MeetingRowMenuProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const [modal, setModal] = useState<ModalKind>(null);
   const retainDialog = useContext(RowDialogRetention);
@@ -146,6 +149,17 @@ export function MeetingRowMenu({ meeting, onChanged, onDeleted }: MeetingRowMenu
           >
             Rename…
           </button>
+          {split && (
+            <button
+              type="button" role="menuitem"
+              disabled={!split.enabled}
+              title={split.enabled ? 'Turn this recording into two meetings' : 'Available when processing is not running and the recording is at least 2 minutes long'}
+              onClick={() => { setOpen(false); split.onOpen(); }}
+              className="w-full text-left px-3 py-1.5 hover:bg-surface-sunken disabled:opacity-50 disabled:hover:bg-transparent disabled:cursor-not-allowed"
+            >
+              Split recording…
+            </button>
+          )}
           <button
             type="button" role="menuitem"
             onClick={() => { setOpen(false); setModal('delete'); }}

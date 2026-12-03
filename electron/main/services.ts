@@ -180,7 +180,7 @@ export async function createServices(smokeRoot: string | null) {
   // Reads the setting on every call; while it is off nothing is spawned.
   const calendar = new CalendarService({ helperPath, enabled: () => settings.get('calendarAware'), logger });
   const recordingManager = new RecordingManager({
-    calendarEventAt: (now) => calendar.eventAt(now),
+    calendarLookup: (now, opts) => calendar.lookup(now, opts),
     // A late lookup still reaches a meeting cataloged before it finished.
     onCalendarEvent: (info) => {
       attachLateCalendarEvent(meetings, info);
@@ -201,6 +201,14 @@ export async function createServices(smokeRoot: string | null) {
       autoStopOnSilence: settings.get('autoStopOnSilence'),
       promptAfterMs: settings.get('silencePromptAfterS') * 1000,
       countdownMs: settings.get('silenceCountdownS') * 1000,
+    }),
+    // Meeting boundaries: the next calendar meeting, or a long recording.
+    // Read on every check, like the silence policy.
+    getBoundaryPolicy: () => ({
+      calendarAware: settings.get('calendarAware'),
+      autoSplit: settings.get('autoSplitOnNextMeeting'),
+      countdownMs: settings.get('boundaryCountdownS') * 1000,
+      reminderAfterMs: settings.get('longRecordingReminderMin') * 60_000,
     }),
     onAutoStop: (sessionId, silentForMs) =>
       logger.info('recording:auto-stop-silence', { sessionId, silentForMs }),

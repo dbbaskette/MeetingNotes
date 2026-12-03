@@ -4,7 +4,12 @@ import { captureTitle } from '../../shared/capture-title.js';
 import { assertBackupIdle } from '../storage/backup-gate.js';
 import path from 'node:path';
 import type { RecordingSessionsRepo } from '../storage/recording-sessions-repo.js';
-import type { CalendarEventSnapshot } from '../calendar/service.js';
+import type { CalendarEventSnapshot, CalendarLookup } from '../calendar/service.js';
+import {
+  MeetingBoundaryWatcher, type BoundaryAction, type BoundaryClearReason, type BoundaryPolicy, type BoundaryPrompt,
+} from './boundary.js';
+
+export type { BoundaryAction, BoundaryClearReason, BoundaryPolicy, BoundaryPrompt } from './boundary.js';
 
 export type RecordingState = 'idle' | 'starting' | 'recording' | 'stopping' | 'error';
 
@@ -47,6 +52,29 @@ export const SILENCE_AUTO_STOP_REASON = 'Stopped automatically after audio went 
 /** A pending stop-or-continue prompt. `autoStopAtMs` is epoch milliseconds. */
 export interface SilencePrompt { sessionId: string; silentForMs: number; autoStopAtMs: number }
 export type SilenceClearReason = 'audio-resumed' | 'continued' | 'stopped' | 'auto-stopped';
+/** Reasons on the `idle` state change of a recording that a meeting
+ *  boundary ended. The renderer keeps hand-written twins (lib/boundary-prompt.ts). */
+export const BOUNDARY_SPLIT_REASON = 'Stopped to start a new recording for the next meeting';
+export const BOUNDARY_SPLIT_FAILED_REASON = 'Stopped for the next meeting, but a new recording could not start';
+export const BOUNDARY_STOP_REASON = 'Stopped when the meeting ended';
+/** Reason on the `stopping` state change when Stop from the next-meeting
+ *  prompt could not confirm the recorder exited. */
+export const BOUNDARY_STOP_FAILED_REASON = 'Stop failed. Retry Stop to confirm recorder exit.';
+/** How long the boundary check reuses a calendar permission state. */
+export const CALENDAR_STATUS_CACHE_MS = 10 * 60_000;
+type CalendarLookupFn = (now: Date, opts: { cacheStatusMs?: number }) => Promise<CalendarLookup>;
+/** A split under way: the old recording is stopping or saved, the new one
+ *  not yet started. A user Stop in that window cancels the new one. */
+interface SplitInProgress { oldSessionId: string; newSessionId: string | null; stopRequested: boolean }
+/** What a split did. The old recording is always stopped and finalized
+ *  first; `started` names the new one. */
+export type BoundarySplitOutcome = { oldSessionId: string; automatic: boolean; kind: BoundaryPrompt['kind']; nextTitle: string | null } & (
+  | { result: 'started'; sessionId: string; startedAt: string; startInput: StartInput }
+  | { result: 'app-gone'; targetLabel: string }
+  | { result: 'start-failed'; error: string }
+  /** A Stop (or quitting) arrived during the split: an ordinary stop. */
+  | { result: 'stopped'; by: 'user' | 'quit' }
+  | { result: 'stop-failed'; error: string });
 
 export type RecordingLevelSource = 'mic' | 'system' | 'mixed';
 const CAPTURE_TIMING_FIELDS = ['sample_rate', 'channels', 'requested_frames', 'input_frames',
@@ -84,6 +112,9 @@ type LevelListener = (sessionId: string, source: RecordingLevelSource, peakDb: n
 type StateListener = (sessionId: string, state: RecordingState, reason?: string) => void;
 type SilencePromptListener = (prompt: SilencePrompt) => void;
 type SilenceClearedListener = (sessionId: string, reason: SilenceClearReason) => void;
+type BoundaryPromptListener = (prompt: BoundaryPrompt) => void;
+type BoundaryClearedListener = (sessionId: string, reason: BoundaryClearReason) => void;
+type BoundarySplitListener = (outcome: BoundarySplitOutcome) => void;
 type Timer = ReturnType<typeof setTimeout>;
 
 /** Silence handling for one recording. With `prompt` null it is detecting:
@@ -112,11 +143,22 @@ interface SessionEntry {
   disposable: boolean;
   input: StartInput;
   startedAt: string;
+  /** What the calendar lookup started with the recording found: undefined
+   *  while it runs. */
+  calendarEvent: CalendarLookup | undefined;
+  /** Meeting-boundary checks; set once the recording is under way. */
+  boundary: MeetingBoundaryWatcher | null;
 }
 
 export class RecordingManager {
   private sessions = new Map<string, SessionEntry>();
   private intentRevision = 0;
+  /** Set by beginShutdown: nothing new may start. */
+  private shuttingDown = false;
+  private splitting: SplitInProgress | null = null;
+  private splitPromise: Promise<void> | null = null;
+  /** Recordings a split recently saved, so a late Stop for one is quiet. */
+  private splitDone = new Set<string>();
   get startRevision(): number { return this.intentRevision; }
   cancelPendingStarts(): void { this.intentRevision++; }
   private listeners = {
@@ -124,6 +166,9 @@ export class RecordingManager {
     stateChange: new Set<(sessionId: string, state: RecordingState, reason?: string) => void>(),
     silencePrompt: new Set<SilencePromptListener>(),
     silenceCleared: new Set<SilenceClearedListener>(),
+    boundaryPrompt: new Set<BoundaryPromptListener>(),
+    boundaryCleared: new Set<BoundaryClearedListener>(),
+    boundarySplit: new Set<BoundarySplitListener>(),
   };
 
   constructor(private readonly deps: {
@@ -142,20 +187,34 @@ export class RecordingManager {
      *  null. Runs alongside capture, never before it; expected to call
      *  nothing when the feature is off (CalendarService.eventAt). */
     calendarEventAt?: (now: Date) => Promise<CalendarEventSnapshot | null>;
+    /** The same lookup, also saying whether the calendar could be read
+     *  (CalendarService.lookup). Preferred over calendarEventAt when given;
+     *  `cacheStatusMs` lets the once-a-minute boundary check reuse a recent
+     *  permission state. */
+    calendarLookup?: (now: Date, opts: { cacheStatusMs?: number }) => Promise<CalendarLookup>;
     /** Called when a late calendar lookup has been stored on the session.
      *  `title` is the event title when it was applied, else null. The
      *  session may already be stopped and its meeting cataloged. */
     onCalendarEvent?: (info: { sessionId: string; outputPath: string; event: CalendarEventSnapshot; title: string | null }) => void;
+    /** How meeting boundaries are handled; read each time it is needed.
+     *  Omitted = defaults (calendar off, reminder after an hour). */
+    getBoundaryPolicy?: () => BoundaryPolicy;
+    /** Whether the recorded app is still running, checked before a split
+     *  starts the new recording. Default: signal 0 to the pid. */
+    isProcessAlive?: (pid: number) => boolean;
   }) {}
 
-  async start(input: StartInput, internal: { outputDir?: string; disposable?: boolean; expectedRevision?: number } = {}): Promise<StartResult> {
+  async start(input: StartInput, internal: { outputDir?: string; disposable?: boolean; expectedRevision?: number; split?: SplitInProgress } = {}): Promise<StartResult> {
+    // The app is quitting: nothing new may start, or it would be orphaned.
+    if (this.shuttingDown) throw new Error('MeetingNotes is quitting.');
     assertBackupIdle();
     input = { ...input, title: captureTitle(input.title) };
     // All entry points converge here, AFTER any asynchronous enumeration.
     // Claim synchronously before spawning; a starting/stopping capture also
     // owns the slot. Persisted orphan detection must finish before a new start.
     if (internal.expectedRevision !== undefined && internal.expectedRevision !== this.intentRevision) throw new Error('Recording request was cancelled while sources were loading.');
-    if (this.sessions.size > 0 || this.deps.repo.findOpen().length > 0) {
+    // A split owns the slot from its stop until its new recording starts.
+    if (this.sessions.size > 0 || this.deps.repo.findOpen().length > 0 || (this.splitting && this.splitting !== internal.split)) {
       throw new Error('Already recording or stopping. Finish the active capture first.');
     }
     const now = this.deps.clock?.() ?? new Date();
@@ -196,7 +255,8 @@ export class RecordingManager {
     }
     // Calendar-aware recording (#253): looked up alongside capture, never
     // before it. Capture tests are disposable and never consult the calendar.
-    if (!internal.disposable && this.deps.calendarEventAt) this.lookupCalendarEvent(sessionId, outputPath, now, !!input.title);
+    const lookup = internal.disposable ? null : this.calendarLookupFn();
+    if (lookup) this.lookupCalendarEvent(lookup, sessionId, outputPath, now, !!input.title);
     const entry: SessionEntry = {
       proc,
       outputPath,
@@ -210,8 +270,11 @@ export class RecordingManager {
       disposable: internal.disposable ?? false,
       input,
       startedAt: now.toISOString(),
+      calendarEvent: lookup ? undefined : { available: false, event: null },
+      boundary: null,
     };
     this.sessions.set(sessionId, entry);
+    if (internal.split) internal.split.newSessionId = sessionId;
     this.transition(sessionId, 'starting');
     try {
       if (!internal.disposable) this.deps.repo.updateHelperPid(sessionId, proc.pid ?? -1);
@@ -220,7 +283,7 @@ export class RecordingManager {
     } catch (error) {
       // Once spawn has succeeded, even setup failures retain the reservation
       // until Stop confirms exit. Never free the slot merely after kill().
-      await this.stop(sessionId).catch(() => { /* retain stopping entry */ });
+      await this.stopInternal(sessionId).catch(() => { /* retain stopping entry */ });
       throw error;
     }
 
@@ -233,7 +296,7 @@ export class RecordingManager {
           // Keep the shared slot until exit is confirmed, even after a
           // startup timeout. A retry must not create an overlapping helper.
           this.transition(sessionId, 'stopping');
-          void this.stop(sessionId).catch(() => { /* retain retryable controls */ });
+          void this.stopInternal(sessionId).catch(() => { /* retain retryable controls */ });
           reject(startupFailure);
         }, 15_000);
         const succeed = (): void => { clearTimeout(timer); resolve(); };
@@ -279,7 +342,7 @@ export class RecordingManager {
       // An explicit stop owns finalization; don't relabel it as an error or
       // remove its entry while performStop is still using it.
       if (entry.state === 'starting') {
-        if (!entry.exited) await this.stop(sessionId).catch(() => { /* preserve unconfirmed helper */ });
+        if (!entry.exited) await this.stopInternal(sessionId).catch(() => { /* preserve unconfirmed helper */ });
         else {
           try { if (!entry.disposable) this.deps.repo.markError(sessionId); } catch { /* best-effort */ }
           this.transition(sessionId, 'error', 'Recorder could not start');
@@ -299,7 +362,10 @@ export class RecordingManager {
     this.transition(sessionId, 'recording');
     entry.started = true;
     // A test capture is short and has no live row to answer a prompt.
-    if (!entry.disposable) this.watchForSilence(sessionId, entry);
+    if (!entry.disposable) {
+      this.watchForSilence(sessionId, entry);
+      if (!this.shuttingDown) this.watchForBoundary(sessionId, entry, now.getTime());
+    }
     // Keep draining stdout for level events for the lifetime of the session.
     // The handler installed above keeps running because we never removed it.
     proc.on('exit', (code: number | null) => {
@@ -310,6 +376,7 @@ export class RecordingManager {
         // renderer can tell the user WHY their capture ended instead of
         // silently swallowing the banner (#191).
         this.endSilenceWatch(sessionId, cur, 'stopped');
+        cur.boundary?.stop('recording-ended');
         this.transition(sessionId, 'idle', `helper exited unexpectedly (code=${code ?? 'null'})`);
         try { this.finalize(sessionId, cur, code === 0); } catch { /* best-effort */ }
         this.sessions.delete(sessionId);
@@ -318,10 +385,28 @@ export class RecordingManager {
     return { sessionId, outputPath };
   }
 
+  /** Stop a recording: the user asked (window, menu bar, shortcut, URL,
+   *  notification). During a split this also cancels the new recording. */
   async stop(sessionId: string): Promise<void> {
     this.cancelPendingStarts();
+    const split = this.splitting;
+    if (split && (split.oldSessionId === sessionId || split.newSessionId === sessionId)) {
+      split.stopRequested = true;
+      // The old recording is already saved; stop the one the split is starting.
+      if (!this.sessions.has(sessionId)) {
+        if (split.newSessionId && this.sessions.has(split.newSessionId)) await this.stopSession(split.newSessionId);
+        return;
+      }
+    } else if (!this.sessions.has(sessionId) && this.splitDone.has(sessionId)) {
+      // The window still shows the recording a split already saved.
+      return;
+    }
+    return this.stopSession(sessionId);
+  }
+
+  private stopSession(sessionId: string): Promise<void> {
     const s = this.sessions.get(sessionId);
-    if (!s) throw new Error(`no such session: ${sessionId}`);
+    if (!s) return Promise.reject(new Error(`no such session: ${sessionId}`));
     if (s.stopPromise) return s.stopPromise;
     s.stopPromise = this.performStop(sessionId, s).catch((error: unknown) => {
       s.stopPromise = null;
@@ -334,6 +419,7 @@ export class RecordingManager {
 
   private async performStop(sessionId: string, s: SessionEntry): Promise<void> {
     this.endSilenceWatch(sessionId, s, 'stopped');
+    s.boundary?.stop('recording-ended');
     this.transition(sessionId, 'stopping');
     if (!s.exited) await new Promise<void>((resolve, reject) => {
       let done = false;
@@ -393,12 +479,22 @@ export class RecordingManager {
   on(event: 'state-change', cb: StateListener): () => void;
   on(event: 'silence-prompt', cb: SilencePromptListener): () => void;
   on(event: 'silence-cleared', cb: SilenceClearedListener): () => void;
-  on(event: 'level' | 'state-change' | 'silence-prompt' | 'silence-cleared',
-    cb: LevelListener | StateListener | SilencePromptListener | SilenceClearedListener): () => void {
-    const set = (event === 'level' ? this.listeners.level
-      : event === 'state-change' ? this.listeners.stateChange
-        : event === 'silence-prompt' ? this.listeners.silencePrompt
-          : this.listeners.silenceCleared) as Set<typeof cb>;
+  on(event: 'boundary-prompt', cb: BoundaryPromptListener): () => void;
+  on(event: 'boundary-cleared', cb: BoundaryClearedListener): () => void;
+  on(event: 'boundary-split', cb: BoundarySplitListener): () => void;
+  on(event: 'level' | 'state-change' | 'silence-prompt' | 'silence-cleared' | 'boundary-prompt' | 'boundary-cleared' | 'boundary-split',
+    cb: LevelListener | StateListener | SilencePromptListener | SilenceClearedListener
+      | BoundaryPromptListener | BoundaryClearedListener | BoundarySplitListener): () => void {
+    const sets = {
+      'level': this.listeners.level,
+      'state-change': this.listeners.stateChange,
+      'silence-prompt': this.listeners.silencePrompt,
+      'silence-cleared': this.listeners.silenceCleared,
+      'boundary-prompt': this.listeners.boundaryPrompt,
+      'boundary-cleared': this.listeners.boundaryCleared,
+      'boundary-split': this.listeners.boundarySplit,
+    };
+    const set = sets[event] as Set<typeof cb>;
     set.add(cb);
     return () => { set.delete(cb); };
   }
@@ -425,11 +521,14 @@ export class RecordingManager {
    *  the recording had no explicit title (picker or URL `title=`) and the
    *  session still has none. A lookup that fails, times out or outlives the
    *  database (app quitting) changes nothing and never rejects. */
-  private lookupCalendarEvent(sessionId: string, outputPath: string, now: Date, explicitTitle: boolean): void {
-    const lookup = this.deps.calendarEventAt!;
+  private lookupCalendarEvent(lookup: CalendarLookupFn, sessionId: string, outputPath: string, now: Date, explicitTitle: boolean): void {
     void (async () => {
-      let event: CalendarEventSnapshot | null;
-      try { event = await lookup(now); } catch { return; }
+      let found: CalendarLookup;
+      try { found = await lookup(now, {}); } catch { found = { available: false, event: null }; }
+      const { event } = found;
+      // The boundary watcher compares later events against this one.
+      const entry = this.sessions.get(sessionId);
+      if (entry && entry.calendarEvent === undefined) entry.calendarEvent = found;
       if (!event) return;
       try {
         this.deps.repo.setCalendarEvent(sessionId, event);
@@ -562,6 +661,8 @@ export class RecordingManager {
 
   /** Phase 2: tell the user, keep recording, and stop when the countdown ends. */
   private promptForSilence(sessionId: string, entry: SessionEntry, silentForMs: number, countdownMs: number): void {
+    // Never both prompts: silence (and its automatic stop) wins.
+    entry.boundary?.yieldToSilence();
     const prompt: SilencePrompt = { sessionId, silentForMs, autoStopAtMs: Date.now() + countdownMs };
     entry.silence.prompt = prompt;
     this.setSilenceTimer(entry, countdownMs, () => {
@@ -582,7 +683,7 @@ export class RecordingManager {
 
   private autoStop(sessionId: string, entry: SessionEntry, silentForMs: number): void {
     this.clearSilencePrompt(sessionId, entry, 'auto-stopped');
-    void this.stop(sessionId).then(() => {
+    void this.stopInternal(sessionId).then(() => {
       // An ordinary Stop is announced by whoever asked for it. Nobody asked
       // for this one, so the reason rides on the state change like any other
       // capture that ended by itself.
@@ -617,5 +718,176 @@ export class RecordingManager {
     this.clearSilencePrompt(sessionId, entry, reason);
     if (entry.silence.timer !== null) clearTimeout(entry.silence.timer);
     entry.silence.timer = null;
+  }
+
+  // --- Meeting boundaries: split when the next meeting starts --------------
+
+  /** The "is this a new meeting?" prompt that is waiting, if any. */
+  boundaryState(): BoundaryPrompt | null {
+    for (const entry of this.sessions.values()) {
+      const prompt = entry.boundary?.state();
+      if (prompt) return prompt;
+    }
+    return null;
+  }
+
+  /** Answer the boundary prompt. `split` stops and finalizes this recording
+   *  and starts a new one from the same source; `keep` leaves it as one;
+   *  `stop` stops it. Does nothing when no prompt is pending, so a second
+   *  answer from another window or the notification is harmless. */
+  async respondToBoundary(sessionId: string, action: BoundaryAction): Promise<void> {
+    const entry = this.sessions.get(sessionId);
+    const prompt = entry?.boundary?.state();
+    if (!entry?.boundary || !prompt || entry.state !== 'recording') return;
+    if (action === 'keep') { entry.boundary.keep(); return; }
+    if (action === 'stop') {
+      entry.boundary.clear('stopped');
+      try {
+        await this.stop(sessionId);
+      } catch {
+        // Like a failed automatic stop: keep Stop on offer and say so.
+        this.transition(sessionId, 'stopping', BOUNDARY_STOP_FAILED_REASON);
+        return;
+      }
+      // Nobody pressed a window's Stop, so say why it ended.
+      this.transition(sessionId, 'idle', BOUNDARY_STOP_REASON);
+      return;
+    }
+    await this.split(sessionId, entry, prompt, false);
+  }
+
+  /** The app is quitting. No boundary check, countdown or split may start
+   *  a new recording from now on, and start() refuses. Resolves once a
+   *  split in progress has finished (as a stop), so the caller then sees
+   *  every recording that is still open. */
+  async beginShutdown(): Promise<void> {
+    this.shuttingDown = true;
+    for (const entry of this.sessions.values()) entry.boundary?.stop('recording-ended');
+    const pending = this.splitPromise;
+    if (pending) await pending.catch(() => { /* reported by split itself */ });
+  }
+
+  /** Stop requested by the recorder itself (startup failure, silence,
+   *  split), not by the user. */
+  private stopInternal(sessionId: string): Promise<void> {
+    this.cancelPendingStarts();
+    return this.stopSession(sessionId);
+  }
+
+  private calendarLookupFn(): CalendarLookupFn | null {
+    if (this.deps.calendarLookup) return this.deps.calendarLookup;
+    const eventAt = this.deps.calendarEventAt;
+    if (!eventAt) return null;
+    return async (now) => ({ available: true, event: await eventAt(now) });
+  }
+
+  private watchForBoundary(sessionId: string, entry: SessionEntry, startedAtMs: number): void {
+    const watcher = new MeetingBoundaryWatcher({
+      sessionId,
+      startedAtMs,
+      policy: () => this.deps.getBoundaryPolicy?.() as BoundaryPolicy,
+      lookup: (() => {
+        const lookup = this.calendarLookupFn();
+        return lookup ? (now: Date) => lookup(now, { cacheStatusMs: CALENDAR_STATUS_CACHE_MS }) : undefined;
+      })(),
+      recordingEvent: () => entry.calendarEvent,
+      silencePromptActive: () => entry.silence.prompt !== null,
+      onPrompt: (prompt) => {
+        for (const cb of this.listeners.boundaryPrompt) {
+          try { cb({ ...prompt }); } catch { /* an observer cannot interrupt capture */ }
+        }
+      },
+      onCleared: (reason) => {
+        for (const cb of this.listeners.boundaryCleared) {
+          try { cb(sessionId, reason); } catch { /* an observer cannot interrupt capture */ }
+        }
+      },
+      onAutoSplit: (prompt) => {
+        if (this.shuttingDown || this.sessions.get(sessionId) !== entry || entry.state !== 'recording') return;
+        void this.split(sessionId, entry, prompt, true);
+      },
+    });
+    entry.boundary = watcher;
+    watcher.start();
+  }
+
+  /** Stop and finalize this recording, then start a new one from the same
+   *  source, group and microphone, with no title so it takes the new
+   *  event's title from the calendar. Audio is never lost: the old
+   *  recording is finalized before anything new starts, and a new one that
+   *  cannot start leaves it that way. */
+  private split(sessionId: string, entry: SessionEntry, prompt: BoundaryPrompt, automatic: boolean): Promise<void> {
+    if (this.splitting) return this.splitPromise ?? Promise.resolve();
+    const split: SplitInProgress = { oldSessionId: sessionId, newSessionId: null, stopRequested: false };
+    this.splitting = split;
+    const run = this.runSplit(split, entry, prompt, automatic).finally(() => {
+      if (this.splitting === split) this.splitting = null;
+      this.splitPromise = null;
+      this.splitDone.add(sessionId);
+      if (this.splitDone.size > 20) this.splitDone.delete(this.splitDone.values().next().value!);
+    });
+    this.splitPromise = run;
+    return run;
+  }
+
+  private async runSplit(split: SplitInProgress, entry: SessionEntry, prompt: BoundaryPrompt, automatic: boolean): Promise<void> {
+    const sessionId = split.oldSessionId;
+    entry.boundary?.clear('split');
+    const { targetPid, targetLabel, mic, groupId } = entry.input;
+    const base = { oldSessionId: sessionId, automatic, kind: prompt.kind, nextTitle: prompt.nextTitle };
+    const report = (outcome: BoundarySplitOutcome): void => {
+      for (const cb of this.listeners.boundarySplit) {
+        try { cb(outcome); } catch { /* observer only */ }
+      }
+    };
+    // Someone asked to stop, or the app is quitting: this is an ordinary
+    // stop, and nothing new may start.
+    const cancelled = (): BoundarySplitOutcome | null => (split.stopRequested || this.shuttingDown
+      ? { ...base, result: 'stopped', by: this.shuttingDown ? 'quit' : 'user' } : null);
+    try {
+      await this.stopInternal(sessionId);
+    } catch (error) {
+      this.transition(sessionId, 'stopping', 'Could not stop for the next meeting. Retry Stop to confirm recorder exit.');
+      report({ ...base, result: 'stop-failed', error: (error as Error).message });
+      return;
+    }
+    if (!cancelled() && typeof targetPid === 'number' && !this.processAlive(targetPid)) {
+      this.transition(sessionId, 'idle', BOUNDARY_SPLIT_FAILED_REASON);
+      report({ ...base, result: 'app-gone', targetLabel });
+      return;
+    }
+    // Checked last thing before starting: the old recording is saved and
+    // gone, and a Stop for it means no new one.
+    const before = cancelled();
+    if (before) { report(before); return; }
+    const startInput: StartInput = { targetPid, targetLabel, mic, ...(groupId !== undefined ? { groupId } : {}) };
+    try {
+      const started = await this.start(startInput, { split });
+      // A stop that landed while the new recording was starting already
+      // stopped it (start would have thrown); one that lands right here
+      // stops it now.
+      const after = cancelled();
+      if (after) {
+        await this.stopInternal(started.sessionId).catch(() => { /* its own state change reports it */ });
+        report(after);
+        return;
+      }
+      const live = this.sessions.get(started.sessionId);
+      this.transition(sessionId, 'idle', BOUNDARY_SPLIT_REASON);
+      report({ ...base, result: 'started', sessionId: started.sessionId, startedAt: live?.startedAt ?? new Date().toISOString(), startInput });
+    } catch (error) {
+      const stopped = cancelled();
+      if (stopped) { report(stopped); return; }
+      this.transition(sessionId, 'idle', BOUNDARY_SPLIT_FAILED_REASON);
+      report({ ...base, result: 'start-failed', error: (error as Error).message });
+    }
+  }
+
+  private processAlive(pid: number): boolean {
+    if (this.deps.isProcessAlive) {
+      try { return this.deps.isProcessAlive(pid); } catch { return false; }
+    }
+    try { process.kill(pid, 0); return true; }
+    catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; }
   }
 }

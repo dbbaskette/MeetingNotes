@@ -12,6 +12,7 @@ import type {BackupPreview,BackupStatus} from '../shared/backup';
 import type { NotesVersion, NotesComparison } from '../shared/notes-history';
 import type { ObsidianOptions, ObsidianPreview, ObsidianStatus, ObsidianComparison } from '../shared/obsidian.js';
 import type { TermScope, TermInput, TermRule, TermPreviewInput, TermCommitInput, TermReview } from '../shared/terminology.js';
+import type { SplitContext, SplitHint, SplitPreview, SplitResult } from '../shared/split-suggestions.js';
 
 interface RecoveryItem {
   id: string; targetLabel: string; startedAt: string; outputPath: string;
@@ -22,6 +23,8 @@ interface RecoveryItem {
 let recoveryRequest = 0;
 type SilencePrompt = { sessionId: string; silentForMs: number; autoStopAtMs: number };
 type SilenceCleared = { sessionId: string; reason: 'audio-resumed' | 'continued' | 'stopped' | 'auto-stopped' };
+type BoundaryPrompt = { sessionId: string; kind: 'calendar' | 'reminder'; nextTitle: string | null; autoActionAtMs: number | null };
+type BoundaryCleared = { sessionId: string; reason: 'split' | 'kept' | 'stopped' | 'recording-ended' | 'superseded' };
 
 // Keep these structural types local: importing main contracts makes the CJS
 // compiler emit main-process modules again.
@@ -85,6 +88,10 @@ const IPC_CHANNELS = {
   meetingsUndoDelete: 'meetings:undo-delete',
   trashList: 'trash:list',
   meetingsRerun: 'meetings:rerun',
+  meetingsSplitSuggestions: 'meetings:split-suggestions',
+  meetingsSplitHint: 'meetings:split-hint',
+  meetingsSplitContext: 'meetings:split-context',
+  meetingsSplit: 'meetings:split',
   meetingsStart: 'meetings:start',
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
@@ -116,11 +123,15 @@ const IPC_CHANNELS = {
   recordingActive: 'recording:active',
   recordingContinueSilence: 'recording:continue-silence',
   recordingSilenceState: 'recording:silence-state',
+  recordingBoundaryState: 'recording:boundary-state',
+  recordingBoundaryRespond: 'recording:boundary-respond',
   setupHealth: 'setup:health',
   recordingLevelEvent: 'recording:level',
   recordingStateEvent: 'recording:state-change',
   recordingSilencePromptEvent: 'recording:silence-prompt',
   recordingSilenceClearedEvent: 'recording:silence-cleared',
+  recordingBoundaryPromptEvent: 'recording:boundary-prompt',
+  recordingBoundaryClearedEvent: 'recording:boundary-cleared',
   recoveryList: 'recovery:list',
   recoveryItem: 'recovery:item',
   recoveryRecover: 'recovery:recover',
@@ -283,10 +294,27 @@ const api = {
     delete: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.meetingsDelete, id) as Promise<boolean>,
     /** Restore a soft-deleted meeting. Returns true if the files were
      *  moved back and the row's deleted_at cleared; false if the
-     *  retention window already expired. */
+     *  retention window already expired. A meeting that "Split recording…"
+     *  trashed returns `{ restored: true, splitInto }` instead: the two
+     *  meetings made from it stay in the Library. */
     undoDelete: (id: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.meetingsUndoDelete, id) as Promise<boolean>,
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsUndoDelete, id) as Promise<boolean | { restored: true; splitInto: string[] }>,
     rerun: (id: string, fromStage: string) => ipcRenderer.invoke(IPC_CHANNELS.meetingsRerun, id, fromStage),
+    /** Split recording…: suggested points (never applied on their own), the
+     *  "may hold two meetings" flag and transcript lines around each point. */
+    /** Cheap check for the meeting-page banner: looksLikeTwo and the best
+     *  point only, cached in main until diarization.json changes. */
+    splitHint: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsSplitHint, id) as Promise<SplitHint>,
+    splitSuggestions: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsSplitSuggestions, id) as Promise<SplitPreview>,
+    /** Transcript lines within ±90 s of `atS` seconds, split at that time. */
+    splitContext: (id: string, atS: number) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsSplitContext, id, atS) as Promise<SplitContext>,
+    /** Cut the recording (and its stems) at `atS` into two new meetings that
+     *  are processed from the start; the original moves to Trash (30 days). */
+    split: (id: string, atS: number) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsSplit, id, atS) as Promise<SplitResult>,
     start: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.meetingsStart, id),
     /** Pending-only snapshot operation. At most 1,000 raw IDs per batch;
      * missing, deleted, non-pending, and failed items remain retryable. */
@@ -417,6 +445,26 @@ const api = {
       const wrapped = (_e: unknown, payload: SilenceCleared): void => cb(payload);
       ipcRenderer.on(IPC_CHANNELS.recordingSilenceClearedEvent, wrapped);
       return () => ipcRenderer.off(IPC_CHANNELS.recordingSilenceClearedEvent, wrapped);
+    },
+    /** The next-meeting prompt that is waiting for an answer, or null. Call
+     *  on mount: a window opened mid-prompt missed the push event. */
+    boundaryState: () => ipcRenderer.invoke(IPC_CHANNELS.recordingBoundaryState) as Promise<BoundaryPrompt | null>,
+    /** Answer the next-meeting prompt: 'split' starts a new recording (the
+     *  current one is saved first), 'keep' keeps one recording, 'stop'
+     *  stops. Harmless when no prompt is pending. */
+    respondToBoundary: (sessionId: string, action: 'split' | 'keep' | 'stop') =>
+      ipcRenderer.invoke(IPC_CHANNELS.recordingBoundaryRespond, sessionId, action) as Promise<void>,
+    /** The recording may have moved on to another meeting. */
+    onBoundaryPrompt: (cb: (e: BoundaryPrompt) => void) => {
+      const wrapped = (_e: unknown, payload: BoundaryPrompt): void => cb(payload);
+      ipcRenderer.on(IPC_CHANNELS.recordingBoundaryPromptEvent, wrapped);
+      return () => ipcRenderer.off(IPC_CHANNELS.recordingBoundaryPromptEvent, wrapped);
+    },
+    /** The next-meeting prompt ended, and why. */
+    onBoundaryCleared: (cb: (e: BoundaryCleared) => void) => {
+      const wrapped = (_e: unknown, payload: BoundaryCleared): void => cb(payload);
+      ipcRenderer.on(IPC_CHANNELS.recordingBoundaryClearedEvent, wrapped);
+      return () => ipcRenderer.off(IPC_CHANNELS.recordingBoundaryClearedEvent, wrapped);
     },
   },
   recovery: {

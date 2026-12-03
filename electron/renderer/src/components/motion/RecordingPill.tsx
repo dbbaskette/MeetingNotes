@@ -8,6 +8,7 @@ import { useElapsed, fmtElapsed } from '../../lib/useElapsed';
 import { SPRING } from './spring';
 import { liveCapture, useCapturePeaks } from '../../lib/live-capture';
 import { fmtCountdown, useCountdownSeconds, useSilencePrompt } from '../../lib/silence-prompt';
+import { useBoundaryPrompt } from '../../lib/boundary-prompt';
 
 const BARS = [0.15, 0.45, 0.75];
 
@@ -27,6 +28,15 @@ export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): J
   const silenceSeconds = useCountdownSeconds(silence?.autoStopAtMs ?? null);
   const silencePending = silence !== null;
   useEffect(() => { if (silencePending) setOpen(true); }, [silencePending]);
+  // Likewise the next-meeting prompt: its answers live in the expanded row.
+  // Silence takes precedence when both are pending.
+  const boundary = useBoundaryPrompt(sessionId);
+  const boundarySeconds = useCountdownSeconds(boundary?.autoActionAtMs ?? null);
+  const boundaryPending = boundary !== null && !silencePending;
+  useEffect(() => { if (boundaryPending) setOpen(true); }, [boundaryPending]);
+  const boundaryLabel = !boundary ? ''
+    : boundary.kind === 'reminder' ? 'Same meeting?'
+      : boundary.autoActionAtMs !== null ? `Next meeting · new in ${fmtCountdown(boundarySeconds)}` : 'Next meeting started';
 
   useEffect(() => {
     if (!open) return;
@@ -50,12 +60,14 @@ export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): J
       <button type="button" aria-expanded={open} aria-controls={panelId}
         aria-label={silencePending
           ? `Recording, ${time}. All audio stopped, stopping in ${fmtCountdown(silenceSeconds)}. ${open ? 'Hide' : 'Show'} controls`
-          : `Recording, ${time}. ${open ? 'Hide' : 'Show'} controls`}
+          : boundaryPending
+            ? `Recording, ${time}. ${boundaryLabel}. ${open ? 'Hide' : 'Show'} controls`
+            : `Recording, ${time}. ${open ? 'Hide' : 'Show'} controls`}
         title={`Recording: ${props.label}`}
         onClick={() => setOpen((value) => !value)}
-        className={`mx-auto flex h-6 items-center gap-2 rounded-full px-3 text-xs font-semibold tabular-nums shadow-card transition hover:opacity-90 ${silencePending ? 'bg-status-warnSolid text-white' : 'bg-ink text-surface'}`}>
+        className={`mx-auto flex h-6 items-center gap-2 rounded-full px-3 text-xs font-semibold tabular-nums shadow-card transition hover:opacity-90 ${silencePending || boundaryPending ? 'bg-status-warnSolid text-white' : 'bg-ink text-surface'}`}>
         <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-danger-solid" />
-        <span>{silencePending ? `Silent · stopping in ${fmtCountdown(silenceSeconds)}` : time}</span>
+        <span>{silencePending ? `Silent · stopping in ${fmtCountdown(silenceSeconds)}` : boundaryPending ? boundaryLabel : time}</span>
         <span aria-hidden="true" className="flex h-3 items-end gap-0.5">
           {BARS.map((threshold, index) => (
             <span key={threshold} style={{ height: `${40 + index * 30}%` }}

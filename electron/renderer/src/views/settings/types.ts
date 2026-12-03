@@ -24,6 +24,11 @@ export interface Settings {
   autoStopOnSilence: boolean;
   silencePromptAfterS: number;
   silenceCountdownS: number;
+  /** Next calendar meeting: start a new recording when the prompt times out. */
+  autoSplitOnNextMeeting: boolean;
+  boundaryCountdownS: number;
+  /** Minutes before "still the same meeting?"; 0 = off. */
+  longRecordingReminderMin: number;
   autoProcessRecordings: boolean;
   autoMatchSpeakers: boolean;
   /** Calendar-aware recording (#253); off by default. */

@@ -27,6 +27,9 @@ export interface TrashManifest {
   originalStems: { voice?: string; system?: string };
   originalMeetingFolder: string;
   trashedAt: string;
+  /** Set when the meeting was trashed by "Split recording…": the two
+   *  meetings made from it, which stay in the Library after a restore. */
+  splitInto?: string[];
 }
 
 /** How long a soft-deleted meeting stays recoverable, in milliseconds.
@@ -53,6 +56,7 @@ export function moveToTrash(params: {
   meetingId: string;
   audioPath: string;
   slug: string;
+  splitInto?: string[];
 }): TrashManifest {
   const { libraryRoot, meetingId, audioPath, slug } = params;
   const trashDir = trashDirForMeeting(libraryRoot, meetingId);
@@ -69,6 +73,7 @@ export function moveToTrash(params: {
     originalStems: {},
     originalMeetingFolder: meetingFolderPath(libraryRoot, slug),
     trashedAt: new Date().toISOString(),
+    ...(params.splitInto ? { splitInto: params.splitInto } : {}),
   };
 
   const moveIfExists = (from: string, toName: string): string | undefined => {
@@ -102,6 +107,13 @@ export function moveToTrash(params: {
 
   fs.writeFileSync(path.join(trashDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   return manifest;
+}
+
+/** The manifest of a trashed meeting, or null when there is none. */
+export function readTrashManifest(libraryRoot: string, meetingId: string): TrashManifest | null {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(trashDirForMeeting(libraryRoot, meetingId), 'manifest.json'), 'utf8')) as TrashManifest;
+  } catch { return null; }
 }
 
 /** Move a meeting's files out of the trash, back to their original

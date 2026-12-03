@@ -115,6 +115,19 @@ Run on a Mac with at least one calendar event you can schedule. To start over, `
 - [ ] Process the meeting and open its speakers. **From the calendar invite** lists the attendees' names, no e-mail addresses. No voice is named until you pick one; picking a name that is already a saved speaker reuses that speaker.
 - [ ] `~/Library/Logs/MeetingNotes/app.log` has `calendar:lookup` lines with counts only, never an event title or attendee name.
 
+### When the next meeting starts
+
+Needs calendar access granted (above). Create two back-to-back events, A and B, each a few minutes long, starting now.
+
+- [ ] Record during A without a title, and keep recording past B's start. Within a minute the live row says "“B” has started — starting a new recording in 1:30" with **Start new recording**, **Keep as one** and **Stop**; the menu-bar item counts down beside the elapsed time; with the window unfocused a notification asks the same.
+- [ ] Let the countdown run out: A's recording is saved to the Library, a new recording starts at once from the same source and microphone (same group), the live row and pill follow it, it is titled "B", and a notification says "Started a new recording for “B”".
+- [ ] Repeat and choose **Keep as one**: the recording carries on and is not asked about B again. Repeat and choose **Stop**: the recording stops and is saved, and nothing new starts.
+- [ ] Untick **Settings → Recording → When the next meeting starts → start a new recording automatically**: the question still appears, without a countdown, and nothing happens until you answer.
+- [ ] Turn **Calendar** off and set **Remind me after a recording runs** to 15 minutes. After 15 minutes the row asks "Recording for 15 min — still the same meeting?" once; nothing happens until you answer. Restore 60.
+- [ ] While the question is showing, keep every source silent until the silence prompt appears: the next-meeting question disappears and only the silence prompt shows.
+- [ ] Record a single app (not All system audio), then quit that app just before the countdown ends: the recording is saved and a notification says no new recording was started.
+- [ ] `app.log` has `recording:boundary-prompt` and `recording:boundary-split` lines with no event titles.
+
 ## Source picker
 
 - [ ] Multiple audible helpers of one app remain separately selectable beneath the app heading. Labels identify each PID; selecting one records that stream, not every sibling.

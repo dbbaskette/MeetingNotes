@@ -24,6 +24,7 @@ import { requestLeave } from './lib/unsaved-guard';
 import { createNavHistory, viewsEqual, type NavHistory } from './lib/nav-history';
 import { liveCapture } from './lib/live-capture';
 import { SILENCE_AUTO_STOP_REASON, useSilencePrompt } from './lib/silence-prompt';
+import { BOUNDARY_SPLIT_FAILED_REASON, BOUNDARY_SPLIT_REASON, BOUNDARY_STOP_REASON, useBoundaryPrompt } from './lib/boundary-prompt';
 import { onNavigationRequest, type SettingsSectionName } from './lib/deep-link';
 import { MeetingDetectedBanner } from './components/MeetingDetectedBanner';
 import { recordingStartFeedback, RECORDING_ACTIVE_MESSAGE } from './lib/recording-start-feedback';
@@ -130,6 +131,7 @@ function AppInner(): JSX.Element {
   // Same for the "all audio stopped" prompt: one subscription for the whole
   // recording, so moving between the Library row and the pill never drops it.
   useSilencePrompt(liveSessionId);
+  useBoundaryPrompt(liveSessionId);
   // Deep links requested by components (hints that point at Settings, a
   // group's open actions, a meeting).
   useEffect(() => onNavigationRequest((link) => { void navigate(link); }), [navigate]);
@@ -317,6 +319,17 @@ function AppInner(): JSX.Element {
       // the user was warned with a countdown and the recording is complete.
       if (state === 'idle' && reason === SILENCE_AUTO_STOP_REASON) {
         toast.show({ message: 'Recording stopped automatically after all audio went silent. It was saved to the Library.', durationMs: 12_000 });
+        return;
+      }
+      // Next meeting: the new recording arrives as an auto-started one and
+      // replaces this row; nothing to report unless it could not start.
+      if (state === 'idle' && reason === BOUNDARY_SPLIT_REASON) return;
+      if (state === 'idle' && reason === BOUNDARY_STOP_REASON) {
+        toast.show({ message: 'Recording stopped. It was saved to the Library.', durationMs: 8_000 });
+        return;
+      }
+      if (state === 'idle' && reason === BOUNDARY_SPLIT_FAILED_REASON) {
+        toast.show({ message: 'The recording was saved to the Library, but a new recording could not start for the next meeting.', variant: 'error', durationMs: 12_000 });
         return;
       }
       const why = state === 'error'

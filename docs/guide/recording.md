@@ -34,6 +34,23 @@ MeetingNotes keeps the event's title, start and end, recurring-series identifier
 
 If you deny access, or turn the setting off, recording works exactly as before and no calendar is read. To allow access later, use **System Settings → Privacy & Security → Calendars**.
 
+## When the next meeting starts
+
+If you forget to stop and go straight into your next meeting, the meeting app's audio never pauses long enough for the silence question, so one recording would hold two meetings. MeetingNotes watches for that in two ways. Both work with the window closed.
+
+- **The next calendar meeting.** With calendar-aware recording on, MeetingNotes checks the calendar once a minute while recording. When a different event has started after the recording did (not the one the recording began in, not a longer block that was already under way, and not an all-day or declined event), it asks: "“Weekly sync” has started — starting a new recording in 1:30". If nobody answers, it stops and saves the current recording and immediately starts a new one from the same source, with the same microphone choice and group. The new recording is titled from the new event. A recording started before its meeting (no event yet), or before Calendar was turned on, takes the first event that starts as its own without asking, unless it has already run 20 minutes without one.
+- **A long recording.** With or without a calendar, once a recording has run an hour MeetingNotes asks once: "Recording for 60 min — still the same meeting?". Nothing happens unless you answer.
+
+The question appears in the live recording row (or the recording pill on other views), in the menu-bar item, and, when no MeetingNotes window has focus, as a notification. The answers:
+
+- **Start new recording** saves this recording and starts a new one now.
+- **Keep as one** keeps recording; you are not asked about that event again.
+- **Stop** stops and saves the recording.
+
+The current recording is always stopped and saved before the new one starts. If the app you were recording has quit, or the new recording cannot start, the saved recording is kept and a notification says so. When the audio has gone silent the silence question takes its place, and its automatic stop wins.
+
+Settings are under **Settings → Recording → When the next meeting starts** (the `autoSplitOnNextMeeting`, `boundaryCountdownS` and `longRecordingReminderMin` settings; [reference](settings.md#full-settings-reference)). Untick **start a new recording automatically** to be asked without a countdown. Set the reminder to 0 to turn it off.
+
 ## From the menu bar or a shortcut
 
 MeetingNotes shows an item in the macOS menu bar. While recording it displays the elapsed time. Click it to:
@@ -42,7 +59,7 @@ MeetingNotes shows an item in the macOS menu bar. While recording it displays th
 - **Choose What to Record…** — brings the window forward and opens the source picker.
 - **Stop Recording**, **Pause Processing** / **Resume Processing**, **Open MeetingNotes**, **Quit MeetingNotes**.
 
-While MeetingNotes is asking whether to stop a silent recording, the item counts down beside the elapsed time ("12:05 · stops in 0:45") and its menu starts with **Continue recording** and **Stop now**.
+While MeetingNotes is asking whether to stop a silent recording, the item counts down beside the elapsed time ("12:05 · stops in 0:45") and its menu starts with **Continue recording** and **Stop now**. While it is asking about the next meeting, the item shows "· new recording in 1:30" (or "· new meeting?") and its menu starts with **Start New Recording**, **Keep as One** and **Stop now**.
 
 MeetingNotes keeps running in the menu bar when its window is closed, so a recording or processing run continues. Turn the item off in **Settings → Recording → Menu bar and shortcut**.
 

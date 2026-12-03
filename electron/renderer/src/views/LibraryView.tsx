@@ -53,6 +53,7 @@ import {
 } from './library/useLibraryFeeds';
 import { useLibrarySearch } from './library/useLibrarySearch';
 import { useBulkSelectionActions, useSelectionPending } from './library/useLibrarySelection';
+import { splitRestoreNotice } from './meeting-detail/split-banner';
 
 interface Props {
   active?: boolean;
@@ -422,7 +423,9 @@ export function LibraryView({
           onRestore={async (m) => {
             const restored = await api.meetings.undoDelete(m.id);
             if (restored) {
-              toast.show({ message: `Restored "${m.title}"`, durationMs: 4000 });
+              // A recording that was split: its two parts are not removed.
+              const splitNote = splitRestoreNotice(restored);
+              toast.show({ message: splitNote ? `Restored "${m.title}". ${splitNote}` : `Restored "${m.title}"`, durationMs: splitNote ? 8000 : 4000 });
             } else {
               toast.show({ message: 'Too late — this meeting has already been purged.', variant: 'error' });
             }

@@ -39,3 +39,12 @@ it('accepts only explicit booleans for calendar-aware recording, off by default 
   expect(validateSetting('calendarAware', false)).toBe(false);
   for (const value of ['true', 1, null, undefined, { on: true }]) expect(() => validateSetting('calendarAware', value)).toThrow();
 });
+it('validates the next-meeting settings: a boolean switch, countdown seconds, and reminder minutes or 0', () => {
+  expect(validateSetting('autoSplitOnNextMeeting', false)).toBe(false);
+  expect(validateSetting('autoSplitOnNextMeeting', true)).toBe(true);
+  for (const value of ['true', 1, null, undefined]) expect(() => validateSetting('autoSplitOnNextMeeting', value)).toThrow();
+  for (const value of [15, 90, 600]) expect(validateSetting('boundaryCountdownS', value)).toBe(value);
+  for (const value of [14, 601, 0, -90, 45.5, '90', null, Infinity, NaN]) expect(() => validateSetting('boundaryCountdownS', value)).toThrow();
+  for (const value of [0, 15, 60, 480]) expect(validateSetting('longRecordingReminderMin', value)).toBe(value);
+  for (const value of [1, 14, 481, -60, 60.5, '60', null, Infinity, NaN]) expect(() => validateSetting('longRecordingReminderMin', value)).toThrow();
+});

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildMenuBarItems, formatElapsed, menuBarSilenceStatus, menuBarStatus, menuBarTitle, type MenuBarState } from './model.js';
+import { buildMenuBarItems, formatElapsed, menuBarBoundaryStatus, menuBarSilenceStatus, menuBarStatus, menuBarTitle, type MenuBarState } from './model.js';
 
 const idle: MenuBarState = { recording: null, processingTitle: null, queued: 0, paused: false };
 const enabled = (state: MenuBarState): Record<string, boolean> =>
@@ -82,6 +82,31 @@ describe('buildMenuBarItems', () => {
     }
     expect(menuBarTitle(recording, 65_000)).toBe(' 1:05');
     expect(menuBarTitle({ ...idle, silencePrompt: { autoStopAt: 9_000 } }, 0)).toBe('');
+  });
+
+  it('while the next meeting has started, shows the countdown and puts the three answers first', () => {
+    const state: MenuBarState = { ...idle, recording: { label: 'Zoom', startedAt: 0 },
+      boundaryPrompt: { kind: 'calendar', nextTitle: 'Weekly sync', autoSplitAt: 1_890_000 } };
+    const items = buildMenuBarItems(state, 1_800_000);
+    expect(items.slice(0, 6)).toEqual([
+      { type: 'status', label: 'Recording Zoom · 30:00' },
+      { type: 'status', label: '“Weekly sync” has started — new recording in 1:30' },
+      { type: 'action', action: 'boundary-split', label: 'Start New Recording', enabled: true },
+      { type: 'action', action: 'boundary-keep', label: 'Keep as One', enabled: true },
+      { type: 'action', action: 'stop', label: 'Stop now', enabled: true },
+      { type: 'separator' },
+    ]);
+    expect(items.filter((item) => item.type === 'action' && item.action === 'stop')).toHaveLength(1);
+    expect(menuBarTitle(state, 1_800_000)).toBe(' 30:00 · new recording in 1:30');
+    // No automatic split: no countdown.
+    const asking: MenuBarState = { ...state, boundaryPrompt: { kind: 'calendar', nextTitle: null, autoSplitAt: null } };
+    expect(menuBarBoundaryStatus(asking, 1_800_000)).toBe('The next meeting has started');
+    expect(menuBarTitle(asking, 1_800_000)).toBe(' 30:00 · new meeting?');
+    const reminder: MenuBarState = { ...state, boundaryPrompt: { kind: 'reminder', nextTitle: null, autoSplitAt: null } };
+    expect(menuBarBoundaryStatus(reminder, 3_600_000)).toBe('Recording for 60 min — still the same meeting?');
+    // The silence prompt wins.
+    expect(menuBarBoundaryStatus({ ...state, silencePrompt: { autoStopAt: 1_900_000 } }, 1_800_000)).toBeNull();
+    expect(menuBarBoundaryStatus({ ...state, recording: null }, 1_800_000)).toBeNull();
   });
 
   it('always offers the window and quit', () => {

@@ -112,7 +112,61 @@ export function MeetingDetectionSettings({ s, update }: { s: Settings; update: U
       </section>
 
       <CalendarAwareSettings s={s} update={update} />
+      <NextMeetingSettings s={s} update={update} />
     </>
+  );
+}
+
+/** A recording that runs into the next meeting: split it when the next
+ *  calendar event starts, or remind after a set time. */
+function NextMeetingSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
+  const calendarOn = s.calendarAware ?? false;
+  const autoSplit = s.autoSplitOnNextMeeting ?? true;
+  const countdown = s.boundaryCountdownS ?? 90;
+  const [reminder, setReminder] = useState(String(s.longRecordingReminderMin ?? 60));
+  useEffect(() => { setReminder(String(s.longRecordingReminderMin ?? 60)); }, [s.longRecordingReminderMin]);
+  const reminderValue = Number(reminder);
+  const reminderValid = reminder.trim() !== '' && Number.isInteger(reminderValue) && (reminderValue === 0 || (reminderValue >= 15 && reminderValue <= 480));
+  return (
+    <section className="border-t border-surface-border pt-5 space-y-3">
+      <div className="settings-section-title text-ink-muted font-semibold">When the next meeting starts</div>
+      <label className="flex items-start gap-3 cursor-pointer">
+        <input type="checkbox" className="mt-0.5 accent-brand-solid" checked={autoSplit}
+          onChange={(e) => void update('autoSplitOnNextMeeting', e.target.checked)} />
+        <div className="flex-1">
+          <div className="text-sm text-ink">When the next calendar meeting starts: start a new recording automatically</div>
+          <div className="text-xs text-ink-muted mt-0.5">
+            If you are still recording when your next calendar meeting starts, MeetingNotes asks whether to start a
+            new recording. With no answer, it saves the current recording and starts a new one. Turn this off to only ask.
+          </div>
+          {!calendarOn && <div className="text-xs text-status-warnText mt-1">Needs Calendar turned on above.</div>}
+        </div>
+      </label>
+      <div className={`flex flex-wrap gap-4 text-sm ${autoSplit && calendarOn ? '' : 'opacity-50'}`}>
+        <label className="flex flex-col gap-1">Start the new recording after
+          <select className="input !w-auto" disabled={!autoSplit || !calendarOn} value={countdown}
+            onChange={(e) => void update('boundaryCountdownS', Number(e.target.value))}>
+            {[...new Set([30, 60, 90, 120, 300, countdown])].sort((a, b) => a - b).map(seconds =>
+              <option key={seconds} value={seconds}>{seconds < 60 || seconds % 60 !== 0 ? `${seconds} s` : `${seconds / 60} min`} with no answer</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="flex flex-col gap-1 text-sm">
+        <span>Remind me after a recording runs <input type="number" inputMode="numeric" min={0} max={480} step={5}
+          className="input !w-20 mx-1 inline-block" aria-label="Reminder after minutes" value={reminder}
+          aria-invalid={!reminderValid}
+          onChange={(e) => {
+            setReminder(e.target.value);
+            const n = Number(e.target.value);
+            if (e.target.value.trim() !== '' && Number.isInteger(n) && (n === 0 || (n >= 15 && n <= 480))) void update('longRecordingReminderMin', n);
+          }} /> minutes (0 = off)</span>
+        <span className={`text-xs ${reminderValid ? 'text-ink-muted' : 'text-danger'}`}>
+          {reminderValid
+            ? 'Asks once whether it is still the same meeting. Works without a calendar; nothing happens unless you answer.'
+            : 'Enter 0, or 15 to 480 minutes.'}
+        </span>
+      </label>
+    </section>
   );
 }
 

@@ -2,7 +2,7 @@ import { app, BrowserWindow, globalShortcut, nativeTheme, Notification } from 'e
 import { MenuBarController } from './menu-bar/controller.js';
 import { formatElapsed } from './menu-bar/model.js';
 import { RecordShortcut } from './menu-bar/shortcut.js';
-import { SILENCE_AUTO_STOP_REASON } from './recording/manager.js';
+import { BOUNDARY_STOP_FAILED_REASON, SILENCE_AUTO_STOP_REASON, type BoundaryAction } from './recording/manager.js';
 import { IPC_CHANNELS } from './ipc/contracts.js';
 import { MeetingDetector } from './meeting-detector/detector.js';
 import { NativeAppDetector } from './meeting-detector/native-app-detector.js';
@@ -169,8 +169,10 @@ export function wireAppSurfaces(services: Services, smokeRoot: string | null) {
       const open = recordingSessionsRepo.findOpen()[0];
       const status = pipeline.getStatus();
       const silence = recordingManager.silenceState();
+      const boundary = recordingManager.boundaryState();
       return {
         silencePrompt: silence ? { autoStopAt: silence.autoStopAtMs } : null,
+        boundaryPrompt: boundary ? { kind: boundary.kind, nextTitle: boundary.nextTitle, autoSplitAt: boundary.autoActionAtMs } : null,
         recording: open ? { label: open.targetLabel, startedAt: Date.parse(open.startedAt) || Date.now() } : null,
         processingTitle: status.currentId ? meetings.findById(status.currentId)?.title ?? null : null,
         queued: status.queueLength,
@@ -184,6 +186,13 @@ export function wireAppSurfaces(services: Services, smokeRoot: string | null) {
         case 'continue-silence': {
           const pending = recordingManager.silenceState();
           if (pending) recordingManager.continueSilence(pending.sessionId);
+          break;
+        }
+        case 'boundary-split':
+        case 'boundary-keep': {
+          const pending = recordingManager.boundaryState();
+          if (pending) void recordingManager.respondToBoundary(pending.sessionId, action === 'boundary-split' ? 'split' : 'keep')
+            .catch((err: unknown) => logger.error('recording:boundary-respond-failed', { err: String(err) }));
           break;
         }
         case 'record-choose': {
@@ -259,6 +268,131 @@ export function wireAppSurfaces(services: Services, smokeRoot: string | null) {
       logger.error('recording:auto-stop-notify-failed', { err: String(err) });
     }
   });
+
+  // Next-meeting prompt. Like the silence prompt the recorder decides in the
+  // main process, so a split happens with the window closed: every window
+  // is told, the menu bar offers the answers, and a notification asks when
+  // no MeetingNotes window has focus. Titles are never logged.
+  // One list for the buttons and for reading back which one was pressed.
+  const BOUNDARY_NOTIFICATION_ACTIONS: readonly { action: BoundaryAction; text: string }[] = [
+    { action: 'split', text: 'Start new recording' },
+    { action: 'keep', text: 'Keep as one' },
+    { action: 'stop', text: 'Stop' },
+  ];
+  let boundaryNotification: Notification | null = null;
+  let boundaryNotified: string | null = null;
+  const closeBoundaryNotification = (): void => {
+    try { boundaryNotification?.close(); } catch { /* already dismissed */ }
+    boundaryNotification = null;
+  };
+  const answerBoundary = (sessionId: string, action: BoundaryAction): void => {
+    void recordingManager.respondToBoundary(sessionId, action)
+      .catch((err: unknown) => logger.error('recording:boundary-respond-failed', { err: String(err) }));
+  };
+  const quoteTitle = (title: string | null): string => {
+    if (!title) return 'The next meeting';
+    const text = title.replace(/\s+/g, ' ').trim();
+    return `“${text.length > 60 ? `${text.slice(0, 59)}…` : text}”`;
+  };
+  recordingManager.on('boundary-prompt', (prompt) => {
+    logger.info('recording:boundary-prompt', { sessionId: prompt.sessionId, kind: prompt.kind, autoActionAtMs: prompt.autoActionAtMs });
+    BrowserWindow.getAllWindows().forEach((w) =>
+      w.webContents.send(IPC_CHANNELS.recordingBoundaryPromptEvent, prompt));
+    menuBar.refresh();
+    // The same question again (its countdown withdrawn) is not news.
+    const key = `${prompt.sessionId}:${prompt.kind}:${prompt.nextTitle ?? ''}`;
+    if (key === boundaryNotified) return;
+    boundaryNotified = key;
+    closeBoundaryNotification();
+    if (BrowserWindow.getFocusedWindow()) return;
+    try {
+      if (!Notification.isSupported()) return;
+      const body = prompt.kind === 'reminder'
+        ? 'This recording has been running a long time. Start a new recording for the next meeting?'
+        : prompt.autoActionAtMs !== null
+          ? `A new recording starts in ${formatElapsed(prompt.autoActionAtMs - Date.now())} unless you keep this one.`
+          : 'Start a new recording for it?';
+      // macOS shows the buttons only for a signed app whose notifications are
+      // set to Alerts; otherwise the click still opens the window.
+      const n = new Notification({
+        title: prompt.kind === 'reminder' ? 'Still the same meeting?' : `${quoteTitle(prompt.nextTitle)} has started`,
+        body,
+        actions: BOUNDARY_NOTIFICATION_ACTIONS.map(({ text }) => ({ type: 'button' as const, text })),
+      });
+      n.on('click', openMainWindow);
+      n.on('action', (details) => {
+        const answer = BOUNDARY_NOTIFICATION_ACTIONS[details.actionIndex];
+        if (answer) answerBoundary(prompt.sessionId, answer.action);
+      });
+      showNotification(n);
+      boundaryNotification = n;
+    } catch (err) {
+      logger.error('recording:boundary-notify-failed', { err: String(err) });
+    }
+  });
+  recordingManager.on('boundary-cleared', (sessionId, reason) => {
+    logger.info('recording:boundary-cleared', { sessionId, reason });
+    BrowserWindow.getAllWindows().forEach((w) =>
+      w.webContents.send(IPC_CHANNELS.recordingBoundaryClearedEvent, { sessionId, reason }));
+    boundaryNotified = null;
+    closeBoundaryNotification();
+    menuBar.refresh();
+  });
+  const notifyRecording = (title: string, body: string): void => {
+    try {
+      if (!Notification.isSupported()) return;
+      const n = new Notification({ title, body });
+      n.on('click', openMainWindow);
+      showNotification(n);
+    } catch (err) {
+      logger.error('recording:boundary-notify-failed', { err: String(err) });
+    }
+  };
+  recordingManager.on('boundary-split', (outcome) => {
+    logger.info('recording:boundary-split', {
+      oldSessionId: outcome.oldSessionId, automatic: outcome.automatic, kind: outcome.kind, result: outcome.result,
+      ...(outcome.result === 'started' ? { sessionId: outcome.sessionId } : {}),
+      ...(outcome.result === 'start-failed' || outcome.result === 'stop-failed' ? { error: outcome.error } : {}),
+    });
+    switch (outcome.result) {
+      case 'started':
+        // The same path an automatic Zoom recording uses: windows switch
+        // their live row and pill to the new recording.
+        for (const w of BrowserWindow.getAllWindows()) {
+          w.webContents.send('mn:auto-recording-started', {
+            sessionId: outcome.sessionId, label: outcome.startInput.targetLabel,
+            startedAt: outcome.startedAt, startInput: outcome.startInput,
+          });
+        }
+        if (outcome.automatic) {
+          notifyRecording(outcome.nextTitle ? `Started a new recording for ${quoteTitle(outcome.nextTitle)}` : 'Started a new recording',
+            'The previous recording was saved.');
+        }
+        break;
+      case 'app-gone':
+        notifyRecording('Recording stopped',
+          `${outcome.targetLabel} is no longer running, so no new recording was started. The previous recording was saved.`);
+        break;
+      case 'start-failed':
+        notifyRecording('Could not start a new recording',
+          `The previous recording was saved. ${outcome.error}`);
+        break;
+      case 'stop-failed':
+        notifyRecording('Could not stop the recording',
+          'The recorder did not confirm it stopped. Open MeetingNotes and press Stop again.');
+        break;
+      case 'stopped':
+        // An ordinary Stop (or quitting) arrived during the split; nothing new started.
+        break;
+    }
+  });
+  // Stop from the next-meeting prompt could not confirm the recorder exited.
+  recordingManager.on('state-change', (_sessionId, state, reason) => {
+    if (state !== 'stopping' || reason !== BOUNDARY_STOP_FAILED_REASON) return;
+    notifyRecording('Could not stop the recording',
+      'The recorder did not confirm it stopped. Open MeetingNotes and press Stop again.');
+  });
+
   const recordShortcut = new RecordShortcut(globalShortcut, () => {
     const url = recordingSessionsRepo.findOpen().length > 0 ? 'meetingnotes://stop' : 'meetingnotes://record?source=all';
     void dispatcher.dispatch(url, { focusWindow: false });

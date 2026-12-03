@@ -54,6 +54,14 @@ export function registerRecordingHandlers(ipc: IpcMain, s: IpcServices): void {
     s.recordingManager.continueSilence(sessionId);
   });
   ipc.handle(IPC_CHANNELS.recordingSilenceState, () => s.recordingManager.silenceState());
+  // Next-meeting prompt. Broadcast from app-surfaces.ts like the silence
+  // prompt; a split runs in main so it works with the window closed.
+  ipc.handle(IPC_CHANNELS.recordingBoundaryState, () => s.recordingManager.boundaryState());
+  ipc.handle(IPC_CHANNELS.recordingBoundaryRespond, async (_e, sessionId: unknown, action: unknown) => {
+    if (typeof sessionId !== 'string') throw new Error('sessionId required');
+    if (action !== 'split' && action !== 'keep' && action !== 'stop') throw new Error('invalid action');
+    await s.recordingManager.respondToBoundary(sessionId, action);
+  });
 
   ipc.handle(IPC_CHANNELS.recoveryList, (event, requestId: unknown) => {
     if (requestId !== undefined && (typeof requestId !== 'string' || requestId.length > 100)) {

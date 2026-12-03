@@ -73,6 +73,16 @@ export interface Settings {
   /** Seconds the prompt waits for an answer before the recording is stopped.
    *  Whole seconds, SILENCE_LIMITS.silenceCountdownS. */
   silenceCountdownS: number;
+  /** When calendar-aware recording sees the next meeting start during a
+   *  recording, start a new recording if nobody answers the prompt. False =
+   *  still ask, but never split by itself. */
+  autoSplitOnNextMeeting: boolean;
+  /** Seconds the next-meeting prompt waits before splitting.
+   *  Whole seconds, BOUNDARY_LIMITS.boundaryCountdownS. */
+  boundaryCountdownS: number;
+  /** Ask "still the same meeting?" once a recording has run this many
+   *  minutes. 0 = never; otherwise BOUNDARY_LIMITS.longRecordingReminderMin. */
+  longRecordingReminderMin: number;
   /** Explicit opt-in to conservative native voiceprint auto-assignment. */
   autoMatchSpeakers: boolean;
   /** Calendar-aware recording (#253), off by default. When on and macOS
@@ -183,6 +193,9 @@ export const DEFAULT_SETTINGS: Settings = {
   autoStopOnSilence: true,
   silencePromptAfterS: 120,
   silenceCountdownS: 60,
+  autoSplitOnNextMeeting: true,
+  boundaryCountdownS: 90,
+  longRecordingReminderMin: 60,
   autoMatchSpeakers: false,
   calendarAware: false,
   notesFirst: false,
@@ -238,11 +251,30 @@ export function normalizeSilenceSeconds(key: keyof typeof SILENCE_LIMITS, value:
   return Math.min(max, Math.max(min, Math.round(value)));
 }
 
+/** Allowed ranges for the next-meeting prompt and the long-recording
+ *  reminder. The reminder also takes 0 (off). */
+export const BOUNDARY_LIMITS = {
+  boundaryCountdownS: { min: 15, max: 600 },
+  longRecordingReminderMin: { min: 15, max: 480 },
+} as const;
+
+/** A stored boundary value, rounded and held inside its allowed range; a
+ *  reminder of 0 stays off. A value that is not a finite number reads as
+ *  the default. */
+export function normalizeBoundaryValue(key: keyof typeof BOUNDARY_LIMITS, value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_SETTINGS[key];
+  if (key === 'longRecordingReminderMin' && Math.round(value) <= 0) return 0;
+  const { min, max } = BOUNDARY_LIMITS[key];
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
 /** Readers always get a usable value, whatever an older or hand-edited row holds. */
 function normalizeStored(key: string, parsed: unknown): unknown {
   if (key === 'autoDetectMeetings') return normalizeAutoDetectMeetings(parsed);
   if (key === 'silencePromptAfterS' || key === 'silenceCountdownS') return normalizeSilenceSeconds(key, parsed);
   if (key === 'autoStopOnSilence') return typeof parsed === 'boolean' ? parsed : DEFAULT_SETTINGS.autoStopOnSilence;
+  if (key === 'boundaryCountdownS' || key === 'longRecordingReminderMin') return normalizeBoundaryValue(key, parsed);
+  if (key === 'autoSplitOnNextMeeting') return typeof parsed === 'boolean' ? parsed : DEFAULT_SETTINGS.autoSplitOnNextMeeting;
   return parsed;
 }
 
