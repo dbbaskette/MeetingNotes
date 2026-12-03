@@ -180,7 +180,7 @@ export async function createServices(smokeRoot: string | null) {
   // Reads the setting on every call; while it is off nothing is spawned.
   const calendar = new CalendarService({ helperPath, enabled: () => settings.get('calendarAware'), logger });
   const recordingManager = new RecordingManager({
-    calendarEventAt: (now) => calendar.eventAt(now),
+    calendarLookup: (now, opts) => calendar.lookup(now, opts),
     // A late lookup still reaches a meeting cataloged before it finished.
     onCalendarEvent: (info) => {
       attachLateCalendarEvent(meetings, info);

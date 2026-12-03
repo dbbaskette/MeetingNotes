@@ -22,6 +22,10 @@ export interface CalendarEventSnapshot {
   seriesId: string | null;
 }
 
+/** A lookup's answer: `available` is false when the setting is off or
+ *  calendar access is not granted, so no event could have been seen. */
+export interface CalendarLookup { available: boolean; event: CalendarEventSnapshot | null }
+
 export const CalendarEventSnapshotSchema = z.object({
   title: z.string().max(500),
   start: z.string().max(64),
@@ -104,8 +108,29 @@ export class CalendarService {
    *  without calling anything when the setting is off, and without asking
    *  for events when access is not granted. Never throws. */
   async eventAt(now: Date = this.deps.clock?.() ?? new Date()): Promise<CalendarEventSnapshot | null> {
-    if (!this.deps.enabled()) return null;
-    if (await this.status() !== 'fullAccess') return null;
+    return (await this.lookup(now)).event;
+  }
+
+  /** Like eventAt, and also says whether the calendar could be read at all
+   *  (`available`: the setting is on and access is granted). With
+   *  `cacheStatusMs`, a permission state read less than that long ago is
+   *  reused, so a repeated check costs one helper run instead of two. */
+  async lookup(now: Date = this.deps.clock?.() ?? new Date(), opts: { cacheStatusMs?: number } = {}): Promise<CalendarLookup> {
+    if (!this.deps.enabled()) { this.statusCache = null; return { available: false, event: null }; }
+    const at = Date.now();
+    let state: CalendarState;
+    if (opts.cacheStatusMs && this.statusCache && at - this.statusCache.at < opts.cacheStatusMs) state = this.statusCache.state;
+    else {
+      state = await this.status();
+      this.statusCache = { state, at };
+    }
+    if (state !== 'fullAccess') return { available: false, event: null };
+    return { available: true, event: await this.readEventAt(now) };
+  }
+
+  private statusCache: { state: CalendarState; at: number } | null = null;
+
+  private async readEventAt(now: Date): Promise<CalendarEventSnapshot | null> {
     try {
       const from = new Date(now.getTime()).toISOString();
       const to = new Date(now.getTime() + EVENT_LEAD_MS).toISOString();

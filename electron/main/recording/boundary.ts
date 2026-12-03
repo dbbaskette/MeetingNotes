@@ -15,7 +15,7 @@
 // One watcher per recording, owned by RecordingManager, which does the
 // actual split and stop. Electron-free; timers are the global ones so tests
 // drive them with fake timers.
-import type { CalendarEventSnapshot } from '../calendar/service.js';
+import type { CalendarEventSnapshot, CalendarLookup } from '../calendar/service.js';
 
 /** How boundaries are handled. Read again at every check and at the end of
  *  a countdown, so a Settings change reaches a recording in progress. */
@@ -32,6 +32,10 @@ export interface BoundaryPolicy {
 export const DEFAULT_BOUNDARY_POLICY: BoundaryPolicy = { calendarAware: false, autoSplit: true, countdownMs: 90_000, reminderAfterMs: 60 * 60_000 };
 /** How often the calendar is asked while recording. */
 export const BOUNDARY_CHECK_INTERVAL_MS = 60_000;
+/** A recording with no calendar event at its start takes the first event
+ *  that comes along as its own (people press Record a few minutes early),
+ *  unless it has already run this long without one. */
+export const BOUNDARY_ADOPT_WITHIN_MS = 20 * 60_000;
 
 export type BoundaryKind = 'calendar' | 'reminder';
 /** A pending "is this a new meeting?" question. `autoActionAtMs` (epoch ms)
@@ -71,12 +75,13 @@ export interface BoundaryWatcherDeps {
   /** Epoch ms the recording started. */
   startedAtMs: number;
   policy: () => BoundaryPolicy;
-  /** The event happening at `now`, or null. Never called while the policy
-   *  says the calendar is off. */
-  eventAt?: (now: Date) => Promise<CalendarEventSnapshot | null>;
-  /** The event the recording is in: undefined while its start-of-recording
-   *  lookup has not finished, null when there was none. */
-  recordingEvent: () => CalendarEventSnapshot | null | undefined;
+  /** The calendar at `now`. Never called while the policy says the
+   *  calendar is off. */
+  lookup?: (now: Date) => Promise<CalendarLookup>;
+  /** What the start-of-recording lookup found: undefined while it runs.
+   *  `available` false = it could not read the calendar (off, or no
+   *  access), so its null event says nothing. */
+  recordingEvent: () => CalendarLookup | undefined;
   /** True while the silence prompt is up. It takes precedence: no boundary
    *  question is asked while it shows. */
   silencePromptActive: () => boolean;
@@ -93,6 +98,9 @@ export class MeetingBoundaryWatcher {
   /** Events already asked about; none is asked about twice. */
   private asked: CalendarEventSnapshot[] = [];
   private reminded = false;
+  /** The event the recording has taken as its own after it started
+   *  (adopted, or kept); wins over the start-of-recording lookup. */
+  private adopted: CalendarEventSnapshot | null = null;
   private checkTimer: Timer | null = null;
   private countdownTimer: Timer | null = null;
   private checking = false;
@@ -118,7 +126,10 @@ export class MeetingBoundaryWatcher {
 
   /** The recording stays one: the event asked about becomes the one the
    *  recording is in, so it is not asked about again. */
-  keep(): void { this.clear('kept'); }
+  keep(): void {
+    if (this.promptEvent) this.adopted = this.promptEvent;
+    this.clear('kept');
+  }
 
   /** Withdraw a pending prompt and say why. */
   clear(reason: BoundaryClearReason): void {
@@ -173,19 +184,17 @@ export class MeetingBoundaryWatcher {
     this.checking = true;
     try {
       const policy = readBoundaryPolicy(this.deps.policy);
-      const recordingEvent = this.deps.recordingEvent();
+      const atStart = this.deps.recordingEvent();
       // The calendar is asked only with the setting on, and only once the
       // recording's own event is known (else every recording would be asked
       // about the meeting it was started for).
-      if (policy.calendarAware && this.deps.eventAt && recordingEvent !== undefined && this.prompt?.kind !== 'calendar') {
+      if (policy.calendarAware && this.deps.lookup && atStart !== undefined && this.prompt?.kind !== 'calendar') {
         const now = Date.now();
         let event: CalendarEventSnapshot | null = null;
-        try { event = await this.deps.eventAt(new Date(now)); } catch { event = null; }
+        try { event = (await this.deps.lookup(new Date(now))).event; } catch { event = null; }
         // The recording may have ended, or another prompt appeared, while the calendar answered.
         if (this.stopped || this.deps.silencePromptActive() || this.pendingKind() === 'calendar') return;
-        // An event about to start is not one that "has started": wait for it.
-        if (event && Date.parse(event.start) <= Date.now() && !(recordingEvent && sameCalendarEvent(event, recordingEvent))
-          && !this.asked.some((e) => sameCalendarEvent(e, event!))) {
+        if (event && this.isNextMeeting(event, atStart)) {
           // The calendar question wins over a pending reminder.
           if (this.prompt) this.clear('superseded');
           this.asked.push(event);
@@ -200,6 +209,32 @@ export class MeetingBoundaryWatcher {
     } finally {
       this.checking = false;
     }
+  }
+
+  /** Whether `event` is a new meeting to ask about. Otherwise it is the
+   *  recording's own meeting (taken on silently when the recording has none
+   *  yet), or not worth a question. */
+  private isNextMeeting(event: CalendarEventSnapshot, atStart: CalendarLookup): boolean {
+    const now = Date.now();
+    const start = Date.parse(event.start);
+    // An event about to start is not one that "has started": wait for it.
+    if (!(start <= now)) return false;
+    if (this.asked.some((e) => sameCalendarEvent(e, event))) return false;
+    const own = this.adopted ?? atStart.event;
+    if (own && sameCalendarEvent(event, own)) return false;
+    if (!own) {
+      // No event at the start. When the calendar could not be read then
+      // (turned on, or access granted, mid-recording), or the recording is
+      // young (Record pressed a few minutes early), this is its meeting.
+      if (!atStart.available || now - this.deps.startedAtMs < BOUNDARY_ADOPT_WITHIN_MS || start <= this.deps.startedAtMs) {
+        this.adopted = event;
+        return false;
+      }
+      return true;
+    }
+    // A long block that began before the recording, or before its own
+    // event, overlaps it; it is not the next meeting.
+    return start > this.deps.startedAtMs && start > Date.parse(own.start);
   }
 
   private raise(kind: BoundaryKind, event: CalendarEventSnapshot | null, policy: BoundaryPolicy): void {

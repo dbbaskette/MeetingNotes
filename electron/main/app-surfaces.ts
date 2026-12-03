@@ -2,7 +2,7 @@ import { app, BrowserWindow, globalShortcut, nativeTheme, Notification } from 'e
 import { MenuBarController } from './menu-bar/controller.js';
 import { formatElapsed } from './menu-bar/model.js';
 import { RecordShortcut } from './menu-bar/shortcut.js';
-import { SILENCE_AUTO_STOP_REASON, type BoundaryAction } from './recording/manager.js';
+import { BOUNDARY_STOP_FAILED_REASON, SILENCE_AUTO_STOP_REASON, type BoundaryAction } from './recording/manager.js';
 import { IPC_CHANNELS } from './ipc/contracts.js';
 import { MeetingDetector } from './meeting-detector/detector.js';
 import { NativeAppDetector } from './meeting-detector/native-app-detector.js';
@@ -273,6 +273,12 @@ export function wireAppSurfaces(services: Services, smokeRoot: string | null) {
   // main process, so a split happens with the window closed: every window
   // is told, the menu bar offers the answers, and a notification asks when
   // no MeetingNotes window has focus. Titles are never logged.
+  // One list for the buttons and for reading back which one was pressed.
+  const BOUNDARY_NOTIFICATION_ACTIONS: readonly { action: BoundaryAction; text: string }[] = [
+    { action: 'split', text: 'Start new recording' },
+    { action: 'keep', text: 'Keep as one' },
+    { action: 'stop', text: 'Stop' },
+  ];
   let boundaryNotification: Notification | null = null;
   let boundaryNotified: string | null = null;
   const closeBoundaryNotification = (): void => {
@@ -311,12 +317,12 @@ export function wireAppSurfaces(services: Services, smokeRoot: string | null) {
       const n = new Notification({
         title: prompt.kind === 'reminder' ? 'Still the same meeting?' : `${quoteTitle(prompt.nextTitle)} has started`,
         body,
-        actions: [{ type: 'button', text: 'Start new recording' }, { type: 'button', text: 'Keep as one' }, { type: 'button', text: 'Stop' }],
+        actions: BOUNDARY_NOTIFICATION_ACTIONS.map(({ text }) => ({ type: 'button' as const, text })),
       });
       n.on('click', openMainWindow);
       n.on('action', (details) => {
-        const action = (['split', 'keep', 'stop'] as const)[details.actionIndex];
-        if (action) answerBoundary(prompt.sessionId, action);
+        const answer = BOUNDARY_NOTIFICATION_ACTIONS[details.actionIndex];
+        if (answer) answerBoundary(prompt.sessionId, answer.action);
       });
       showNotification(n);
       boundaryNotification = n;
@@ -375,7 +381,16 @@ export function wireAppSurfaces(services: Services, smokeRoot: string | null) {
         notifyRecording('Could not stop the recording',
           'The recorder did not confirm it stopped. Open MeetingNotes and press Stop again.');
         break;
+      case 'stopped':
+        // An ordinary Stop (or quitting) arrived during the split; nothing new started.
+        break;
     }
+  });
+  // Stop from the next-meeting prompt could not confirm the recorder exited.
+  recordingManager.on('state-change', (_sessionId, state, reason) => {
+    if (state !== 'stopping' || reason !== BOUNDARY_STOP_FAILED_REASON) return;
+    notifyRecording('Could not stop the recording',
+      'The recorder did not confirm it stopped. Open MeetingNotes and press Stop again.');
   });
 
   const recordShortcut = new RecordShortcut(globalShortcut, () => {

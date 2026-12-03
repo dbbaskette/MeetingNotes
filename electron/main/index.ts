@@ -93,6 +93,9 @@ app.whenReady().then(async () => {
     if (shuttingDown) return;
     shuttingDown = true;
     e.preventDefault();
+    // First: no meeting-boundary split may start a recording from here on,
+    // and start() refuses, so nothing can begin after the scan below.
+    const recordingsSettled = recordingManager.beginShutdown();
     pipeline.drain();
     nativeSpeech.close();
     obsidian.stop();
@@ -101,6 +104,8 @@ app.whenReady().then(async () => {
       // leaving the helper to die on parent-watch (which works but leaves an
       // 'orphaned' DB row for an otherwise-clean shutdown).
       try {
+        // A split in progress finishes as a stop before the scan.
+        await recordingsSettled;
         const open = recordingSessionsRepo.findOpen();
         for (const row of open) {
           try { await recordingManager.stop(row.id); } catch { /* best-effort */ }

@@ -2,9 +2,9 @@ import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { RecordingSessionsRepo } from '../storage/recording-sessions-repo.js';
-import { CalendarService, type CalendarEventSnapshot } from '../calendar/service.js';
+import { CalendarService, type CalendarEventSnapshot, type CalendarLookup } from '../calendar/service.js';
 import {
-  BOUNDARY_SPLIT_FAILED_REASON, BOUNDARY_SPLIT_REASON, BOUNDARY_STOP_REASON, RecordingManager,
+  BOUNDARY_SPLIT_FAILED_REASON, BOUNDARY_SPLIT_REASON, BOUNDARY_STOP_FAILED_REASON, BOUNDARY_STOP_REASON, RecordingManager,
   type BoundaryPolicy, type BoundaryPrompt, type BoundarySplitOutcome, type SilencePolicy,
 } from './manager.js';
 import { BOUNDARY_CHECK_INTERVAL_MS, readBoundaryPolicy, sameCalendarEvent } from './boundary.js';
@@ -32,14 +32,14 @@ function fakeRepo() {
   return repo as typeof repo & RecordingSessionsRepo;
 }
 
-function fakeProcess() {
+function fakeProcess(exitOnTerm = true) {
   const stdout = Object.assign(new EventEmitter(), { setEncoding: () => {} });
   const proc = Object.assign(new EventEmitter(), {
     pid: 4242,
     stdout,
     stderr: { on: () => {}, setEncoding: () => {} },
     kill: vi.fn((signal: string) => {
-      if (signal === 'SIGTERM') queueMicrotask(() => proc.emit('exit', 0));
+      if (signal === 'SIGTERM' && exitOnTerm) queueMicrotask(() => proc.emit('exit', 0));
       return true;
     }),
   }) as unknown as ChildProcessWithoutNullStreams;
@@ -54,7 +54,12 @@ interface Options {
   initial?: CalendarEventSnapshot | null;
   /** Replaces the fake lookup (a real CalendarService, say). */
   calendarEventAt?: (now: Date) => Promise<CalendarEventSnapshot | null>;
+  /** A lookup that also says whether the calendar could be read. */
+  calendarLookup?: (now: Date, opts: { cacheStatusMs?: number }) => Promise<CalendarLookup>;
   failSecondSpawn?: boolean;
+  /** The first recorder ignores SIGTERM; the test emits its exit. */
+  holdFirstExit?: boolean;
+  isProcessAlive?: () => boolean;
 }
 
 async function recording(opts: Options = {}) {
@@ -64,7 +69,7 @@ async function recording(opts: Options = {}) {
   const procs: ChildProcessWithoutNullStreams[] = [];
   const spawn = vi.fn((_cmd: string, args: string[]) => {
     if (opts.failSecondSpawn && procs.length >= 1) throw new Error('helper missing');
-    const proc = fakeProcess();
+    const proc = fakeProcess(!(opts.holdFirstExit && procs.length === 0));
     procs.push(proc);
     void args;
     return proc;
@@ -78,9 +83,10 @@ async function recording(opts: Options = {}) {
   const mgr = new RecordingManager({
     helperPath: '/h', recordingsDir: '/synthetic', repo, spawn, onFinalized,
     calendarEventAt: opts.calendarEventAt ?? eventAt,
+    ...(opts.calendarLookup ? { calendarLookup: opts.calendarLookup } : {}),
     getBoundaryPolicy: () => policy,
     getSilencePolicy: () => silence,
-    isProcessAlive: () => alive.value,
+    isProcessAlive: opts.isProcessAlive ?? (() => alive.value),
   });
   const prompts: BoundaryPrompt[] = [], cleared: string[] = [], splits: BoundarySplitOutcome[] = [];
   const states: [string, string, string | undefined][] = [];
@@ -354,6 +360,170 @@ describe('meeting boundaries: the long-recording reminder', () => {
     await t.mgr.respondToBoundary(t.sessionId, 'split');
     expect(t.splits).toEqual([expect.objectContaining({ kind: 'reminder', result: 'started', automatic: false })]);
     await t.mgr.stop((t.splits[0] as { sessionId: string }).sessionId);
+  });
+});
+
+describe('meeting boundaries: Stop and quitting during a split', () => {
+  async function splitting(opts: Options = {}) {
+    const t = await recording({ holdFirstExit: true, ...opts });
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    const split = t.mgr.respondToBoundary(t.sessionId, 'split');
+    await t.advance(0);
+    expect(t.procs[0]!.kill).toHaveBeenCalledWith('SIGTERM');
+    return { ...t, split };
+  }
+
+  it('a Stop while the split is stopping the old recording: nothing new starts, an ordinary stop', async () => {
+    const t = await splitting();
+    const stop = t.mgr.stop(t.sessionId);
+    t.procs[0]!.emit('exit', 0);
+    await stop; await t.split;
+    expect(t.repo.finalize).toHaveBeenCalledWith(t.sessionId);
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+    expect(t.mgr.active()).toEqual([]);
+    expect(t.splits).toEqual([expect.objectContaining({ result: 'stopped', by: 'user' })]);
+    // No split reason: the state is that of any user Stop.
+    expect(t.states.filter(([, s, reason]) => s === 'idle' && reason)).toEqual([]);
+  });
+
+  it('a Stop after the old recording is saved but before the new one starts: nothing starts, no error', async () => {
+    const hook = { fn: (): boolean => true };
+    const t = await splitting({ isProcessAlive: () => hook.fn() });
+    let stopped: Promise<void> | null = null;
+    // Runs after the old entry is gone and before start() is called.
+    hook.fn = () => { stopped = t.mgr.stop(t.sessionId); return true; };
+    t.procs[0]!.emit('exit', 0);
+    await t.split;
+    await expect(stopped).resolves.toBeUndefined();
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+    expect(t.mgr.active()).toEqual([]);
+    expect(t.splits).toEqual([expect.objectContaining({ result: 'stopped', by: 'user' })]);
+    // A Stop from a window still showing the saved recording is quiet too.
+    await expect(t.mgr.stop(t.sessionId)).resolves.toBeUndefined();
+  });
+
+  it('a late Stop for a recording a split already saved is quiet', async () => {
+    const t = await recording();
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    await t.mgr.respondToBoundary(t.sessionId, 'split');
+    const newId = (t.splits[0] as { sessionId: string }).sessionId;
+    await expect(t.mgr.stop(t.sessionId)).resolves.toBeUndefined();
+    expect(t.mgr.state(newId)).toBe('recording');
+    await t.mgr.stop(newId);
+  });
+
+  it('quitting during a split: nothing new starts, and boundary checks end', async () => {
+    const t = await splitting();
+    const settled = t.mgr.beginShutdown();
+    t.procs[0]!.emit('exit', 0);
+    await settled; await t.split;
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+    expect(t.mgr.active()).toEqual([]);
+    expect(t.splits).toEqual([expect.objectContaining({ result: 'stopped', by: 'quit' })]);
+    expect(t.repo.finalize).toHaveBeenCalledWith(t.sessionId);
+  });
+
+  it('quitting withdraws a pending prompt and its countdown, and start() refuses', async () => {
+    const t = await recording();
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    await t.mgr.beginShutdown();
+    expect(t.cleared).toEqual([`${t.sessionId}:recording-ended`]);
+    expect(t.mgr.boundaryState()).toBeNull();
+    await t.advance(COUNTDOWN * 3);
+    expect(t.splits).toEqual([]);
+    expect(t.prompts).toHaveLength(1);
+    await t.mgr.stop(t.sessionId);
+    await expect(t.mgr.start({ targetPid: 'system', targetLabel: 'All', mic: true })).rejects.toThrow(/quitting/);
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('Stop from the prompt that cannot confirm exit keeps Stop on offer and says so', async () => {
+    const t = await recording({ holdFirstExit: true });
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    const answered = t.mgr.respondToBoundary(t.sessionId, 'stop');
+    await t.advance(7_000);
+    await answered;
+    expect(t.states.at(-1)).toEqual([t.sessionId, 'stopping', BOUNDARY_STOP_FAILED_REASON]);
+    expect(t.repo.finalize).not.toHaveBeenCalled();
+    const retry = t.mgr.stop(t.sessionId); t.procs[0]!.emit('exit', 0); await retry;
+    expect(t.repo.finalize).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('meeting boundaries: which event is the recording\'s own', () => {
+  it('Record pressed early: the first event is adopted without asking; a later one is asked about', async () => {
+    const t = await recording({ initial: null });
+    t.calendar.now = event('Planning', T0 + 10 * MIN, T0 + 40 * MIN);
+    await t.at(15 * MIN);
+    expect(t.prompts).toEqual([]);
+    t.calendar.now = event('Weekly sync', T0 + 40 * MIN, T0 + 70 * MIN);
+    await t.at(40 * MIN);
+    expect(t.prompts.map((p) => p.nextTitle)).toEqual(['Weekly sync']);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('after 20 minutes with no event, the first event is asked about', async () => {
+    const t = await recording({ initial: null });
+    await t.at(25 * MIN);
+    t.calendar.now = event('Weekly sync', T0 + 25 * MIN, T0 + 55 * MIN);
+    await t.at(26 * MIN);
+    expect(t.prompts.map((p) => p.nextTitle)).toEqual(['Weekly sync']);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('calendar turned on mid-recording: the event it then shows is the recording\'s own', async () => {
+    const answer = { value: { available: false, event: null } as CalendarLookup };
+    const lookup = vi.fn(async () => answer.value);
+    const t = await recording({ calendarLookup: lookup });
+    await t.at(30 * MIN);
+    answer.value = { available: true, event: event('Weekly sync', T0 + 25 * MIN, T0 + 60 * MIN) };
+    await t.at(32 * MIN);
+    expect(t.prompts).toEqual([]);
+    // The boundary check reuses a recent permission state.
+    expect(lookup.mock.calls.at(-1)![1]).toEqual({ cacheStatusMs: 600_000 });
+    answer.value = { available: true, event: event('Retro', T0 + 60 * MIN, T0 + 90 * MIN) };
+    await t.at(60 * MIN);
+    expect(t.prompts.map((p) => p.nextTitle)).toEqual(['Retro']);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('an overlapping event that began before the recording is not the next meeting', async () => {
+    const t = await recording();
+    t.calendar.now = event('Focus block', T0 - 60 * MIN, T0 + 3 * 60 * MIN);
+    await t.at(45 * MIN);
+    expect(t.prompts).toEqual([]);
+    await t.mgr.stop(t.sessionId);
+  });
+});
+
+describe('calendar lookup status cache', () => {
+  it('re-reads the permission state at most every ten minutes, and at once after being turned off', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const enabled = { value: true };
+    const runner = vi.fn(async (args: string[]) => ({
+      stdout: args[1] === 'status' ? '{"status":"fullAccess"}' : JSON.stringify({ events: [] }),
+    }));
+    const calendar = new CalendarService({ helperPath: '/h', enabled: () => enabled.value, runner });
+    const statusCalls = (): number => runner.mock.calls.filter((c) => c[0][1] === 'status').length;
+    expect(await calendar.lookup(new Date(), { cacheStatusMs: 600_000 })).toEqual({ available: true, event: null });
+    await calendar.lookup(new Date(), { cacheStatusMs: 600_000 });
+    expect(statusCalls()).toBe(1);
+    vi.setSystemTime(T0 + 10 * MIN);
+    await calendar.lookup(new Date(), { cacheStatusMs: 600_000 });
+    expect(statusCalls()).toBe(2);
+    enabled.value = false;
+    expect(await calendar.lookup(new Date(), { cacheStatusMs: 600_000 })).toEqual({ available: false, event: null });
+    enabled.value = true;
+    await calendar.lookup(new Date(), { cacheStatusMs: 600_000 });
+    expect(statusCalls()).toBe(3);
+    // Without the option (the start-of-recording lookup) it always asks.
+    await calendar.lookup(new Date());
+    expect(statusCalls()).toBe(4);
   });
 });
 
