@@ -11,6 +11,10 @@ import type { Settings } from './types';
  *  while Settings is open) re-read the connection. */
 export const GOOGLE_AUTH_CHANGED = 'meetingnotes:google-auth-changed';
 
+const GOOGLE_CLOUD_CONSOLE_URL = 'https://console.cloud.google.com/';
+/** docs/google-setup.md is not packaged with the app; the public copy is. */
+const GOOGLE_SETUP_GUIDE_URL = 'https://github.com/dbbaskette/MeetingNotes/blob/main/docs/google-setup.md';
+
 /** Calls `refresh` on open, when the window regains focus (the sign-in
  *  happens in the browser) and after any Google connection change. */
 export function useRefreshOnGoogleChange(refresh: () => void): void {
@@ -145,13 +149,18 @@ export function GoogleAccountCard({
             </button>
           </div>
           {showHelp && (
-            <ol className="text-[11px] text-ink-muted list-decimal pl-4 space-y-1 bg-surface-sunken/50 rounded-lg p-3">
-              <li>Open <span className="font-mono">console.cloud.google.com</span> → create a project.</li>
-              <li>Enable the <strong>Google Tasks API</strong> and <strong>Google Drive API</strong> (and the <strong>Google Calendar API</strong> to use Google as the calendar source).</li>
-              <li>Configure the OAuth consent screen (External); add the Tasks, drive.file and calendar.events.readonly scopes; publish to <strong>Production</strong> so the sign-in lasts (testing mode expires weekly).</li>
-              <li>Create credentials → <strong>OAuth client ID</strong> → application type <strong>Desktop app</strong>.</li>
-              <li>Copy the Client ID + Client Secret here and Sign in. (Full guide: docs/google-setup.md)</li>
-            </ol>
+            <div className="text-[11px] text-ink-muted bg-surface-sunken/50 rounded-lg p-3 space-y-2">
+              <ol className="list-decimal pl-4 space-y-1">
+                <li>Open <button type="button" className="font-mono text-brand-indigo hover:underline"
+                  onClick={() => void api.onboarding.openExternal(GOOGLE_CLOUD_CONSOLE_URL)}>console.cloud.google.com</button> and create a project.</li>
+                <li>Enable the <strong>Google Tasks API</strong> and <strong>Google Drive API</strong> (and the <strong>Google Calendar API</strong> to use Google as the calendar source).</li>
+                <li>Configure the OAuth consent screen: <strong>External</strong> (or <strong>Internal</strong> for a project inside your work Google Workspace); add the Tasks, drive.file and calendar.events.readonly scopes. For External, add yourself as a test user and publish to <strong>In production</strong> so the sign-in lasts (testing mode expires weekly).</li>
+                <li>Create credentials → <strong>OAuth client ID</strong> → application type <strong>Desktop app</strong>.</li>
+                <li>Copy the Client ID and Client Secret here and click Sign in with Google.</li>
+              </ol>
+              <button type="button" className="text-brand-indigo hover:underline"
+                onClick={() => void api.onboarding.openExternal(GOOGLE_SETUP_GUIDE_URL)}>Open the full setup guide</button>
+            </div>
           )}
         </div>
       )}
