@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT201260)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-333333?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT211814)
-[![Version](https://img.shields.io/badge/version-1.25.0-brightgreen)](docs/releases/v1.25.0.md)
+[![Version](https://img.shields.io/badge/version-1.25.1-brightgreen)](docs/releases/v1.25.1.md)
 [![Electron](https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Website](https://img.shields.io/badge/website-dbbaskette.github.io%2FMeetingNotes-FFB224)](https://dbbaskette.github.io/MeetingNotes/)
 
@@ -76,6 +76,10 @@ one starts. See the [1.24 release notes](docs/releases/v1.24.0.md).
 you connect in MeetingNotes, as an alternative to the Mac's Calendar. Invite
 attendees are cleaner for speaker suggestions: rooms and people who declined
 are left out. See the [1.25 release notes](docs/releases/v1.25.0.md).
+
+1.25.1 adds **Check calendar now**, which shows the event a recording would be
+titled after and the next meeting, and makes the Google setup guide reachable
+from the app; see the [1.25.1 release notes](docs/releases/v1.25.1.md).
 
 ## Optional automatic voice matching
 
