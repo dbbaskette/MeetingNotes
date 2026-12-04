@@ -6,6 +6,25 @@ import { Icon, IconLabel } from '../../components/icons';
 import { Field } from './Field';
 import type { Settings } from './types';
 
+/** Fired after a Google sign-in, calendar connect or sign-out, so the
+ *  Integrations card and the Recording calendar card (both stay mounted
+ *  while Settings is open) re-read the connection. */
+export const GOOGLE_AUTH_CHANGED = 'meetingnotes:google-auth-changed';
+
+/** Calls `refresh` on open, when the window regains focus (the sign-in
+ *  happens in the browser) and after any Google connection change. */
+export function useRefreshOnGoogleChange(refresh: () => void): void {
+  useEffect(() => {
+    refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener(GOOGLE_AUTH_CHANGED, refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener(GOOGLE_AUTH_CHANGED, refresh);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- listeners registered once
+}
+
 /** Google account card. BYO OAuth credentials (Client ID + Secret from a
  *  Google Cloud "Desktop" client) + sign-in, which enables the Google Tasks
  *  and Google Doc exporters. The refresh token is stored encrypted in the
@@ -28,7 +47,7 @@ export function GoogleAccountCard({
   async function refresh(): Promise<void> {
     setStatus(await api.google.authStatus());
   }
-  useEffect(() => { void refresh(); }, []);
+  useRefreshOnGoogleChange(() => { void refresh().catch(() => {}); });
 
   const hasCreds = settings.googleClientId.trim().length > 0 && settings.googleClientSecret.trim().length > 0;
 
@@ -38,7 +57,7 @@ export function GoogleAccountCard({
       if (!await onPersist('googleClientId', settings.googleClientId) || !await onPersist('googleClientSecret', settings.googleClientSecret))
         throw new Error('Save valid Google credentials before connecting');
       await api.google.authStart();
-      await refresh();
+      window.dispatchEvent(new Event(GOOGLE_AUTH_CHANGED));
     } catch (e) {
       // Main's message (a sign-in already open, a different account) without
       // Electron's "Error invoking remote method" wrapper.
@@ -49,7 +68,7 @@ export function GoogleAccountCard({
   }
   async function signOut(): Promise<void> {
     setBusy(true); setError(null);
-    try { await api.google.signOut(); await refresh(); }
+    try { await api.google.signOut(); window.dispatchEvent(new Event(GOOGLE_AUTH_CHANGED)); }
     finally { setBusy(false); }
   }
 

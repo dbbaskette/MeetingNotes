@@ -7,6 +7,7 @@ import { api } from '../../ipc/client';
 import { IconLabel } from '../../components/icons';
 import { acceleratorFromEvent, formatAccelerator } from '../../lib/shortcut';
 import { Field } from './Field';
+import { GOOGLE_AUTH_CHANGED, useRefreshOnGoogleChange } from './IntegrationsSettings';
 import type { AudioPerms, PermState, Settings, UpdateSetting } from './types';
 
 export function MeetingDetectionSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
@@ -194,7 +195,9 @@ function useCalendarStatus(enabled: boolean): { status: CalendarStatus | null; r
   const [status, setStatus] = useState<CalendarStatus | null>(null);
   const refresh = (): Promise<void> => api.permissions.calendar()
     .then(setStatus, () => setStatus({ enabled, state: 'unavailable' }));
-  useEffect(() => { void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once on open; changes refresh
+  // Also after a Google sign-in or sign-out under Integrations, and when the
+  // window regains focus (macOS permission or a browser sign-in).
+  useRefreshOnGoogleChange(() => { void refresh(); });
   return { status, refresh };
 }
 
@@ -229,7 +232,8 @@ function CalendarAwareSettings({ s, update, status, refresh }: { s: Settings; up
       setConnectError((e as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''));
     } finally {
       setConnecting(false);
-      void refresh();
+      // Refreshes this card and the Integrations card.
+      window.dispatchEvent(new Event(GOOGLE_AUTH_CHANGED));
     }
   }
   return (
