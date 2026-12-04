@@ -19,12 +19,32 @@ export const GOOGLE_USERINFO_ENDPOINT = 'https://www.googleapis.com/oauth2/v3/us
 /** Scopes requested at sign-in. One consent covers both Tasks export and
  *  Doc export (via Drive's per-file `drive.file` scope), plus openid/email
  *  so we can show which account is connected. */
+export const GOOGLE_TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks';
+export const GOOGLE_DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const GOOGLE_SCOPES: readonly string[] = [
-  'https://www.googleapis.com/auth/tasks',
-  'https://www.googleapis.com/auth/drive.file',
+  GOOGLE_TASKS_SCOPE,
+  GOOGLE_DRIVE_FILE_SCOPE,
   'openid',
   'email',
 ];
+
+/** Read-only access to calendar events, for calendar-aware recording with
+ *  Google as the source. Requested on its own (incremental authorization),
+ *  never as part of the Integrations sign-in. */
+export const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly';
+
+/** What the "Connect Google Calendar" button asks for: identity plus the
+ *  calendar scope only. With include_granted_scopes, anything granted
+ *  earlier (Tasks, Drive) is kept. */
+export const GOOGLE_CALENDAR_CONNECT_SCOPES: readonly string[] = ['openid', 'email', GOOGLE_CALENDAR_SCOPE];
+
+/** The scopes in a token response's space-separated `scope` field, or null
+ *  when the response had none. */
+export function parseScopes(scope: unknown): string[] | null {
+  if (typeof scope !== 'string') return null;
+  const list = [...new Set(scope.split(/\s+/).filter(Boolean))];
+  return list.length ? list : null;
+}
 
 export type FetchImpl = typeof fetch;
 
@@ -45,6 +65,9 @@ export interface ConsentUrlParams {
   state: string;
   codeChallenge: string;
   scopes?: readonly string[];
+  /** Pre-selects this account on Google's screen (the one already
+   *  connected), so a re-consent does not drift to another account. */
+  loginHint?: string;
 }
 
 /** Build the Google consent-screen URL the user is sent to in their browser. */
@@ -61,6 +84,10 @@ export function buildConsentUrl(p: ConsentUrlParams): string {
   // long-lived, sign-in-once access).
   u.searchParams.set('access_type', 'offline');
   u.searchParams.set('prompt', 'consent');
+  // Incremental authorization: the new grant keeps the scopes granted
+  // earlier, so connecting the calendar does not drop Tasks/Doc export.
+  u.searchParams.set('include_granted_scopes', 'true');
+  if (p.loginHint) u.searchParams.set('login_hint', p.loginHint);
   return u.toString();
 }
 
@@ -70,12 +97,16 @@ export interface TokenSet {
   refreshToken: string | null;
   /** Seconds until the access token expires. */
   expiresInSec: number;
+  /** Scopes the user actually granted (granular consent lets them untick
+   *  some), or null when the response did not say. */
+  scopes: string[] | null;
 }
 
 interface GoogleTokenResponse {
   access_token?: string;
   refresh_token?: string;
   expires_in?: number;
+  scope?: string;
   error?: string;
   error_description?: string;
 }
@@ -131,6 +162,7 @@ export async function exchangeCodeForTokens(
     accessToken: json.access_token,
     refreshToken: json.refresh_token ?? null,
     expiresInSec: json.expires_in ?? 3600,
+    scopes: parseScopes(json.scope),
   };
 }
 
@@ -138,7 +170,7 @@ export async function exchangeCodeForTokens(
 export async function refreshAccessToken(
   fetchImpl: FetchImpl,
   args: { clientId: string; clientSecret: string; refreshToken: string },
-): Promise<{ accessToken: string; expiresInSec: number }> {
+): Promise<{ accessToken: string; expiresInSec: number; scopes: string[] | null }> {
   const json = await postToken(fetchImpl, {
     grant_type: 'refresh_token',
     client_id: args.clientId,
@@ -146,7 +178,7 @@ export async function refreshAccessToken(
     refresh_token: args.refreshToken,
   });
   if (!json.access_token) throw new Error('Google refresh response had no access_token');
-  return { accessToken: json.access_token, expiresInSec: json.expires_in ?? 3600 };
+  return { accessToken: json.access_token, expiresInSec: json.expires_in ?? 3600, scopes: parseScopes(json.scope) };
 }
 
 /** Fetch the connected account's email for display. Best-effort: returns

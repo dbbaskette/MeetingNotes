@@ -24,7 +24,7 @@ export function MeetingExportPanel({ meeting, onReload }: {
   // status (not just the boolean) so the panel can show which account is
   // connected instead of making the user discover connection state only by
   // trying to click a disabled button.
-  const [googleStatus, setGoogleStatus] = useState<{ email: string | null; signedIn: boolean } | null>(null);
+  const [googleStatus, setGoogleStatus] = useState<{ email: string | null; signedIn: boolean; tasksGranted?: boolean; docsGranted?: boolean } | null>(null);
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [googleCheck, setGoogleCheck] = useState(0);
   useEffect(() => {
@@ -37,6 +37,10 @@ export function MeetingExportPanel({ meeting, onReload }: {
     return () => { alive = false; };
   }, [googleCheck]);
   const googleSignedIn = googleStatus?.signedIn ?? false;
+  // Signed in, but Google's consent screen did not grant that export (or the
+  // account was connected for the calendar only). Absent = granted.
+  const tasksAllowed = googleSignedIn && googleStatus?.tasksGranted !== false;
+  const docsAllowed = googleSignedIn && googleStatus?.docsGranted !== false;
   const hasItems = meeting.actionItems.length > 0;
   // Markdown export includes the summary + a checklist of action items,
   // so it's useful whenever there's something on disk to export — even a
@@ -157,27 +161,29 @@ export function MeetingExportPanel({ meeting, onReload }: {
         )}
         <div className="space-y-2">
           <button
-            disabled={!googleSignedIn || !canTaskExport}
+            disabled={!tasksAllowed || !canTaskExport}
             onClick={() => setExporting({ id: 'google-tasks', label: 'Google Tasks' })}
             className="w-full bg-surface border border-surface-border text-xs font-semibold rounded-lg py-2 disabled:opacity-40 disabled:cursor-not-allowed hover:border-ink/30 hover:text-ink transition"
           >
             <IconLabel icon="arrow-right">Google Tasks{googleSignedIn ? '' : ' (connect in Settings)'}</IconLabel>
           </button>
           {!googleSignedIn && <DisabledHint text={googleError ? 'Connection status unavailable — retry above' : 'Connect a Google account in Settings'} />}
-          {googleSignedIn && !canTaskExport && taskDisabledReason && (
+          {googleSignedIn && !tasksAllowed && <DisabledHint text="Google Tasks was not allowed when you signed in — sign in again" settings="Integrations" />}
+          {tasksAllowed && !canTaskExport && taskDisabledReason && (
             <DisabledHint text={taskDisabledReason} settings={!meeting.userIdentified ? 'Organization' : undefined} />
           )}
         </div>
         <div className="space-y-2">
           <button
-            disabled={!googleSignedIn || !canDocumentExport}
+            disabled={!docsAllowed || !canDocumentExport}
             onClick={() => setExporting({ id: 'google-doc', label: 'Google Doc' })}
             className="w-full bg-surface border border-surface-border text-xs font-semibold rounded-lg py-2 disabled:opacity-40 disabled:cursor-not-allowed hover:border-ink/30 hover:text-ink transition"
           >
             <IconLabel icon="arrow-right">Google Doc{googleSignedIn ? '' : ' (connect in Settings)'}</IconLabel>
           </button>
           {!googleSignedIn && <DisabledHint text={googleError ? 'Connection status unavailable — retry above' : 'Connect a Google account in Settings'} />}
-          {googleSignedIn && !canDocumentExport && <DisabledHint text="Needs a summary — run Summarize first" />}
+          {googleSignedIn && !docsAllowed && <DisabledHint text="Google Doc export was not allowed when you signed in — sign in again" settings="Integrations" />}
+          {docsAllowed && !canDocumentExport && <DisabledHint text="Needs a summary — run Summarize first" />}
         </div>
         {/* Persistent reminder: task-app exports are scoped to the user's own
             items, so this is never a surprise. */}

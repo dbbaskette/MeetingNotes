@@ -64,6 +64,7 @@ const previewSettings: Settings = {
   autoProcessRecordings: false,
   autoMatchSpeakers: false,
   calendarAware: false,
+  calendarSource: 'mac',
   notesFirst: false,
   showMenuBarIcon: true,
   recordShortcut: '',
@@ -81,6 +82,7 @@ const previewSettings: Settings = {
   googleClientSecret: '',
   googleAccountEmail: null,
   googleRefreshTokenEnc: null,
+  googleGrantedScopes: null,
   windowBounds: null,
 };
 
@@ -183,7 +185,7 @@ export const overrides: PreviewOverrides = {
     requestMic: async () => true,
     micStatus: async () => 'granted',
     setupHealth: async () => [],
-    calendar: async () => ({ enabled: false, state: 'off' }),
+    calendar: async () => ({ enabled: false, state: 'off', source: 'mac' }),
   },
   pipeline: {
     cancel: async () => {},
@@ -205,7 +207,8 @@ export const overrides: PreviewOverrides = {
   app: { getVersion: async () => '0.0.0-dev' },
   google: {
     authStart: async () => ({ email: null }),
-    authStatus: async () => ({ email: null, hasCredentials: false, signedIn: false }),
+    calendarConnect: async () => ({ email: null, calendarGranted: false }),
+    authStatus: async () => ({ email: null, hasCredentials: false, signedIn: false, tasksGranted: false, docsGranted: false, calendarGranted: false }),
   },
   logs: { tail: async () => ({ path: '', entries: [] }) },
   webhook: { testSend: async () => ({ ts: new Date().toISOString(), status: null, error: 'dev-shim' }) },

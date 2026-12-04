@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   buildConsentUrl, pkceChallenge, randomUrlSafe, parseCallbackUrl,
   exchangeCodeForTokens, refreshAccessToken, fetchAccountEmail,
-  GOOGLE_TOKEN_ENDPOINT, GOOGLE_SCOPES, GoogleTokenError,
+  GOOGLE_TOKEN_ENDPOINT, GOOGLE_SCOPES, GoogleTokenError, GOOGLE_CALENDAR_SCOPE, GOOGLE_CALENDAR_CONNECT_SCOPES, parseScopes,
 } from './oauth.js';
 
 describe('buildConsentUrl', () => {
@@ -22,6 +22,33 @@ describe('buildConsentUrl', () => {
     expect(q.get('access_type')).toBe('offline');
     expect(q.get('prompt')).toBe('consent');
     expect(q.get('scope')).toBe(GOOGLE_SCOPES.join(' '));
+    expect(q.get('include_granted_scopes')).toBe('true');
+    expect(q.get('scope')).not.toContain('calendar');
+  });
+  it('asks for exactly the scopes requested, so the calendar connect asks for calendar alone', () => {
+    const q = new URL(buildConsentUrl({
+      clientId: 'cid', redirectUri: 'http://127.0.0.1:1', state: 's', codeChallenge: 'c', scopes: GOOGLE_CALENDAR_CONNECT_SCOPES,
+    })).searchParams;
+    expect(q.get('scope')!.split(' ')).toEqual(['openid', 'email', GOOGLE_CALENDAR_SCOPE]);
+    expect(GOOGLE_CALENDAR_SCOPE).toBe('https://www.googleapis.com/auth/calendar.events.readonly');
+    expect(q.get('include_granted_scopes')).toBe('true');
+    expect(q.get('access_type')).toBe('offline');
+    expect(q.get('login_hint')).toBeNull();
+  });
+  it('adds login_hint only when given', () => {
+    const q = new URL(buildConsentUrl({
+      clientId: 'cid', redirectUri: 'http://127.0.0.1:1', state: 's', codeChallenge: 'c', loginHint: 'me@example.com',
+    })).searchParams;
+    expect(q.get('login_hint')).toBe('me@example.com');
+  });
+});
+
+describe('parseScopes', () => {
+  it('splits the space-separated scope field and drops duplicates', () => {
+    expect(parseScopes('openid  email openid')).toEqual(['openid', 'email']);
+    expect(parseScopes(undefined)).toBeNull();
+    expect(parseScopes('')).toBeNull();
+    expect(parseScopes(['openid'])).toBeNull();
   });
 });
 
@@ -64,7 +91,7 @@ describe('exchangeCodeForTokens', () => {
     const out = await exchangeCodeForTokens(fetchImpl, {
       clientId: 'c', clientSecret: 's', code: 'CODE', redirectUri: 'http://127.0.0.1/cb', codeVerifier: 'v',
     });
-    expect(out).toEqual({ accessToken: 'AT', refreshToken: 'RT', expiresInSec: 3599 });
+    expect(out).toEqual({ accessToken: 'AT', refreshToken: 'RT', expiresInSec: 3599, scopes: null });
     const [url, init] = (fetchImpl as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]!;
     expect(url).toBe(GOOGLE_TOKEN_ENDPOINT);
     expect(String(init.body)).toContain('grant_type=authorization_code');
@@ -91,7 +118,12 @@ describe('refreshAccessToken', () => {
   it('returns a fresh access token', async () => {
     const fetchImpl = fakeFetchOnce(200, { access_token: 'AT2', expires_in: 3600 });
     const out = await refreshAccessToken(fetchImpl, { clientId: 'c', clientSecret: 's', refreshToken: 'RT' });
-    expect(out).toEqual({ accessToken: 'AT2', expiresInSec: 3600 });
+    expect(out).toEqual({ accessToken: 'AT2', expiresInSec: 3600, scopes: null });
+  });
+  it('reports the scopes the token carries', async () => {
+    const out = await refreshAccessToken(fakeFetchOnce(200, { access_token: 'AT3', expires_in: 3600, scope: `openid ${GOOGLE_CALENDAR_SCOPE}` }),
+      { clientId: 'c', clientSecret: 's', refreshToken: 'RT' });
+    expect(out.scopes).toEqual(['openid', GOOGLE_CALENDAR_SCOPE]);
   });
 });
 

@@ -91,6 +91,11 @@ export interface Settings {
    *  names are offered when naming voices. Read-only; nothing leaves the Mac.
    *  While off, no calendar API is called. */
   calendarAware: boolean;
+  /** Where calendar-aware recording reads events: 'mac' = EventKit through
+   *  the helper (every account in macOS Calendar; nothing leaves the Mac),
+   *  'google' = the primary Google calendar over the API with the app's
+   *  Google sign-in. Read on every lookup. */
+  calendarSource: 'mac' | 'google';
   notesFirst: boolean;
   /** Show the macOS menu-bar item with recording status and controls. */
   showMenuBarIcon: boolean;
@@ -162,6 +167,10 @@ export interface Settings {
   /** Refresh token, encrypted via Electron safeStorage and base64-encoded.
    *  Null = not signed in. Never logged. */
   googleRefreshTokenEnc: string | null;
+  /** OAuth scopes Google last reported as granted (code exchange or token
+   *  refresh). Null = unknown (signed in before this was recorded) or signed
+   *  out. Not secret; set only by GoogleAuth. */
+  googleGrantedScopes: string[] | null;
   /** Last-known main-window bounds, saved on resize/move/close and restored
    *  at launch (after a visibility check against the current displays — see
    *  lib/window-bounds.ts). Null until the first save. */
@@ -198,6 +207,7 @@ export const DEFAULT_SETTINGS: Settings = {
   longRecordingReminderMin: 60,
   autoMatchSpeakers: false,
   calendarAware: false,
+  calendarSource: 'mac',
   notesFirst: false,
   showMenuBarIcon: true,
   recordShortcut: '',
@@ -215,6 +225,7 @@ export const DEFAULT_SETTINGS: Settings = {
   googleClientSecret: '',
   googleAccountEmail: null,
   googleRefreshTokenEnc: null,
+  googleGrantedScopes: null,
   windowBounds: null,
 };
 
@@ -275,6 +286,8 @@ function normalizeStored(key: string, parsed: unknown): unknown {
   if (key === 'autoStopOnSilence') return typeof parsed === 'boolean' ? parsed : DEFAULT_SETTINGS.autoStopOnSilence;
   if (key === 'boundaryCountdownS' || key === 'longRecordingReminderMin') return normalizeBoundaryValue(key, parsed);
   if (key === 'autoSplitOnNextMeeting') return typeof parsed === 'boolean' ? parsed : DEFAULT_SETTINGS.autoSplitOnNextMeeting;
+  if (key === 'calendarSource') return parsed === 'google' ? 'google' : 'mac';
+  if (key === 'googleGrantedScopes') return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : null;
   return parsed;
 }
 

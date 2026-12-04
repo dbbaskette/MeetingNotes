@@ -201,6 +201,7 @@ const IPC_CHANNELS = {
   summaryTemplatesSetMeeting: 'summary-templates:set-meeting',
   summaryTemplatesSetGroup: 'summary-templates:set-group',
   googleAuthStart: 'google:auth-start',
+  googleCalendarConnect: 'google:calendar-connect',
   googleAuthStatus: 'google:auth-status',
   googleSignOut: 'google:sign-out',
   webhookTestSend: 'webhook:test-send',
@@ -728,7 +729,11 @@ const api = {
      *  turning the setting on (settings.set) is what asks. */
     calendar: () => ipcRenderer.invoke(IPC_CHANNELS.calendarStatus) as Promise<{
       enabled: boolean;
-      state: 'off' | 'unavailable' | 'notDetermined' | 'denied' | 'restricted' | 'fullAccess' | 'writeOnly';
+      state: 'off' | 'unavailable' | 'notDetermined' | 'denied' | 'restricted' | 'fullAccess' | 'writeOnly' | 'googleNotConnected';
+      /** Where events come from (the `calendarSource` setting). */
+      source?: 'mac' | 'google';
+      /** Google source only: the connection, read without any network request. */
+      google?: { hasCredentials: boolean; signedIn: boolean; email: string | null; calendarGranted: boolean };
     }>,
   },
   app: {
@@ -744,9 +749,14 @@ const api = {
     /** Start interactive sign-in (opens the system browser). Resolves with
      *  the connected account email. */
     authStart: () => ipcRenderer.invoke(IPC_CHANNELS.googleAuthStart) as Promise<{ email: string | null }>,
-    /** Snapshot for the Settings card. */
+    /** Connect Google Calendar (read-only) for calendar-aware recording.
+     *  Opens the system browser; earlier grants are kept. */
+    calendarConnect: () => ipcRenderer.invoke(IPC_CHANNELS.googleCalendarConnect) as Promise<{ email: string | null; calendarGranted: boolean }>,
+    /** Snapshot for the Settings card. The `*Granted` flags say which
+     *  features the granted scopes allow (absent from older fakes). */
     authStatus: () => ipcRenderer.invoke(IPC_CHANNELS.googleAuthStatus) as Promise<{
       email: string | null; hasCredentials: boolean; signedIn: boolean;
+      tasksGranted?: boolean; docsGranted?: boolean; calendarGranted?: boolean;
     }>,
     signOut: () => ipcRenderer.invoke(IPC_CHANNELS.googleSignOut) as Promise<void>,
   },

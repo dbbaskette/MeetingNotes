@@ -1,4 +1,4 @@
-import { app, safeStorage, shell } from 'electron';
+import { app } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { WeeklySummariesRepo } from './storage/weekly-summaries-repo.js';
@@ -9,14 +9,13 @@ import { registerIpcHandlers } from './ipc/handlers.js';
 import {LibraryBackup} from './storage/library-backup.js';
 import {assertNoLibraryMutations} from './storage/backup-gate.js';
 import { buildExporterRegistry } from './exporters/registry.js';
-import { GoogleAuth } from './google/auth.js';
 import { buildPayloadFromMeeting, type WebhookDeliveryResult } from './exporters/webhook.js';
 import { meetingFolderPath } from './storage/meeting-folder.js';
 import type { Services } from './services.js';
 import type { AppSurfaces } from './app-surfaces.js';
 
 /**
- * Builds Google auth, the exporters (with the webhook auto-fire), the weekly
+ * Builds the exporters (with the webhook auto-fire), the weekly
  * aggregator and the Library backup, then registers the IPC handlers.
  */
 export function registerAppIpc(services: Services, surfaces: AppSurfaces, smokeRoot: string | null): void {
@@ -24,40 +23,9 @@ export function registerAppIpc(services: Services, surfaces: AppSurfaces, smokeR
     settingsDb, settings, secrets, db, libraryRoot, meetings, summaryTemplates, groups, speakers, actionItems,
     stageDurations, logger, artifactCache, terminology, notesHistory, obsidian, guardedIpc, lmStudio,
     llmSupervisor, helperPath, recordingManager, appEnumerator, roster, nativeSpeech, pipeline, gateNotified,
-    recordingRecovery,
+    recordingRecovery, googleAuth, calendar,
   } = services;
   const { meetingDetector, nativeAppDetector, menuBar, recordShortcut } = surfaces;
-
-  // Google account auth (BYO OAuth desktop client). The refresh token is
-  // encrypted via the OS keychain (safeStorage); credentials + email live in
-  // settings. Powers the Google Tasks + Google Doc exporters and the
-  // Settings "Sign in with Google" flow.
-  const googleAuth = new GoogleAuth({
-    getCredentials: () => {
-      const clientId = settings.get('googleClientId').trim();
-      const clientSecret = secrets.read('googleClientSecret').trim();
-      return clientId && clientSecret ? { clientId, clientSecret } : null;
-    },
-    getRefreshToken: () => {
-      const enc = settings.get('googleRefreshTokenEnc');
-      if (!enc || !safeStorage.isEncryptionAvailable()) return null;
-      try { return safeStorage.decryptString(Buffer.from(enc, 'base64')); } catch { return null; }
-    },
-    setRefreshToken: (token) => {
-      if (token == null) { settings.set('googleRefreshTokenEnc', null); return; }
-      if (!safeStorage.isEncryptionAvailable()) {
-        logger.warn('google:safeStorage-unavailable — refusing to store refresh token in plaintext');
-        settings.set('googleRefreshTokenEnc', null);
-        return;
-      }
-      settings.set('googleRefreshTokenEnc', safeStorage.encryptString(token).toString('base64'));
-    },
-    getAccountEmail: () => settings.get('googleAccountEmail'),
-    setAccountEmail: (email) => settings.set('googleAccountEmail', email),
-    openExternal: (url) => shell.openExternal(url),
-    fetchImpl: globalThis.fetch,
-    log: (msg, data) => logger.info(msg, data),
-  });
 
   // Webhook exporter (#79). Implements the standard Exporter interface so
   // the manual export path keeps working, and exposes an extra
@@ -181,6 +149,7 @@ export function registerAppIpc(services: Services, surfaces: AppSurfaces, smokeR
     askIndex: new AskIndex(db, libraryRoot),
     logger,
     googleAuth,
+    calendar,
     artifactCache,
     gateNotified,
   });

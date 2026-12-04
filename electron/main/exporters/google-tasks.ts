@@ -6,11 +6,14 @@
 // this exporter just pushes whatever it's given.
 
 import type { Exporter, ExportInput } from './interface.js';
+import { GOOGLE_TASKS_SCOPE } from '../google/oauth.js';
 
 type FetchImpl = typeof fetch;
 
 export interface GoogleAuthLike {
   getAccessToken(): Promise<string>;
+  /** True when signed in and Google said `scope` was not granted. */
+  scopeKnownMissing?(scope: string): boolean;
 }
 
 export interface GoogleTasksDeps {
@@ -32,6 +35,8 @@ export class GoogleTasksExporter implements Exporter {
 
   async export(input: ExportInput): Promise<string> {
     if (input.items.length === 0) return 'No action items to send.';
+    if (this.deps.auth.scopeKnownMissing?.(GOOGLE_TASKS_SCOPE))
+      throw new Error('Google Tasks access was not allowed when you signed in. Sign in with Google again in Settings › Integrations and allow Tasks.');
     const token = await this.deps.auth.getAccessToken();
     const listId = await this.resolveListId(token);
 

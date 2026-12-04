@@ -7,9 +7,11 @@ import { api } from '../../ipc/client';
 import { IconLabel } from '../../components/icons';
 import { acceleratorFromEvent, formatAccelerator } from '../../lib/shortcut';
 import { Field } from './Field';
+import { GOOGLE_AUTH_CHANGED, useRefreshOnGoogleChange } from './IntegrationsSettings';
 import type { AudioPerms, PermState, Settings, UpdateSetting } from './types';
 
 export function MeetingDetectionSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
+  const calendar = useCalendarStatus(s.calendarAware ?? false);
   return (
     <>
       <section className="border-t border-surface-border pt-5">
@@ -111,16 +113,18 @@ export function MeetingDetectionSettings({ s, update }: { s: Settings; update: U
         </div>
       </section>
 
-      <CalendarAwareSettings s={s} update={update} />
-      <NextMeetingSettings s={s} update={update} />
+      <CalendarAwareSettings s={s} update={update} status={calendar.status} refresh={calendar.refresh} />
+      <NextMeetingSettings s={s} update={update} googleMissing={googleNotReady(s, calendar.status)} />
     </>
   );
 }
 
 /** A recording that runs into the next meeting: split it when the next
  *  calendar event starts, or remind after a set time. */
-function NextMeetingSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
-  const calendarOn = s.calendarAware ?? false;
+function NextMeetingSettings({ s, update, googleMissing }: { s: Settings; update: UpdateSetting;
+  /** Google is the calendar source but its calendar cannot be read. */
+  googleMissing: boolean }): JSX.Element {
+  const calendarOn = (s.calendarAware ?? false) && !googleMissing;
   const autoSplit = s.autoSplitOnNextMeeting ?? true;
   const countdown = s.boundaryCountdownS ?? 90;
   const [reminder, setReminder] = useState(String(s.longRecordingReminderMin ?? 60));
@@ -139,7 +143,8 @@ function NextMeetingSettings({ s, update }: { s: Settings; update: UpdateSetting
             If you are still recording when your next calendar meeting starts, MeetingNotes asks whether to start a
             new recording. With no answer, it saves the current recording and starts a new one. Turn this off to only ask.
           </div>
-          {!calendarOn && <div className="text-xs text-status-warnText mt-1">Needs Calendar turned on above.</div>}
+          {!calendarOn && <div className="text-xs text-status-warnText mt-1">
+            {s.calendarAware && googleMissing ? 'Needs Google Calendar connected above.' : 'Needs Calendar turned on above.'}</div>}
         </div>
       </label>
       <div className={`flex flex-wrap gap-4 text-sm ${autoSplit && calendarOn ? '' : 'opacity-50'}`}>
@@ -179,41 +184,109 @@ function calendarStateText(status: CalendarStatus | null): string {
     case 'fullAccess': return 'Calendar access granted';
     case 'notDetermined': return 'Calendar access not asked yet. Turn this off and on to ask.';
     case 'unavailable': return 'Calendar access could not be checked';
+    case 'googleNotConnected': return 'Google Calendar not connected';
     default: return 'Calendar access not allowed. Recordings keep their usual title.';
   }
 }
 
-/** Calendar-aware recording (#253). Off by default. Turning it on is the
- *  only thing that asks macOS for calendar access. */
-function CalendarAwareSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
+/** The calendar status, re-read after a change. Shared by the Calendar and
+ *  next-meeting sections so both see the same connection. */
+function useCalendarStatus(enabled: boolean): { status: CalendarStatus | null; refresh: () => Promise<void> } {
   const [status, setStatus] = useState<CalendarStatus | null>(null);
-  const [busy, setBusy] = useState(false);
   const refresh = (): Promise<void> => api.permissions.calendar()
-    .then(setStatus, () => setStatus({ enabled: s.calendarAware ?? false, state: 'unavailable' }));
-  useEffect(() => { void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once on open; toggling refreshes
-  const denied = status && ['denied', 'restricted', 'writeOnly'].includes(status.state);
+    .then(setStatus, () => setStatus({ enabled, state: 'unavailable' }));
+  // Also after a Google sign-in or sign-out under Integrations, and when the
+  // window regains focus (macOS permission or a browser sign-in).
+  useRefreshOnGoogleChange(() => { void refresh(); });
+  return { status, refresh };
+}
+
+/** True when Google is the source and its calendar cannot be read. */
+function googleNotReady(s: Settings, status: CalendarStatus | null): boolean {
+  if ((s.calendarSource ?? 'mac') !== 'google') return false;
+  return !(status?.google?.calendarGranted ?? false);
+}
+
+/** Calendar-aware recording (#253). Off by default. With the Mac as the
+ *  source, turning it on is the only thing that asks macOS for calendar
+ *  access; with Google, "Connect Google Calendar" asks Google. */
+function CalendarAwareSettings({ s, update, status, refresh }: { s: Settings; update: UpdateSetting;
+  status: CalendarStatus | null; refresh: () => Promise<void> }): JSX.Element {
+  const [busy, setBusy] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+  const source = s.calendarSource ?? 'mac';
+  const google = source === 'google' ? status?.google : undefined;
+  const denied = source === 'mac' && status && ['denied', 'restricted', 'writeOnly'].includes(status.state);
+  const on = s.calendarAware ?? false;
+  function change(apply: () => Promise<unknown>): void {
+    setBusy(true);
+    void apply().finally(() => { setBusy(false); void refresh(); });
+  }
+  async function connect(): Promise<void> {
+    setConnecting(true); setConnectError(null);
+    try {
+      const result = await api.google.calendarConnect();
+      if (!result.calendarGranted) setConnectError('Calendar access was not allowed on Google’s screen. Connect again and tick the calendar box.');
+    } catch (e) {
+      setConnectError((e as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''));
+    } finally {
+      setConnecting(false);
+      // Refreshes this card and the Integrations card.
+      window.dispatchEvent(new Event(GOOGLE_AUTH_CHANGED));
+    }
+  }
   return (
     <section className="border-t border-surface-border pt-5 space-y-2">
       <div className="settings-section-title text-ink-muted font-semibold">Calendar</div>
       <label className="flex items-start gap-3 cursor-pointer">
-        <input type="checkbox" className="mt-0.5" checked={s.calendarAware ?? false} disabled={busy}
-          onChange={(e) => {
-            const on = e.target.checked;
-            setBusy(true);
-            void update('calendarAware', on).finally(() => { setBusy(false); void refresh(); });
-          }} />
+        <input type="checkbox" className="mt-0.5" checked={on} disabled={busy}
+          onChange={(e) => { const next = e.target.checked; change(() => update('calendarAware', next)); }} />
         <div className="flex-1">
           <div className="text-sm text-ink">Use my calendar to title recordings and suggest speaker names</div>
           <div className="text-xs text-ink-muted mt-0.5">
-            A recording that starts during a calendar event is named after it, and the people invited are offered when you name voices. Read only; nothing leaves this Mac.
-          </div>
-          <div className="text-xs mt-1 flex flex-wrap items-center gap-2" role="status">
-            <span className={status?.state === 'fullAccess' ? 'text-status-ok font-semibold' : 'text-ink-muted'}>{busy ? 'Waiting for your answer…' : calendarStateText(status)}</span>
-            {denied && <button type="button" className="btn-secondary"
-              onClick={() => void api.onboarding.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars')}>Open System Settings</button>}
+            A recording that starts during a calendar event is named after it, and the people invited are offered when you name voices.{' '}
+            {source === 'google'
+              ? 'Read only. MeetingNotes asks Google for the events around the time you record; nothing else is sent.'
+              : 'Read only; nothing leaves this Mac.'}
           </div>
         </div>
       </label>
+      <fieldset className="ml-7 space-y-1.5" disabled={busy || connecting}>
+        <legend className="text-xs text-ink-muted mb-1">Read events from</legend>
+        <label className="flex items-start gap-2 text-sm cursor-pointer">
+          <input type="radio" name="calendar-source" className="mt-1" checked={source === 'mac'}
+            onChange={() => change(() => update('calendarSource', 'mac'))} />
+          <span>Mac Calendar <span className="text-xs text-ink-muted">(includes accounts added in System Settings → Internet Accounts)</span></span>
+        </label>
+        <label className="flex items-start gap-2 text-sm cursor-pointer">
+          <input type="radio" name="calendar-source" className="mt-1" checked={source === 'google'}
+            onChange={() => change(() => update('calendarSource', 'google'))} />
+          <span>Google Calendar <span className="text-xs text-ink-muted">(connects to Google directly)</span></span>
+        </label>
+      </fieldset>
+      <div className="ml-7 text-xs flex flex-wrap items-center gap-2" role="status">
+        {source === 'mac' && <>
+          <span className={status?.state === 'fullAccess' ? 'text-status-ok font-semibold' : 'text-ink-muted'}>{busy ? 'Waiting for your answer…' : calendarStateText(status)}</span>
+          {denied && <button type="button" className="btn-secondary"
+            onClick={() => void api.onboarding.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars')}>Open System Settings</button>}
+        </>}
+        {source === 'google' && (connecting ? <span className="text-ink-muted">Waiting for your browser…</span>
+          : !status || busy ? <span className="text-ink-muted">Checking…</span>
+          : !google?.hasCredentials ? <>
+            <span className="text-ink-muted">Google account not set up — add your client ID in Settings → Integrations.</span>
+            <button type="button" className="btn-secondary"
+              onClick={() => window.dispatchEvent(new CustomEvent('meetingnotes:settings-section', { detail: 'Integrations' }))}>Open Integrations</button>
+          </>
+          : google.calendarGranted ? <span className="text-status-ok font-semibold">
+            Connected as {google.email ?? 'your Google account'} — reading your primary calendar
+          </span>
+          : <>
+            <span className="text-ink-muted">{google.signedIn ? `Signed in as ${google.email ?? 'your Google account'}, without calendar access.` : 'Google Calendar not connected.'}</span>
+            <button type="button" className="btn-secondary" onClick={() => void connect()}>Connect Google Calendar</button>
+          </>)}
+      </div>
+      {source === 'google' && connectError && <div className="ml-7 text-xs text-danger" role="alert">{connectError}</div>}
     </section>
   );
 }

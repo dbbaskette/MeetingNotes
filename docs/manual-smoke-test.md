@@ -115,6 +115,20 @@ Run on a Mac with at least one calendar event you can schedule. To start over, `
 - [ ] Process the meeting and open its speakers. **From the calendar invite** lists the attendees' names, no e-mail addresses. No voice is named until you pick one; picking a name that is already a saved speaker reuses that speaker.
 - [ ] `~/Library/Logs/MeetingNotes/app.log` has `calendar:lookup` lines with counts only, never an event title or attendee name.
 
+### Calendar-aware recording from Google Calendar
+
+Needs a Google OAuth client set up as in [docs/google-setup.md](google-setup.md), with the Google Calendar API enabled and the `calendar.events.readonly` scope added. Use a test Google account whose primary calendar you can edit.
+
+- [ ] Remove the client ID and secret in Settings → Integrations. In **Settings → Recording → Calendar**, turn the setting on and choose **Google Calendar**: no macOS Calendars dialog appears, there is no **Open System Settings** button, the setting says **Google account not set up** with **Open Integrations** (which switches to Integrations), and **When the next meeting starts** says it needs Google Calendar connected.
+- [ ] Add the client ID and secret again. Back in Recording, choose **Connect Google Calendar**: the setting shows **Waiting for your browser…**, and Google's consent screen asks only for your identity and read-only calendar events. Approve: the setting shows **Connected as *you@example.com* — reading your primary calendar**, the privacy line says MeetingNotes asks Google for the events around the time you record, and the **Calendar** row in Setup & health is Ready.
+- [ ] Connect again and untick the calendar box on Google's screen: the setting says calendar access was not allowed and still offers **Connect Google Calendar**.
+- [ ] With only the calendar connected (never signed in from Integrations), the Google account card says Tasks and Doc export were not allowed and offers **Sign in with Google**; the meeting Export panel's Google buttons are disabled with a hint. Sign in from the card: Tasks and Doc export work and the calendar stays connected.
+- [ ] Create an event on the Google primary calendar that has started, with a guest who has a display name, a guest `first.last@…` without one, a room, and a guest who declined. Record without a title: the meeting is titled after the event. After processing, **From the calendar invite** lists the named guest, "First Last" and you, not the room or the guest who declined, and no e-mail addresses.
+- [ ] An all-day event, an event you declined, a working-location entry and a Focus time block do not name a recording.
+- [ ] Record past the start of a back-to-back Google event: the next-meeting question appears as with Mac Calendar. While recording, switch the source to **Mac Calendar** and back: the next check uses the source you chose.
+- [ ] Turn Wi-Fi off and record during an event: recording starts at once, keeps its usual title, and `app.log` has `calendar:lookup-failed` with `"source":"google"` and a reason such as `network` or `timeout`. No title, name, e-mail address or token appears in `app.log`.
+- [ ] Sign out in Settings → Integrations: the calendar setting shows Google Calendar as not connected.
+
 ### When the next meeting starts
 
 Needs calendar access granted (above). Create two back-to-back events, A and B, each a few minutes long, starting now.

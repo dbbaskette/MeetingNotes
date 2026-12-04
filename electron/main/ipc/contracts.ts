@@ -342,9 +342,11 @@ export const IPC_CHANNELS = {
   permissionsAudioGet: 'permissions:audio-get',
   permissionsRequestMic: 'permissions:request-mic',
   permissionsMicStatus: 'permissions:mic-status',
-  /** Calendar-aware recording (#253): `{ enabled, state }`, where state is
-   *  'off' (setting off, nothing asked), a macOS access state, or
-   *  'unavailable'. Never shows a permission dialog. */
+  /** Calendar-aware recording (#253): `{ enabled, state, source, google? }`,
+   *  where state is 'off' (setting off, nothing asked), a macOS access
+   *  state, 'unavailable', or 'googleNotConnected'; `google` (Google source
+   *  only) is `{ hasCredentials, signedIn, email, calendarGranted }`. Never
+   *  shows a permission dialog and never fetches. */
   calendarStatus: 'calendar:status',
   speakersList: 'speakers:list',
   speakersRename: 'speakers:rename',
@@ -452,7 +454,12 @@ export const IPC_CHANNELS = {
   /** Begin the Google OAuth sign-in flow (opens the system browser). Resolves
    *  with the connected account email. */
   googleAuthStart: 'google:auth-start',
-  /** { email, hasCredentials, signedIn } snapshot for the Settings card. */
+  /** Connect Google Calendar: the same sign-in, asking only for read-only
+   *  calendar access (plus identity). Resolves with `{ email,
+   *  calendarGranted }`; the user may untick calendar on Google's screen. */
+  googleCalendarConnect: 'google:calendar-connect',
+  /** { email, hasCredentials, signedIn, tasksGranted, docsGranted,
+   *  calendarGranted } snapshot for the Settings card. */
   googleAuthStatus: 'google:auth-status',
   /** Disconnect the Google account (clears stored tokens). */
   googleSignOut: 'google:sign-out',

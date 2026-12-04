@@ -39,10 +39,12 @@ export function registerSettingsHandlers(ipc: IpcMain, s: IpcServices): void {
     if (key === 'theme') {
       nativeTheme.themeSource = value as 'system' | 'light' | 'dark';
     }
-    // Calendar-aware recording (#253). Turning it on here is the only place
-    // that may show the macOS Calendars permission dialog. Denying access
-    // keeps the setting on but inert; the Settings row shows the state.
-    if (key === 'calendarAware' && value === true) {
+    // Calendar-aware recording (#253). Turning it on here, or switching its
+    // source back to the Mac while it is on, is the only place that may show
+    // the macOS Calendars permission dialog. Denying access keeps the setting
+    // on but inert; the Settings row shows the state. With Google as the
+    // source requestAccess shows and spawns nothing.
+    if ((key === 'calendarAware' && value === true) || (key === 'calendarSource' && value === 'mac' && s.settings.get('calendarAware'))) {
       return calendarFromServices(s).requestAccess().then(() => value);
     }
     // Toggle each meeting detector live when the user flips its switch —
