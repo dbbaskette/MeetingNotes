@@ -65,6 +65,9 @@ export interface ConsentUrlParams {
   state: string;
   codeChallenge: string;
   scopes?: readonly string[];
+  /** Pre-selects this account on Google's screen (the one already
+   *  connected), so a re-consent does not drift to another account. */
+  loginHint?: string;
 }
 
 /** Build the Google consent-screen URL the user is sent to in their browser. */
@@ -84,6 +87,7 @@ export function buildConsentUrl(p: ConsentUrlParams): string {
   // Incremental authorization: the new grant keeps the scopes granted
   // earlier, so connecting the calendar does not drop Tasks/Doc export.
   u.searchParams.set('include_granted_scopes', 'true');
+  if (p.loginHint) u.searchParams.set('login_hint', p.loginHint);
   return u.toString();
 }
 

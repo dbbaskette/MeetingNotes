@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { GoogleAuth, type GoogleAuthDeps } from './auth.js';
+import { GoogleAuth, SIGN_IN_BUSY_MESSAGE, type GoogleAuthDeps } from './auth.js';
 import { GOOGLE_TOKEN_ENDPOINT, GOOGLE_USERINFO_ENDPOINT } from './oauth.js';
 
 /** A fetch that routes by URL to scripted JSON responses. */
@@ -225,5 +225,157 @@ describe('granted scopes', () => {
     expect(q.get('include_granted_scopes')).toBe('true');
     await expect(auth.startSignIn()).rejects.toThrow(/timed out/);
     expect(new URL(opened[1]!).searchParams.get('scope')).toBe(`${TASKS} ${DRIVE} openid email`);
+    expect(new URL(opened[1]!).searchParams.get('login_hint')).toBeNull();
+  });
+
+  it('a token response without `scope` keeps the known list and adds what was asked for', async () => {
+    // First sign-in: the requested scopes stand in.
+    const first = scoped({ access_token: 'AT', refresh_token: 'RT', expires_in: 3600 });
+    await first.auth.completeAuthorization('CODE', 'v', 'http://127.0.0.1:1', ['openid', 'email', CAL]);
+    expect(first.granted.scopes).toEqual(['openid', 'email', CAL]);
+    expect(first.auth.hasScope(CAL)).toBe(true);
+    // Already signed in with a known list: merged, never replaced by null.
+    const known = scoped({ access_token: 'AT', refresh_token: 'RT2', expires_in: 3600 });
+    known.deps.store.refresh = 'RT'; known.deps.store.email = 'me@example.com';
+    known.granted.scopes = ['openid', 'email', TASKS, DRIVE];
+    await known.auth.completeAuthorization('CODE', 'v', 'http://127.0.0.1:1', ['openid', 'email', CAL]);
+    expect(known.granted.scopes).toEqual(['openid', 'email', TASKS, DRIVE, CAL]);
+    // A legacy sign-in (unknown list) asked for GOOGLE_SCOPES.
+    const legacy = scoped({ access_token: 'AT', expires_in: 3600 });
+    legacy.deps.store.refresh = 'RT'; legacy.deps.store.email = 'me@example.com';
+    await legacy.auth.completeAuthorization('CODE', 'v', 'http://127.0.0.1:1', ['openid', 'email', CAL]);
+    expect(legacy.granted.scopes).toEqual([TASKS, DRIVE, 'openid', 'email', CAL]);
+    expect(legacy.auth.scopeKnownMissing(TASKS)).toBe(false);
+  });
+});
+
+describe('sign-in in flight', () => {
+  function pendingAuth(over: Partial<GoogleAuthDeps> = {}) {
+    const opened: string[] = [];
+    const fakeServer = { listen: (_p: number, _h: string, cb: () => void) => cb(), address: () => ({ port: 4321 }), close: () => {} };
+    const deps = makeDeps({
+      openExternal: async (url) => { opened.push(url); },
+      createServer: (() => fakeServer) as unknown as GoogleAuthDeps['createServer'],
+      signInTimeoutMs: 30,
+      ...over,
+    });
+    return { auth: new GoogleAuth(deps), opened, deps };
+  }
+
+  it('joins a sign-in that asked for the same scopes, in any order', async () => {
+    const { auth, opened } = pendingAuth();
+    const a = auth.startSignIn(['openid', 'email', 'x']);
+    const b = auth.startSignIn(['x', 'email', 'openid']);
+    await expect(a).rejects.toThrow(/timed out/);
+    await expect(b).rejects.toThrow(/timed out/);
+    expect(opened).toHaveLength(1);
+  });
+
+  it('refuses a sign-in for other scopes while one is open, with a clear message', async () => {
+    const { auth, opened } = pendingAuth();
+    const integrations = auth.startSignIn();
+    await expect(auth.startSignIn(['openid', 'email', 'https://www.googleapis.com/auth/calendar.events.readonly']))
+      .rejects.toThrow(SIGN_IN_BUSY_MESSAGE);
+    expect(SIGN_IN_BUSY_MESSAGE).toBe('A Google sign-in is already open in your browser. Finish or close it, then try again.');
+    await expect(integrations).rejects.toThrow(/timed out/);
+    expect(opened).toHaveLength(1);
+    // Once it has ended, a new one may start.
+    await expect(auth.startSignIn(['openid'])).rejects.toThrow(/timed out/);
+    expect(opened).toHaveLength(2);
+  });
+
+  it('pre-selects the connected account on the consent screen', async () => {
+    const { auth, opened, deps } = pendingAuth();
+    (deps as ReturnType<typeof makeDeps>).store.refresh = 'RT';
+    (deps as ReturnType<typeof makeDeps>).store.email = 'me@example.com';
+    await expect(auth.startSignIn()).rejects.toThrow(/timed out/);
+    expect(new URL(opened[0]!).searchParams.get('login_hint')).toBe('me@example.com');
+  });
+});
+
+describe('account switch', () => {
+  function exchange(email: string | null) {
+    const log = vi.fn();
+    const granted = { scopes: ['openid', 'email', 'https://www.googleapis.com/auth/tasks'] as string[] | null };
+    const deps = makeDeps({
+      log,
+      getGrantedScopes: () => granted.scopes,
+      setGrantedScopes: (s) => { granted.scopes = s; },
+      fetchImpl: routedFetch({
+        [GOOGLE_TOKEN_ENDPOINT]: { status: 200, body: { access_token: 'NEW_AT', refresh_token: 'NEW_RT', expires_in: 3600, scope: 'openid email' } },
+        [GOOGLE_USERINFO_ENDPOINT]: email ? { status: 200, body: { email } } : { status: 500, body: {} },
+      }),
+    });
+    return { deps, granted, log, auth: new GoogleAuth(deps) };
+  }
+
+  it('refuses a different account and stores nothing', async () => {
+    const { auth, deps, granted, log } = exchange('other@example.com');
+    deps.store.refresh = 'RT'; deps.store.email = 'me@example.com';
+    await expect(auth.completeAuthorization('CODE', 'v', 'r')).rejects.toThrow(
+      'You chose other@example.com, but MeetingNotes is connected to me@example.com. Sign out under Settings → Integrations first to switch accounts.');
+    expect(deps.store).toEqual({ refresh: 'RT', email: 'me@example.com' });
+    expect(granted.scopes).toEqual(['openid', 'email', 'https://www.googleapis.com/auth/tasks']);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('@');
+  });
+
+  it('accepts the same account in another case', async () => {
+    const { auth, deps } = exchange('Me@Example.com');
+    deps.store.refresh = 'RT'; deps.store.email = 'me@example.com';
+    await auth.completeAuthorization('CODE', 'v', 'r');
+    expect(deps.store.refresh).toBe('NEW_RT');
+  });
+
+  it('refuses when the chosen account cannot be confirmed while one is connected', async () => {
+    const { auth, deps } = exchange(null);
+    deps.store.refresh = 'RT'; deps.store.email = 'me@example.com';
+    await expect(auth.completeAuthorization('CODE', 'v', 'r')).rejects.toThrow(/Could not confirm/);
+    expect(deps.store).toEqual({ refresh: 'RT', email: 'me@example.com' });
+  });
+
+  it('a first sign-in takes whichever account was chosen, and the log names no address', async () => {
+    const { auth, deps, log } = exchange('new@example.com');
+    expect(await auth.completeAuthorization('CODE', 'v', 'r')).toEqual({ email: 'new@example.com' });
+    expect(deps.store).toEqual({ refresh: 'NEW_RT', email: 'new@example.com' });
+    expect(log).toHaveBeenCalledWith('google:signed-in', { scopes: 2, scopesReported: true });
+    expect(JSON.stringify(log.mock.calls)).not.toContain('@');
+  });
+});
+
+describe('concurrent refresh', () => {
+  it('shares one refresh between concurrent callers', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const fetchImpl = vi.fn(async () => { await gate; return new Response(JSON.stringify({ access_token: 'ONE', expires_in: 3600 })); });
+    const deps = makeDeps({ fetchImpl: fetchImpl as unknown as typeof fetch });
+    deps.store.refresh = 'RT';
+    const auth = new GoogleAuth(deps);
+    const calls = [auth.getAccessToken(), auth.getAccessToken(), auth.getAccessToken()];
+    release();
+    expect(await Promise.all(calls)).toEqual(['ONE', 'ONE', 'ONE']);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps invalid_grant sign-out and network keep-session behaviour for every waiter, then refreshes again', async () => {
+    const dead = makeDeps({ fetchImpl: routedFetch({ [GOOGLE_TOKEN_ENDPOINT]: { status: 400, body: { error: 'invalid_grant' } } }) });
+    dead.store.refresh = 'RT';
+    const deadAuth = new GoogleAuth(dead);
+    const both = await Promise.allSettled([deadAuth.getAccessToken(), deadAuth.getAccessToken()]);
+    expect(both.map(r => r.status)).toEqual(['rejected', 'rejected']);
+    expect(String((both[0] as PromiseRejectedResult).reason)).toMatch(/reconnect/i);
+    expect(dead.store.refresh).toBeNull();
+    expect(vi.mocked(dead.fetchImpl!)).toHaveBeenCalledTimes(1);
+
+    const fetcher = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: 'BACK', expires_in: 3600 })));
+    const flaky = makeDeps({ fetchImpl: fetcher as typeof fetch });
+    flaky.store.refresh = 'RT';
+    const flakyAuth = new GoogleAuth(flaky);
+    const waiting = await Promise.allSettled([flakyAuth.getAccessToken(), flakyAuth.getAccessToken()]);
+    expect(waiting.every(r => r.status === 'rejected' && /kept your session/.test(String(r.reason)))).toBe(true);
+    expect(flaky.store.refresh).toBe('RT');
+    expect(await flakyAuth.getAccessToken()).toBe('BACK');
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });

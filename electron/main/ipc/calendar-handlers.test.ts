@@ -106,6 +106,12 @@ describe('Google as the calendar source', () => {
     expect(await invoke('google:calendar-connect')).toEqual({ email: 'me@example.com', calendarGranted: false });
   });
 
+  it('passes a refused connect (another sign-in open, another account) through to the window', async () => {
+    googleAuth.startSignIn.mockRejectedValueOnce(new Error('A Google sign-in is already open in your browser. Finish or close it, then try again.'));
+    await expect(invoke('google:calendar-connect')).rejects.toThrow(/already open in your browser/);
+    expect(googleScopes).toBeNull();
+  });
+
   it('auth status says which features the granted scopes allow', async () => {
     googleScopes = ['openid', 'email', GOOGLE_CALENDAR_SCOPE];
     expect(await invoke('google:auth-status')).toEqual({ email: 'me@example.com', hasCredentials: true, signedIn: true,

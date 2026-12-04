@@ -33,6 +33,13 @@ describe('buildConsentUrl', () => {
     expect(GOOGLE_CALENDAR_SCOPE).toBe('https://www.googleapis.com/auth/calendar.events.readonly');
     expect(q.get('include_granted_scopes')).toBe('true');
     expect(q.get('access_type')).toBe('offline');
+    expect(q.get('login_hint')).toBeNull();
+  });
+  it('adds login_hint only when given', () => {
+    const q = new URL(buildConsentUrl({
+      clientId: 'cid', redirectUri: 'http://127.0.0.1:1', state: 's', codeChallenge: 'c', loginHint: 'me@example.com',
+    })).searchParams;
+    expect(q.get('login_hint')).toBe('me@example.com');
   });
 });
 

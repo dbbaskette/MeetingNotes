@@ -40,7 +40,9 @@ export function GoogleAccountCard({
       await api.google.authStart();
       await refresh();
     } catch (e) {
-      setError((e as Error).message);
+      // Main's message (a sign-in already open, a different account) without
+      // Electron's "Error invoking remote method" wrapper.
+      setError((e as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''));
     } finally {
       setBusy(false);
     }

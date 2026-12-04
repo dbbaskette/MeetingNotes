@@ -102,7 +102,9 @@ off until you do.
   client secret of a Desktop OAuth client as non-confidential, but it is
   encrypted here all the same.)
 - Disconnect any time with **Sign out** in Settings → Integrations → Google account.
-  Signing out also disconnects Google Calendar.
+  Signing out also disconnects Google Calendar. To use a different Google
+  account, sign out first: while one account is connected, signing in or
+  connecting the calendar with another account is refused and changes nothing.
 - With Google as the calendar source, MeetingNotes asks Google only for the
   events on your primary calendar around the time you record. It never
   writes to your calendar, never stores attendee e-mail addresses, and never
