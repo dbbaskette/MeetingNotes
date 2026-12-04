@@ -128,6 +128,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.permissionsMicStatus]: none,
   [C.permissionsRequestMic]: none,
   [C.calendarStatus]: none,
+  [C.calendarCheck]: none,
 
   // Speakers and action items
   [C.speakersList]: none,

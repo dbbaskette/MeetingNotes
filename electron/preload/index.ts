@@ -23,6 +23,10 @@ interface RecoveryItem {
 let recoveryRequest = 0;
 type SilencePrompt = { sessionId: string; silentForMs: number; autoStopAtMs: number };
 type SilenceCleared = { sessionId: string; reason: 'audio-resumed' | 'continued' | 'stopped' | 'auto-stopped' };
+type CalendarCheckEvent = { title: string; start: string; end: string; attendees: string[] };
+type CalendarCheckResult =
+  | { ok: true; source: 'mac' | 'google'; now: CalendarCheckEvent | null; next: CalendarCheckEvent | null }
+  | { ok: false; source: 'mac' | 'google'; state: string; reason: string };
 type BoundaryPrompt = { sessionId: string; kind: 'calendar' | 'reminder'; nextTitle: string | null; autoActionAtMs: number | null };
 type BoundaryCleared = { sessionId: string; reason: 'split' | 'kept' | 'stopped' | 'recording-ended' | 'superseded' };
 
@@ -144,6 +148,7 @@ const IPC_CHANNELS = {
   permissionsRequestMic: 'permissions:request-mic',
   permissionsMicStatus: 'permissions:mic-status',
   calendarStatus: 'calendar:status',
+  calendarCheck: 'calendar:check',
   speakersList: 'speakers:list',
   speakersRename: 'speakers:rename',
   speakersMerge: 'speakers:merge',
@@ -735,6 +740,9 @@ const api = {
       /** Google source only: the connection, read without any network request. */
       google?: { hasCredentials: boolean; signedIn: boolean; email: string | null; calendarGranted: boolean };
     }>,
+    /** Reads the calendar once and says which event a recording started now
+     *  would take, and the next one. Never shows a permission dialog. */
+    calendarCheck: () => ipcRenderer.invoke(IPC_CHANNELS.calendarCheck) as Promise<CalendarCheckResult>,
   },
   app: {
     undoEdit: () => ipcRenderer.invoke(IPC_CHANNELS.appUndoEdit) as Promise<void>,

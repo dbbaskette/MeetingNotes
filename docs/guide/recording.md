@@ -30,6 +30,8 @@ MeetingNotes can use your calendar to name recordings and suggest who was speaki
 
 The setting shows whether the calendar can be read, and **Setup & health** has a **Calendar** row. Switching the source applies at once, also to a recording that is already running.
 
+Once the calendar can be read, **Check calendar now** reads it once, the way a recording would, and shows the event a recording started now would be titled after, the next meeting in the next 24 hours, and the attendee names each would suggest. If the calendar cannot be read it says why: for example, that the Google Calendar API is not enabled in your Google Cloud project. Titles and names are shown in the window only, never logged.
+
 With access granted:
 
 - **Title.** A recording that starts during a calendar event, or up to five minutes before one, is titled after the event. All-day events and events you declined are ignored; if several events overlap, the one that started closest to now is used. A title you type in the source picker, or pass as `title=` in a `meetingnotes://record` URL, always wins. Recording never waits for the calendar: it starts at once, and the event title is applied a moment later; a title you give the meeting before then is kept.

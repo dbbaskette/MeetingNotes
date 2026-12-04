@@ -181,6 +181,37 @@ export class CalendarService {
     }
   }
 
+  /** Settings' "Check calendar now": reads the calendar the way a recording
+   *  would, over the next CHECK_WINDOW_MS, and says which event a recording
+   *  started now would take and which one comes next. Unlike lookup it
+   *  reports why the calendar could not be read. Titles and names go to the
+   *  window only; the log gets counts and reasons. Never throws. */
+  async check(now: Date = this.deps.clock?.() ?? new Date()): Promise<CalendarCheck> {
+    const source = this.source();
+    if (!this.deps.enabled()) return { ok: false, source, state: 'off', reason: 'off' };
+    const state = await this.status();
+    if (state !== 'fullAccess') return { ok: false, source, state, reason: 'no-access' };
+    const from = new Date(now.getTime()), to = new Date(now.getTime() + CHECK_WINDOW_MS);
+    let events: HelperCalendarEvent[];
+    try {
+      if (source === 'google') {
+        if (!this.deps.google) return { ok: false, source, state: 'googleNotConnected', reason: 'signed-out' };
+        events = await fetchGoogleEvents(this.deps.google, { from, to, fetchImpl: this.deps.fetchImpl, timeoutMs: CHECK_TIMEOUT_MS });
+      } else {
+        events = parseEvents((await this.run(['events', '--from', from.toISOString(), '--to', to.toISOString()], CHECK_TIMEOUT_MS)).stdout);
+      }
+    } catch (error) {
+      const reason = error instanceof GoogleCalendarError ? error.reason : reasonOf(error);
+      this.deps.logger?.warn('calendar:check-failed', { source, reason });
+      if (reason === 'insufficient-scope' || reason === 'signed-out') this.statusCache = null;
+      return { ok: false, source, state, reason };
+    }
+    const current = pickEventAt(events, now);
+    const next = nextEventAfter(events, now, current);
+    this.deps.logger?.info('calendar:check', { source, events: events.length, current: current ? 1 : 0, next: next ? 1 : 0 });
+    return { ok: true, source, now: current && checkEvent(current), next };
+  }
+
   private async readEventAt(now: Date): Promise<CalendarEventSnapshot | null> {
     try {
       const from = new Date(now.getTime()).toISOString();
@@ -240,6 +271,46 @@ export function parseEvents(stdout: string): HelperCalendarEvent[] {
     const event = HelperEvent.safeParse(raw);
     return event.success ? [event.data] : [];
   });
+}
+
+/** How far ahead "Check calendar now" looks for the next meeting. */
+export const CHECK_WINDOW_MS = 24 * 60 * 60_000;
+/** The check waits for the person who clicked, so it can be more patient
+ *  than a lookup beside a starting recording. */
+const CHECK_TIMEOUT_MS = 10_000;
+
+/** An event as "Check calendar now" shows it. */
+export interface CalendarCheckEvent { title: string; start: string; end: string; attendees: string[] }
+
+export type CalendarCheck =
+  | { ok: true; source: CalendarSource; now: CalendarCheckEvent | null; next: CalendarCheckEvent | null }
+  /** `reason`: 'off', 'no-access' (see `state`), or a read failure such as
+   *  'timeout', 'network', 'api-not-enabled', 'insufficient-scope'. */
+  | { ok: false; source: CalendarSource; state: CalendarState; reason: string };
+
+function checkEvent(e: CalendarEventSnapshot): CalendarCheckEvent {
+  return { title: e.title, start: e.start, end: e.end, attendees: e.attendees };
+}
+
+/** The first meeting starting after `now` (all-day and declined events
+ *  skipped, as for recordings), other than `current`. */
+export function nextEventAfter(events: readonly HelperCalendarEvent[], now: Date, current: CalendarEventSnapshot | null): CalendarCheckEvent | null {
+  const t = now.getTime();
+  let best: { event: HelperCalendarEvent; start: number } | null = null;
+  for (const event of events) {
+    if (event.allDay || event.declined) continue;
+    const start = Date.parse(event.start), end = Date.parse(event.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start <= t) continue;
+    if (current && Date.parse(current.start) === start && cleanTitle(event.title) === current.title) continue;
+    if (!best || start < best.start) best = { event, start };
+  }
+  if (!best) return null;
+  return {
+    title: cleanTitle(best.event.title),
+    start: new Date(best.start).toISOString(),
+    end: new Date(Date.parse(best.event.end)).toISOString(),
+    attendees: cleanAttendees(best.event.attendees),
+  };
 }
 
 /** The event a recording starting at `now` belongs to: all-day and declined

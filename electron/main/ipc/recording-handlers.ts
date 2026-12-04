@@ -124,6 +124,7 @@ export function registerRecordingHandlers(ipc: IpcMain, s: IpcServices): void {
   // Never prompts; 'off' without spawning anything while the setting is off.
   // With Google as the source, nothing is fetched either: the connection is
   // read from the stored sign-in.
+  ipc.handle(IPC_CHANNELS.calendarCheck, () => calendarFromServices(s).check());
   ipc.handle(IPC_CHANNELS.calendarStatus, async () => {
     const calendar = calendarFromServices(s);
     const source = calendar.source();

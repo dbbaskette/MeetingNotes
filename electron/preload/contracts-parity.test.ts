@@ -87,6 +87,8 @@ describe('preload IPC_CHANNELS parity', () => {
     expect(invoke).toHaveBeenLastCalledWith('google:calendar-connect');
     await api!.permissions.calendar();
     expect(invoke).toHaveBeenLastCalledWith('calendar:status');
+    await api!.permissions.calendarCheck();
+    expect(invoke).toHaveBeenLastCalledWith('calendar:check');
     expect(PRELOAD_CHANNELS.googleCalendarConnect).toBe('google:calendar-connect');
   });
 

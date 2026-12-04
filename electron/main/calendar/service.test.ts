@@ -178,3 +178,68 @@ describe('CalendarService with Google as the source', () => {
     expect(svc.googleInfo()).toEqual({ hasCredentials: true, signedIn: true, email: 'me@example.com', calendarGranted: false });
   });
 });
+
+describe('CalendarService.check (Settings "Check calendar now")', () => {
+  const googleAuth = (over: Partial<GoogleCalendarAuth> = {}): GoogleCalendarAuth => ({
+    hasCredentials: () => true, isSignedIn: () => true, getConnectedEmail: () => 'me@example.com',
+    hasScope: () => true, noteScopeMissing: vi.fn(), getAccessToken: async () => 'AT', invalidateAccessToken: vi.fn(), ...over,
+  });
+
+  it('reports the event a recording would take now and the next one, over the next 24 hours', async () => {
+    const runner = fakeRunner({
+      status: '{"status":"fullAccess"}',
+      events: JSON.stringify({ events: [
+        ev({ title: 'Holiday', allDay: true, start: '2026-11-23T00:00:00Z', end: '2026-11-24T00:00:00Z' }),
+        ev({ title: 'Weekly sync', attendees: ['Ada', 'ada@example.com'] }),
+        ev({ title: 'Declined thing', declined: true, start: '2026-11-23T15:45:00Z', end: '2026-11-23T16:00:00Z' }),
+        ev({ title: 'Planning', start: '2026-11-23T17:00:00Z', end: '2026-11-23T18:00:00Z', attendees: ['Grace'] }),
+        ev({ title: 'Later', start: '2026-11-23T19:00:00Z', end: '2026-11-23T19:30:00Z' }),
+      ] }),
+    });
+    const svc = new CalendarService({ helperPath: '/h', enabled: () => true, runner });
+    expect(await svc.check(NOW)).toEqual({ ok: true, source: 'mac',
+      now: { title: 'Weekly sync', start: '2026-11-23T15:00:00.000Z', end: '2026-11-23T15:30:00.000Z', attendees: ['Ada'] },
+      next: { title: 'Planning', start: '2026-11-23T17:00:00.000Z', end: '2026-11-23T18:00:00.000Z', attendees: ['Grace'] } });
+    expect(runner.mock.calls[1]![0]).toEqual(['calendar', 'events', '--from', NOW.toISOString(), '--to', '2026-11-24T15:10:00.000Z']);
+  });
+
+  it('an event starting within the lead time is "now", not also "next"', async () => {
+    const runner = fakeRunner({ status: '{"status":"fullAccess"}', events: JSON.stringify({ events: [
+      ev({ title: 'Soon', start: '2026-11-23T15:13:00Z', end: '2026-11-23T16:00:00Z' }),
+    ] }) });
+    const result = await new CalendarService({ helperPath: '/h', enabled: () => true, runner }).check(NOW);
+    expect(result).toMatchObject({ ok: true, now: { title: 'Soon' }, next: null });
+  });
+
+  it('says why the calendar could not be read, without reading it', async () => {
+    const off = new CalendarService({ helperPath: '/h', enabled: () => false, runner: fakeRunner({}) });
+    expect(await off.check(NOW)).toEqual({ ok: false, source: 'mac', state: 'off', reason: 'off' });
+    const denied = fakeRunner({ status: '{"status":"denied"}' });
+    expect(await new CalendarService({ helperPath: '/h', enabled: () => true, runner: denied }).check(NOW))
+      .toEqual({ ok: false, source: 'mac', state: 'denied', reason: 'no-access' });
+    expect(denied.mock.calls.map(([args]) => args[1])).toEqual(['status']);
+    const fetchImpl = vi.fn();
+    const noGrant = new CalendarService({ helperPath: '/h', enabled: () => true, source: () => 'google', google: googleAuth({ hasScope: () => false }), fetchImpl });
+    expect(await noGrant.check(NOW)).toEqual({ ok: false, source: 'google', state: 'googleNotConnected', reason: 'no-access' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('reads Google over the same window and reports a failed read with a safe reason, never logging titles or names', async () => {
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ items: [
+      { summary: 'Secret Board', start: { dateTime: '2026-11-23T15:00:00Z' }, end: { dateTime: '2026-11-23T15:30:00Z' }, attendees: [{ email: 'ada.lovelace@example.com' }] },
+    ] }), { status: 200 }));
+    const svc = new CalendarService({ helperPath: '/h', enabled: () => true, source: () => 'google', google: googleAuth(), logger,
+      fetchImpl: fetchImpl as unknown as typeof fetch, runner: fakeRunner({}) });
+    expect(await svc.check(NOW)).toMatchObject({ ok: true, source: 'google', now: { title: 'Secret Board', attendees: ['Ada Lovelace'] }, next: null });
+    const url = new URL(String((fetchImpl.mock.calls[0] as unknown[])[0]));
+    expect(url.searchParams.get('timeMax')).toBe('2026-11-24T15:10:00.000Z');
+
+    const disabled = new CalendarService({ helperPath: '/h', enabled: () => true, source: () => 'google', google: googleAuth(), logger,
+      fetchImpl: (async () => new Response(JSON.stringify({ error: { errors: [{ reason: 'accessNotConfigured' }] } }), { status: 403 })) as unknown as typeof fetch });
+    expect(await disabled.check(NOW)).toEqual({ ok: false, source: 'google', state: 'fullAccess', reason: 'api-not-enabled' });
+    const logged = JSON.stringify([...logger.info.mock.calls, ...logger.warn.mock.calls]);
+    expect(logged).not.toMatch(/Secret|Board|ada|@/i);
+    expect(logged).toContain('"reason":"api-not-enabled"');
+  });
+});

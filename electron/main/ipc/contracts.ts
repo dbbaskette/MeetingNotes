@@ -348,6 +348,11 @@ export const IPC_CHANNELS = {
    *  only) is `{ hasCredentials, signedIn, email, calendarGranted }`. Never
    *  shows a permission dialog and never fetches. */
   calendarStatus: 'calendar:status',
+  /** Settings' "Check calendar now": `{ ok: true, source, now, next }` with the
+   *  event a recording started now would take and the next one (titles,
+   *  times, attendee names), or `{ ok: false, source, state, reason }`. Reads
+   *  the calendar once; never shows a permission dialog. */
+  calendarCheck: 'calendar:check',
   speakersList: 'speakers:list',
   speakersRename: 'speakers:rename',
   /** Merge one roster speaker into another (duplicate cleanup). All meeting
