@@ -287,7 +287,86 @@ function CalendarAwareSettings({ s, update, status, refresh }: { s: Settings; up
           </>)}
       </div>
       {source === 'google' && connectError && <div className="ml-7 text-xs text-danger" role="alert">{connectError}</div>}
+      {on && status?.state === 'fullAccess' && !busy && <CalendarCheck source={source} />}
     </section>
+  );
+}
+
+type CalendarCheckResult = Awaited<ReturnType<typeof api.permissions.calendarCheck>>;
+type CalendarCheckEvent = NonNullable<Extract<CalendarCheckResult, { ok: true }>['now']>;
+
+/** Why "Check calendar now" could not read the calendar, in plain words. */
+function calendarCheckFailureText(reason: string, source: 'mac' | 'google'): string {
+  switch (reason) {
+    case 'off': return 'Calendar is turned off above.';
+    case 'no-access': return 'MeetingNotes cannot read this calendar yet; see above.';
+    case 'api-not-enabled': return 'Google says the Google Calendar API is not enabled in your Google Cloud project. Enable it under APIs & Services → Library, wait a minute, then check again.';
+    case 'insufficient-scope': return 'Google says calendar access was not granted. Click Connect Google Calendar and tick the calendar box.';
+    case 'signed-out': case 'unauthorized': case 'token-failed': return 'The Google sign-in did not work. Connect Google Calendar again.';
+    case 'timeout': return source === 'google' ? 'Google did not answer in time. Check your connection and try again.' : 'The Mac calendar did not answer in time. Try again.';
+    case 'network': return 'Could not reach Google. Check your connection and try again.';
+    case 'rate-limited': return 'Google is limiting requests right now. Try again in a minute.';
+    case 'forbidden': return 'Google refused to share this calendar. Your organization may block this app.';
+    default: return `The calendar could not be read (${reason}).`;
+  }
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+/** "10:00–10:30 AM", with the weekday when it is not today. */
+function eventTimes(e: CalendarCheckEvent): string {
+  const start = new Date(e.start), end = new Date(e.end);
+  const time = (d: Date): string => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const day = sameDay(start, new Date()) ? '' : `${start.toLocaleDateString([], { weekday: 'short' })} `;
+  return `${day}${time(start)}–${time(end)}`;
+}
+
+function CheckedEvent({ label, event }: { label: string; event: CalendarCheckEvent }): JSX.Element {
+  const shown = event.attendees.slice(0, 6);
+  const more = event.attendees.length - shown.length;
+  return (
+    <div>
+      <span>{label} </span>
+      <strong className="text-ink">{event.title || '(untitled event)'}</strong>
+      <span> · {eventTimes(event)}</span>
+      <div className="text-ink-muted">
+        {event.attendees.length === 0 ? 'No attendee names to suggest.'
+          : `Suggested speakers: ${shown.join(', ')}${more > 0 ? `, and ${more} more` : ''}`}
+      </div>
+    </div>
+  );
+}
+
+/** "Check calendar now": reads the calendar once, the way a recording
+ *  would, so you can see it works without recording during a meeting. */
+function CalendarCheck({ source }: { source: 'mac' | 'google' }): JSX.Element {
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<CalendarCheckResult | null>(null);
+  useEffect(() => { setResult(null); }, [source]);
+  async function run(): Promise<void> {
+    setChecking(true);
+    try { setResult(await api.permissions.calendarCheck()); }
+    catch { setResult({ ok: false, source, state: 'unavailable', reason: 'failed' }); }
+    finally { setChecking(false); }
+  }
+  return (
+    <div className="ml-7 space-y-2">
+      <button type="button" className="btn-secondary" disabled={checking} onClick={() => void run()}>
+        {checking ? 'Checking…' : 'Check calendar now'}
+      </button>
+      {result && (result.ok ? (
+        <div className="text-xs text-ink-muted space-y-1.5 bg-surface-sunken/50 rounded-lg p-3" role="status">
+          {result.now ? <CheckedEvent label="A recording started now would be titled" event={result.now} />
+            : <div>No meeting right now, so a recording started now keeps its usual title.</div>}
+          {result.next ? <CheckedEvent label="Next:" event={result.next} />
+            : <div>No other meetings in the next 24 hours.</div>}
+        </div>
+      ) : (
+        <div className="text-xs text-danger" role="alert">{calendarCheckFailureText(result.reason, result.source)}</div>
+      ))}
+    </div>
   );
 }
 

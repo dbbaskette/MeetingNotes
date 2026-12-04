@@ -186,6 +186,7 @@ export const overrides: PreviewOverrides = {
     micStatus: async () => 'granted',
     setupHealth: async () => [],
     calendar: async () => ({ enabled: false, state: 'off', source: 'mac' }),
+    calendarCheck: async () => ({ ok: false, source: 'mac', state: 'off', reason: 'off' }),
   },
   pipeline: {
     cancel: async () => {},
