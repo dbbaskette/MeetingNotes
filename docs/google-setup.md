@@ -18,6 +18,12 @@ don't expire weekly.
 2. Top bar → project dropdown → **New Project**. Name it anything (e.g.
    "MeetingNotes"). Create, then select it.
 
+The project does not have to belong to the account you sign in with. If your
+work account is not allowed to create projects, create it with a personal
+Google account, choose **External** in step 3, and pick your work account when
+you sign in or connect the calendar from MeetingNotes. Whether a work account
+may sign in to such an app is your administrator's setting (see step 3).
+
 ## 2. Enable the APIs
 
 In **APIs & Services → Library**, enable:
@@ -55,9 +61,14 @@ In **APIs & Services → Library**, enable:
      that's expected for your own app; click **Advanced → Go to … (unsafe)**
      to continue. (It's *your* app and *your* account.)
    - Work accounts (Google Workspace) may not be allowed to sign in to
-     unverified apps at all; that is your administrator's setting. Ask them,
-     or use the Mac Calendar source instead (add the account in System
-     Settings → Internet Accounts).
+     unverified apps at all; that is your administrator's setting. Google
+     then shows "Access blocked" when you sign in. An administrator can allow
+     your one OAuth client ID (Admin console → Security → API controls → App
+     access control); or use the Mac Calendar source instead (add the account
+     in System Settings → Internet Accounts).
+   - Google's own command-line tools do not avoid this step: `gcloud` can
+     sign in to Drive without your own client, but not to Calendar, Tasks or
+     Docs.
 
 ## 4. Create the OAuth client
 
