@@ -3,15 +3,26 @@
 // Calendar-aware recording (#253). A thin, read-only wrapper around the
 // capture helper's `calendar` subcommand (EventKit). Opt-in: while the
 // `calendarAware` setting is off nothing here spawns the helper, so no
-// calendar API is ever called. Nothing leaves the Mac, and event titles and
-// attendee names are never logged (counts only).
+// calendar API is ever called. Event titles and attendee names are never
+// logged (counts only).
+//
+// Two sources, chosen by the `calendarSource` setting (read on every call):
+// 'mac' reads EventKit through the helper (nothing leaves the Mac); 'google'
+// reads the primary Google calendar over the API with the app's Google
+// sign-in (google-source.ts) and never spawns the helper.
 import { execFile } from 'node:child_process';
 import { z } from 'zod';
+import type { FetchImpl } from '../google/oauth.js';
+import { fetchGoogleEvents, googleCalendarInfo, GoogleCalendarError, type GoogleCalendarAuth, type GoogleCalendarInfo } from './google-source.js';
 
 export type CalendarAccess = 'notDetermined' | 'denied' | 'restricted' | 'fullAccess' | 'writeOnly';
 /** `off`: the setting is off (nothing was asked). `unavailable`: the helper
- *  is missing or failed, so the state is unknown. */
-export type CalendarState = CalendarAccess | 'off' | 'unavailable';
+ *  is missing or failed, so the state is unknown. `googleNotConnected`: the
+ *  source is Google and there is no client ID, no sign-in, or no calendar
+ *  grant (googleCalendarInfo says which). With Google, `fullAccess` means the
+ *  calendar scope is granted. */
+export type CalendarState = CalendarAccess | 'off' | 'unavailable' | 'googleNotConnected';
+export type CalendarSource = 'mac' | 'google';
 
 /** What is kept for a meeting: no e-mail addresses, display names only. */
 export interface CalendarEventSnapshot {
@@ -69,6 +80,12 @@ export class CalendarService {
     helperPath: string;
     /** Read on every call so turning the setting off takes effect at once. */
     enabled: () => boolean;
+    /** Where events come from; read on every call so a switch applies at
+     *  once, mid-recording too. Omitted = 'mac'. */
+    source?: () => CalendarSource;
+    /** Google sign-in, for the 'google' source. */
+    google?: GoogleCalendarAuth;
+    fetchImpl?: FetchImpl;
     runner?: CalendarRunner;
     clock?: () => Date;
     logger?: CalendarLog;
@@ -79,9 +96,20 @@ export class CalendarService {
     return runner(['calendar', ...args], { timeoutMs });
   }
 
-  /** Current permission state. Never prompts. `off` without spawning anything. */
+  source(): CalendarSource {
+    return this.deps.source?.() === 'google' ? 'google' : 'mac';
+  }
+
+  /** The Google connection (no network), for the Settings card. */
+  googleInfo(): GoogleCalendarInfo {
+    return googleCalendarInfo(this.deps.google);
+  }
+
+  /** Current permission state. Never prompts. `off` without spawning anything.
+   *  With Google as the source, derived from the stored sign-in alone. */
   async status(): Promise<CalendarState> {
     if (!this.deps.enabled()) return 'off';
+    if (this.source() === 'google') return this.googleInfo().calendarGranted ? 'fullAccess' : 'googleNotConnected';
     try {
       return parseStatus((await this.run(['status'], STATUS_TIMEOUT_MS)).stdout) ?? 'unavailable';
     } catch (error) {
@@ -91,9 +119,11 @@ export class CalendarService {
   }
 
   /** Shows the macOS permission dialog when access was never asked. Called
-   *  only when the user turns the setting on in Settings. */
+   *  only when the user turns the setting on in Settings. With Google as the
+   *  source nothing is shown or spawned: connecting is its own button. */
   async requestAccess(): Promise<CalendarState> {
     if (!this.deps.enabled()) return 'off';
+    if (this.source() === 'google') return this.status();
     try {
       const state = parseStatus((await this.run(['request'], REQUEST_TIMEOUT_MS)).stdout) ?? 'unavailable';
       this.deps.logger?.info('calendar:access-requested', { state });
@@ -118,17 +148,38 @@ export class CalendarService {
   async lookup(now: Date = this.deps.clock?.() ?? new Date(), opts: { cacheStatusMs?: number } = {}): Promise<CalendarLookup> {
     if (!this.deps.enabled()) { this.statusCache = null; return { available: false, event: null }; }
     const at = Date.now();
+    const source = this.source();
     let state: CalendarState;
-    if (opts.cacheStatusMs && this.statusCache && at - this.statusCache.at < opts.cacheStatusMs) state = this.statusCache.state;
+    if (opts.cacheStatusMs && this.statusCache && this.statusCache.source === source && at - this.statusCache.at < opts.cacheStatusMs) state = this.statusCache.state;
     else {
       state = await this.status();
-      this.statusCache = { state, at };
+      this.statusCache = { state, at, source };
     }
     if (state !== 'fullAccess') return { available: false, event: null };
+    if (source === 'google') return this.readGoogleEventAt(now);
     return { available: true, event: await this.readEventAt(now) };
   }
 
-  private statusCache: { state: CalendarState; at: number } | null = null;
+  private statusCache: { state: CalendarState; at: number; source: CalendarSource } | null = null;
+
+  private async readGoogleEventAt(now: Date): Promise<CalendarLookup> {
+    if (!this.deps.google) return { available: false, event: null };
+    try {
+      const events = await fetchGoogleEvents(this.deps.google, {
+        from: new Date(now.getTime()), to: new Date(now.getTime() + EVENT_LEAD_MS), fetchImpl: this.deps.fetchImpl,
+      });
+      const picked = pickEventAt(events, now);
+      this.deps.logger?.info('calendar:lookup', { source: 'google', events: events.length, matched: picked ? 1 : 0, attendees: picked?.attendees.length ?? 0 });
+      return { available: true, event: picked };
+    } catch (error) {
+      const reason = error instanceof GoogleCalendarError ? error.reason : 'failed';
+      this.deps.logger?.warn('calendar:lookup-failed', { source: 'google', reason });
+      // Without the grant the calendar cannot be read at all; anything else
+      // is a failed read of a readable calendar, like a helper failure.
+      if (reason === 'insufficient-scope' || reason === 'signed-out') { this.statusCache = null; return { available: false, event: null }; }
+      return { available: true, event: null };
+    }
+  }
 
   private async readEventAt(now: Date): Promise<CalendarEventSnapshot | null> {
     try {
@@ -151,11 +202,15 @@ export class CalendarService {
  *  use is fine; `calendar` lets a caller supply its own (tests). */
 export function calendarFromServices(s: {
   helperPath: string;
-  settings: { get(key: 'calendarAware'): boolean };
+  settings: { get(key: 'calendarAware'): boolean; get(key: 'calendarSource'): CalendarSource };
   logger?: CalendarLog;
+  googleAuth?: GoogleCalendarAuth;
   calendar?: CalendarService;
 }): CalendarService {
-  return s.calendar ?? new CalendarService({ helperPath: s.helperPath, enabled: () => s.settings.get('calendarAware'), logger: s.logger });
+  return s.calendar ?? new CalendarService({
+    helperPath: s.helperPath, enabled: () => s.settings.get('calendarAware'),
+    source: () => s.settings.get('calendarSource'), google: s.googleAuth, logger: s.logger,
+  });
 }
 
 function defaultRunner(helperPath: string): CalendarRunner {

@@ -1,9 +1,11 @@
-# Connecting a Google account (Tasks + Docs export)
+# Connecting a Google account (Tasks, Docs and Calendar)
 
 MeetingNotes exports action items to **Google Tasks** and meetings to a
-**Google Doc** using your own Google account. Because these write to *your*
-personal data, Google requires a one-time OAuth sign-in — there's no API-key
-shortcut.
+**Google Doc** using your own Google account, and can read your **Google
+Calendar** to name recordings (see
+[Calendar-aware recording](guide/recording.md#calendar-aware-recording)).
+Because these use *your* personal data, Google requires a one-time OAuth
+sign-in — there's no API-key shortcut.
 
 MeetingNotes is local-first and isn't a Google-verified app, so you supply
 your **own** OAuth client (free, ~10 minutes). This keeps everything under
@@ -18,10 +20,12 @@ don't expire weekly.
 
 ## 2. Enable the APIs
 
-In **APIs & Services → Library**, enable both:
+In **APIs & Services → Library**, enable:
 
 - **Google Tasks API**
 - **Google Drive API** (used to create the Google Doc)
+- **Google Calendar API**, if you want Google as the calendar source for
+  calendar-aware recording
 
 ## 3. Configure the OAuth consent screen
 
@@ -32,14 +36,23 @@ In **APIs & Services → Library**, enable both:
 3. **Scopes** → Add:
    - `https://www.googleapis.com/auth/tasks`
    - `https://www.googleapis.com/auth/drive.file`
+   - `https://www.googleapis.com/auth/calendar.events.readonly` (read-only
+     calendar events, for Google as the calendar source)
 4. **Test users** → add your own Google address.
 5. Back on the consent-screen overview, **Publish app** → set Publishing
    status to **In production**.
-   - This matters: in *Testing* status Google expires refresh tokens after 7
-     days, so you'd have to re-sign-in weekly. In *Production* your sign-in
-     lasts. You'll see a one-time "Google hasn't verified this app" screen —
+   - This matters: while the publishing status is *Testing*, Google expires
+     refresh tokens after 7 days, so you'd have to sign in again every week
+     (Tasks and Doc export stop working, and the calendar shows as not
+     connected, until you do). Setting it to *In production* — no
+     verification needed for your own use — makes your sign-in last. The
+     trade-off is a "Google hasn't verified this app" screen at each sign-in;
      that's expected for your own app; click **Advanced → Go to … (unsafe)**
      to continue. (It's *your* app and *your* account.)
+   - Work accounts (Google Workspace) may not be allowed to sign in to
+     unverified apps at all; that is your administrator's setting. Ask them,
+     or use the Mac Calendar source instead (add the account in System
+     Settings → Internet Accounts).
 
 ## 4. Create the OAuth client
 
@@ -59,6 +72,23 @@ In **APIs & Services → Library**, enable both:
 The **Google Tasks** and **Google Doc** export buttons in a meeting's Export
 panel are now enabled.
 
+Google's consent screen lets you untick individual permissions. If you leave
+Tasks or Drive unticked, the Google account card says which export was not
+allowed, and **Sign in with Google** asks again.
+
+## 6. Connect Google Calendar (optional)
+
+1. **Settings → Recording → Calendar**: turn on **Use my calendar…** and
+   choose **Google Calendar (connects to Google directly)**.
+2. Click **Connect Google Calendar**, approve read-only calendar access in
+   the browser, and return to the app. The setting shows **Connected as
+   *you@example.com* — reading your primary calendar**.
+
+Connecting asks only for read-only calendar access; whatever you allowed
+earlier (Tasks, Drive) is kept. You can also connect the calendar without
+ever signing in from the Integrations card; Tasks and Doc export then stay
+off until you do.
+
 ## Notes
 
 - **Google Tasks** receives only the action items assigned to **you** (set
@@ -72,3 +102,8 @@ panel are now enabled.
   client secret of a Desktop OAuth client as non-confidential, but it is
   encrypted here all the same.)
 - Disconnect any time with **Sign out** in Settings → Integrations → Google account.
+  Signing out also disconnects Google Calendar.
+- With Google as the calendar source, MeetingNotes asks Google only for the
+  events on your primary calendar around the time you record. It never
+  writes to your calendar, never stores attendee e-mail addresses, and never
+  logs event titles or names.

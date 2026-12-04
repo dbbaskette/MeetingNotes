@@ -122,8 +122,16 @@ export function registerRecordingHandlers(ipc: IpcMain, s: IpcServices): void {
   ipc.handle(IPC_CHANNELS.permissionsRequestMic, () => requestMicAccess());
   ipc.handle(IPC_CHANNELS.permissionsMicStatus, () => getMicAccessStatus());
   // Never prompts; 'off' without spawning anything while the setting is off.
-  ipc.handle(IPC_CHANNELS.calendarStatus, async () => ({
-    enabled: s.settings.get('calendarAware'),
-    state: await calendarFromServices(s).status(),
-  }));
+  // With Google as the source, nothing is fetched either: the connection is
+  // read from the stored sign-in.
+  ipc.handle(IPC_CHANNELS.calendarStatus, async () => {
+    const calendar = calendarFromServices(s);
+    const source = calendar.source();
+    return {
+      enabled: s.settings.get('calendarAware'),
+      state: await calendar.status(),
+      source,
+      ...(source === 'google' ? { google: calendar.googleInfo() } : {}),
+    };
+  });
 }

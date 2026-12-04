@@ -9,11 +9,14 @@
 
 import type { Exporter, ExportInput } from './interface.js';
 import { buildMeetingMarkdown } from './markdown.js';
+import { GOOGLE_DRIVE_FILE_SCOPE } from '../google/oauth.js';
 
 type FetchImpl = typeof fetch;
 
 export interface GoogleAuthLike {
   getAccessToken(): Promise<string>;
+  /** True when signed in and Google said `scope` was not granted. */
+  scopeKnownMissing?(scope: string): boolean;
 }
 
 export interface GoogleDocDeps {
@@ -36,6 +39,8 @@ export class GoogleDocExporter implements Exporter {
   }
 
   async export(input: ExportInput): Promise<string> {
+    if (this.deps.auth.scopeKnownMissing?.(GOOGLE_DRIVE_FILE_SCOPE))
+      throw new Error('Google Doc export was not allowed when you signed in. Sign in with Google again in Settings › Integrations and allow Google Drive files.');
     const token = await this.deps.auth.getAccessToken();
     const folderId = await this.resolveFolderId(token);
     const markdown = buildMeetingMarkdown(input);

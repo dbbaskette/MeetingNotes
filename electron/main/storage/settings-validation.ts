@@ -8,10 +8,11 @@ const enums: Record<string, readonly [string, ...string[]]> = {
   webhookOwnerFilter: ['mine', 'all', 'none'],
   reasoningEffort: ['none', 'minimal', 'low', 'default'],
   transcriptionEngine: ['apple', 'whisperkit'],
+  calendarSource: ['mac', 'google'],
 };
 export function validateSetting(key: string, value: unknown): unknown {
   if (!Object.hasOwn(DEFAULT_SETTINGS, key)) throw new Error('Unknown setting');
-  if (['obsidian', 'googleRefreshTokenEnc', 'googleAccountEmail', 'modelHealthChecks', 'windowBounds', 'webhookLastResult'].includes(key))
+  if (['obsidian', 'googleRefreshTokenEnc', 'googleAccountEmail', 'googleGrantedScopes', 'modelHealthChecks', 'windowBounds', 'webhookLastResult'].includes(key))
     throw new Error('Use the dedicated controls for this setting');
   if (enums[key]) return z.enum(enums[key]!).parse(value);
   if (key === 'autoDetectMeetings') return z.object({ browserTabs: z.boolean(), nativeApps: z.boolean(), silenceMs: z.number().finite().min(0).max(600_000) }).strict().parse(value);

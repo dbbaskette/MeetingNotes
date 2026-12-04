@@ -23,16 +23,23 @@ Change the two-minute wait and the one-minute countdown, or turn the whole thing
 
 ## Calendar-aware recording
 
-MeetingNotes can use your Mac's calendar to name recordings and suggest who was speaking. It is off by default. Turn it on under **Settings → Recording → Calendar** (the `calendarAware` setting; [reference](settings.md#full-settings-reference)). Turning it on makes macOS ask once for calendar access; the setting shows whether access is granted, and **Setup & health** has a **Calendar** row.
+MeetingNotes can use your calendar to name recordings and suggest who was speaking. It is off by default. Turn it on under **Settings → Recording → Calendar** (the `calendarAware` setting; [reference](settings.md#full-settings-reference)), then choose where events come from (the `calendarSource` setting):
+
+- **Mac Calendar** (the default) reads whatever calendars the macOS Calendar app shows, including Google and Exchange accounts added in **System Settings → Internet Accounts**. Turning the setting on makes macOS ask once for calendar access. Nothing leaves your Mac.
+- **Google Calendar** reads your **primary** Google calendar directly, through the Google account you connect in MeetingNotes ([setup](../google-setup.md)). Click **Connect Google Calendar**; Google asks for read-only access to your calendar events. No macOS permission is involved. Other calendars in that Google account (shared, subscribed or secondary ones) are not read.
+
+The setting shows whether the calendar can be read, and **Setup & health** has a **Calendar** row. Switching the source applies at once, also to a recording that is already running.
 
 With access granted:
 
 - **Title.** A recording that starts during a calendar event, or up to five minutes before one, is titled after the event. All-day events and events you declined are ignored; if several events overlap, the one that started closest to now is used. A title you type in the source picker, or pass as `title=` in a `meetingnotes://record` URL, always wins. Recording never waits for the calendar: it starts at once, and the event title is applied a moment later; a title you give the meeting before then is kept.
 - **Speaker names.** When you name a voice, the event's attendees appear under **From the calendar invite**. Picking one names that voice; an attendee who is already a saved speaker reuses that speaker. Nothing is assigned automatically.
 
-MeetingNotes keeps the event's title, start and end, recurring-series identifier and the attendees' display names with the meeting. It never stores e-mail addresses, never changes your calendar and never sends calendar data anywhere. It reads whatever calendars the macOS Calendar app shows, including Google and Exchange accounts added there; it does not connect to Google or Microsoft itself.
+MeetingNotes keeps the event's title, start and end, recurring-series identifier and the attendees' display names with the meeting. It never stores e-mail addresses, never changes your calendar and never sends calendar data anywhere. Rooms and people who declined are not offered as speakers; you are, since your voice is in the recording too.
 
-If you deny access, or turn the setting off, recording works exactly as before and no calendar is read. To allow access later, use **System Settings → Privacy & Security → Calendars**.
+With **Mac Calendar**, MeetingNotes does not connect to Google or Microsoft itself. With **Google Calendar**, it asks Google for the events on your primary calendar around the time you record (when a recording starts, and once a minute while one runs): the request carries only that time window and your sign-in. Nothing else is sent. A Google attendee without a display name is offered under a name made from an address like `first.last@…` ("First Last"), or left out; the address itself is never kept.
+
+If you deny access, or turn the setting off, recording works exactly as before and no calendar is read. To allow Mac Calendar access later, use **System Settings → Privacy & Security → Calendars**. For Google, use **Connect Google Calendar** again; if your Google OAuth app is still in *Testing*, Google ends the sign-in after 7 days and the setting shows the calendar as not connected until you connect again ([why](../google-setup.md#3-configure-the-oauth-consent-screen)).
 
 ## When the next meeting starts
 

@@ -166,6 +166,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.exportRun]: z.tuple([ExportRunInput]),
   [C.webhookTestSend]: none,
   [C.googleAuthStart]: none,
+  [C.googleCalendarConnect]: none,
   [C.googleAuthStatus]: none,
   [C.googleSignOut]: none,
   [C.obsidianStatus]: none,

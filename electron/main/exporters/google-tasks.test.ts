@@ -26,6 +26,15 @@ function input(over: Partial<ExportInput> = {}): ExportInput {
 }
 
 describe('GoogleTasksExporter', () => {
+  it('refuses before any request when Google said Tasks was not granted', async () => {
+    const fetchImpl = vi.fn();
+    const getAccessToken = vi.fn(async () => 'AT');
+    const exporter = new GoogleTasksExporter({ auth: { getAccessToken, scopeKnownMissing: (s) => s.endsWith('/tasks') }, fetchImpl });
+    await expect(exporter.export(input())).rejects.toThrow(/not allowed/);
+    expect(getAccessToken).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('follows empty and nonempty pages before reusing a later list', async () => {
     const fetchImpl = route([
       { match: /lists$/, status: 200, body: { items: Array.from({ length: 25 }, (_, i) => ({ id: String(i), title: 'Other' })), nextPageToken: 'a b' } },

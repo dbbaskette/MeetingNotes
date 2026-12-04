@@ -13,7 +13,7 @@ window.api = {
   }, cancel: async () => {nativeState.error = 'Setup cancelled. You can retry at any time.'; finishSpeech?.();}},
   settings: {getAll: async () => ({summaryProvider: 'external',llmContextLength: 0,summaryDetail: 'standard',lmStudioUrl: 'http://localhost:1234',llmModel: 'fixture-model',disableThinking: true,reasoningEffort: 'none',speechProvider: 'legacy',sttUrl: 'http://localhost:8080',sttModel: 'fixture',sttLanguage: 'en',libraryPath: '/fixture/library',audioWatchPath: '',userName: 'Dan',userSpeakerId: null,theme: 'system',autoDetectMeetings: {browserTabs: false,nativeApps: false,silenceMs: 5000},autoRecordZoom: false,exporterWebhook: false,googleClientId: '',googleClientSecret: ''}),
     set: async (key: string,value: unknown) => {fixture.saves.push({key,value}); if(fixture.fail) throw new Error('Fixture save failed'); return value;},chooseFolder: async () => fixture.chosen},
-  models: {list: async () => []},permissions: {calendar: async () => ({enabled: false, state: 'off'}), micStatus: async () => 'granted', audio: async () => ({mic: 'granted',audioCapture: 'granted'}), setupHealth: async () => [
+  models: {list: async () => []},permissions: {calendar: async () => ({enabled: false, state: 'off', source: 'mac'}), micStatus: async () => 'granted', audio: async () => ({mic: 'granted',audioCapture: 'granted'}), setupHealth: async () => [
     {label: 'Transcription', state: 'check', detail: 'Apple language assets need preparation', section: 'Processing'},
     {label: 'Exporters', state: 'optional', detail: 'Optional; does not block recording', section: 'Integrations'},
   ]},speakers: {list: async () => []},
@@ -23,7 +23,7 @@ window.api = {
   terminology: {list: async () => [],offers: async () => true},groups: {list: async () => ({groups: [],ungroupedCount: 0})},
   summaryTemplates: {list: async () => ({templates: [{id: 'general',name: 'General',description: 'Discussion points, decisions, follow-ups and open questions.'}],groupDefaults: {}})},
   obsidian: {status: async () => ({config: null,running: false,lastSuccess: null,error: null,pending: 0,synced: 0,issues: []})},
-  google: {authStatus: async () => ({signedIn: false,email: null,hasCredentials: false})},logs: {tail: async () => ({path: '/fixture/log',entries: []})},
+  google: {authStatus: async () => ({signedIn: false,email: null,hasCredentials: false,tasksGranted: false,docsGranted: false,calendarGranted: false}),calendarConnect: async () => ({email: null,calendarGranted: false})},logs: {tail: async () => ({path: '/fixture/log',entries: []})},
   notesHistory: {list: async () => [{id: 'version',createdAt: '2026-10-06T10:00:00Z',reason: 'Before notes changed'}],compare: async () => ({revision: 'fingerprint',current: {id: '',summary: 'Current notes',items: []},previous: {id: 'version',summary: 'Old notes',items: [{id: 'task',text: 'Completed original task',status: 'done',ownerName: 'Dan',dueDate: null}]}}),restore: async () => {fixture.restored='Old notes';}},
 } as any;
 const {SettingsView} = await import('../../electron/renderer/src/views/SettingsView');

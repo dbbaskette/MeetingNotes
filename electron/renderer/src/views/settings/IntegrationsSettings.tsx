@@ -20,7 +20,7 @@ export function GoogleAccountCard({
   onUpdate: (patch: Partial<Settings>) => void;
   onPersist: <K extends keyof Settings>(key: K, value: Settings[K]) => Promise<boolean>;
 }): JSX.Element {
-  const [status, setStatus] = useState<{ email: string | null; hasCredentials: boolean; signedIn: boolean } | null>(null);
+  const [status, setStatus] = useState<Awaited<ReturnType<typeof api.google.authStatus>> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -58,7 +58,7 @@ export function GoogleAccountCard({
         Connect a Google account to export action items to <strong>Google Tasks</strong> and meetings to a <strong>Google Doc</strong>.
       </p>
 
-      {status?.signedIn ? (
+      {status?.signedIn ? (<>
         <div className="flex items-center gap-3 bg-status-okBg/40 border border-status-ok/30 rounded-lg px-3 py-2.5">
           <span className="text-status-ok"><Icon name="check" className="w-3.5 h-3.5" /></span>
           <div className="flex-1 min-w-0">
@@ -73,7 +73,21 @@ export function GoogleAccountCard({
             Sign out
           </button>
         </div>
-      ) : (
+        {/* Google's consent screen lets people untick a scope; and a
+            calendar-only connect grants neither Tasks nor Drive. */}
+        {(status.tasksGranted === false || status.docsGranted === false) && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-status-warnText" role="status">
+            <span>
+              {status.tasksGranted === false && status.docsGranted === false ? 'Google Tasks and Google Doc export were not allowed for this account.'
+                : status.tasksGranted === false ? 'Google Tasks export was not allowed for this account.'
+                : 'Google Doc export was not allowed for this account.'}
+            </span>
+            <button type="button" className="btn-secondary" onClick={() => void signIn()} disabled={busy}>
+              {busy ? 'Connecting…' : 'Sign in with Google'}
+            </button>
+          </div>
+        )}
+      </>) : (
         <div className="space-y-3">
           <Field label="OAuth Client ID">
             <input
@@ -112,8 +126,8 @@ export function GoogleAccountCard({
           {showHelp && (
             <ol className="text-[11px] text-ink-muted list-decimal pl-4 space-y-1 bg-surface-sunken/50 rounded-lg p-3">
               <li>Open <span className="font-mono">console.cloud.google.com</span> → create a project.</li>
-              <li>Enable the <strong>Google Tasks API</strong> and <strong>Google Drive API</strong>.</li>
-              <li>Configure the OAuth consent screen (External); add the Tasks &amp; drive.file scopes; publish to <strong>Production</strong> so the sign-in lasts (testing mode expires weekly).</li>
+              <li>Enable the <strong>Google Tasks API</strong> and <strong>Google Drive API</strong> (and the <strong>Google Calendar API</strong> to use Google as the calendar source).</li>
+              <li>Configure the OAuth consent screen (External); add the Tasks, drive.file and calendar.events.readonly scopes; publish to <strong>Production</strong> so the sign-in lasts (testing mode expires weekly).</li>
               <li>Create credentials → <strong>OAuth client ID</strong> → application type <strong>Desktop app</strong>.</li>
               <li>Copy the Client ID + Client Secret here and Sign in. (Full guide: docs/google-setup.md)</li>
             </ol>

@@ -15,6 +15,7 @@ export function calendarRow(state: CalendarState): SetupHealthRow {
     case 'fullAccess': return row('ready', 'Access granted. A recording that starts during a calendar event is titled from it.');
     case 'notDetermined': return row('check', 'Calendar access has not been asked yet. Turn calendar-aware recording off and on in Recording to ask.');
     case 'unavailable': return row('check', 'Calendar access could not be checked. Recording works as usual.');
+    case 'googleNotConnected': return row('check', 'Google Calendar is not connected, so recordings keep their usual title. Connect it in Recording › Calendar.');
     default: return row('check', 'Calendar access is not allowed, so recordings keep their usual title. Allow MeetingNotes in System Settings › Privacy & Security › Calendars.');
   }
 }

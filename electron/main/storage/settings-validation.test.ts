@@ -39,6 +39,13 @@ it('accepts only explicit booleans for calendar-aware recording, off by default 
   expect(validateSetting('calendarAware', false)).toBe(false);
   for (const value of ['true', 1, null, undefined, { on: true }]) expect(() => validateSetting('calendarAware', value)).toThrow();
 });
+it('accepts mac or google as the calendar source, and keeps granted Google scopes out of reach', () => {
+  expect(validateSetting('calendarSource', 'mac')).toBe('mac');
+  expect(validateSetting('calendarSource', 'google')).toBe('google');
+  for (const value of ['Google', 'outlook', '', null, true]) expect(() => validateSetting('calendarSource', value)).toThrow();
+  for (const value of [null, ['https://www.googleapis.com/auth/calendar.events.readonly']])
+    expect(() => validateSetting('googleGrantedScopes', value)).toThrow('dedicated controls');
+});
 it('validates the next-meeting settings: a boolean switch, countdown seconds, and reminder minutes or 0', () => {
   expect(validateSetting('autoSplitOnNextMeeting', false)).toBe(false);
   expect(validateSetting('autoSplitOnNextMeeting', true)).toBe(true);

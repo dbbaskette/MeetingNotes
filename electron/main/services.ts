@@ -27,6 +27,7 @@ import { probeAudio } from './library/ffprobe.js';
 import { AppEnumerator } from './recording/app-enumerator.js';
 import { resolveHelperPath } from './recording/helper-path.js';
 import { CalendarService } from './calendar/service.js';
+import { GoogleAuth } from './google/auth.js';
 import { attachLateCalendarEvent } from './calendar/late-event.js';
 import { recoverOrphans } from './recording/orphan-recovery.js';
 import { RecordingSessionsRepo } from './storage/recording-sessions-repo.js';
@@ -176,9 +177,47 @@ export async function createServices(smokeRoot: string | null) {
   const recordingsDir = recordingsDirFor(libraryRoot);
   fs.mkdirSync(recordingsDir, { recursive: true });
   const recordingSessionsRepo = new RecordingSessionsRepo(db);
-  // Calendar-aware recording (#253): opt-in, read-only, through the helper.
-  // Reads the setting on every call; while it is off nothing is spawned.
-  const calendar = new CalendarService({ helperPath, enabled: () => settings.get('calendarAware'), logger });
+  // Google account auth (BYO OAuth desktop client). The refresh token is
+  // encrypted via the OS keychain (safeStorage); credentials + email live in
+  // settings. Powers the Google Tasks + Google Doc exporters, the Settings
+  // "Sign in with Google" flow and Google as a calendar source. Built here,
+  // before the calendar service, which reads events with it.
+  const googleAuth = new GoogleAuth({
+    getCredentials: () => {
+      const clientId = settings.get('googleClientId').trim();
+      const clientSecret = secrets.read('googleClientSecret').trim();
+      return clientId && clientSecret ? { clientId, clientSecret } : null;
+    },
+    getRefreshToken: () => {
+      const enc = settings.get('googleRefreshTokenEnc');
+      if (!enc || !safeStorage.isEncryptionAvailable()) return null;
+      try { return safeStorage.decryptString(Buffer.from(enc, 'base64')); } catch { return null; }
+    },
+    setRefreshToken: (token) => {
+      if (token == null) { settings.set('googleRefreshTokenEnc', null); return; }
+      if (!safeStorage.isEncryptionAvailable()) {
+        logger.warn('google:safeStorage-unavailable — refusing to store refresh token in plaintext');
+        settings.set('googleRefreshTokenEnc', null);
+        return;
+      }
+      settings.set('googleRefreshTokenEnc', safeStorage.encryptString(token).toString('base64'));
+    },
+    getAccountEmail: () => settings.get('googleAccountEmail'),
+    setAccountEmail: (email) => settings.set('googleAccountEmail', email),
+    getGrantedScopes: () => settings.get('googleGrantedScopes'),
+    setGrantedScopes: (scopes) => settings.set('googleGrantedScopes', scopes),
+    openExternal: (url) => shell.openExternal(url),
+    fetchImpl: globalThis.fetch,
+    log: (msg, data) => logger.info(msg, data),
+  });
+
+  // Calendar-aware recording (#253): opt-in, read-only, through the helper
+  // (macOS Calendar) or the Google Calendar API. Reads both settings on every
+  // call; while it is off nothing is spawned or fetched.
+  const calendar = new CalendarService({
+    helperPath, enabled: () => settings.get('calendarAware'), source: () => settings.get('calendarSource'),
+    google: googleAuth, fetchImpl: globalThis.fetch, logger,
+  });
   const recordingManager = new RecordingManager({
     calendarLookup: (now, opts) => calendar.lookup(now, opts),
     // A late lookup still reaches a meeting cataloged before it finished.
@@ -423,7 +462,7 @@ export async function createServices(smokeRoot: string | null) {
     s, settingsDb, settings, secrets, db, libraryRoot, meetings, summaryTemplates, groups, speakers,
     actionItems, stageDurations, logger, artifactCache, terminology, notesHistory, obsidian, guardedIpc,
     lmStudio, llmSupervisor, helperPath, recordingSessionsRepo, recordingManager, appEnumerator, roster, calendar,
-    nativeSpeech, pipeline, gateNotified, watcher, recordingRecovery, purgeExpiredTrash, trashPurgeTimer,
+    googleAuth, nativeSpeech, pipeline, gateNotified, watcher, recordingRecovery, purgeExpiredTrash, trashPurgeTimer,
   };
 }
 

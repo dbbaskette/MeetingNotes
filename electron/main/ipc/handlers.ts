@@ -33,6 +33,8 @@ import type { SummaryTemplateStore } from '../storage/summary-template-store.js'
 import { SUMMARY_TEMPLATES } from '../../shared/summary-templates.js';
 import { createReportLimiter, normalizeRendererError } from '../logging/renderer-error.js';
 import type { GoogleAuth } from '../google/auth.js';
+import { GOOGLE_CALENDAR_CONNECT_SCOPES, GOOGLE_CALENDAR_SCOPE, GOOGLE_DRIVE_FILE_SCOPE, GOOGLE_TASKS_SCOPE } from '../google/oauth.js';
+import type { CalendarService } from '../calendar/service.js';
 import { tailLogFile } from '../logging/log-tail.js';
 import type { ArtifactCache } from '../library/artifact-cache.js';
 import type { TerminologyService } from '../terminology/service.js';
@@ -94,6 +96,9 @@ export interface IpcServices {
   /** Encrypts secret settings and redacts them from renderer snapshots. */
   secrets: SecretSettings;
   googleAuth: GoogleAuth;
+  /** The shared calendar service; built from the settings when absent
+   *  (calendarFromServices). */
+  calendar?: CalendarService;
   artifactCache: ArtifactCache;
   /** Process-lifetime set of meetings we've already alerted about entering the
    *  speaker-ID gate (see pipeline/gate-alert.ts). Cleared here on the three
@@ -158,11 +163,28 @@ export function registerIpcHandlers(ipc: IpcMain, s: IpcServices): void {
     return s.googleAuth.startSignIn();
   });
 
-  ipc.handle(IPC_CHANNELS.googleAuthStatus, () => ({
-    email: s.googleAuth.getConnectedEmail(),
-    hasCredentials: s.googleAuth.hasCredentials(),
-    signedIn: s.googleAuth.isSignedIn(),
-  }));
+  // Calendar connect: asks Google for the read-only calendar scope alone;
+  // earlier grants (Tasks, Drive) are kept by include_granted_scopes.
+  ipc.handle(IPC_CHANNELS.googleCalendarConnect, async () => {
+    const { email } = await s.googleAuth.startSignIn(GOOGLE_CALENDAR_CONNECT_SCOPES);
+    return { email, calendarGranted: s.googleAuth.hasScope(GOOGLE_CALENDAR_SCOPE) === true };
+  });
+
+  ipc.handle(IPC_CHANNELS.googleAuthStatus, () => {
+    // A scope is ready when Google said it was granted. Unknown (a sign-in
+    // from before scopes were recorded) counts as granted for Tasks and Doc
+    // export, which that sign-in asked for, and as not granted for the
+    // calendar, which it never asked for.
+    const granted = (scope: string): boolean => s.googleAuth.hasScope(scope) !== false;
+    return {
+      email: s.googleAuth.getConnectedEmail(),
+      hasCredentials: s.googleAuth.hasCredentials(),
+      signedIn: s.googleAuth.isSignedIn(),
+      tasksGranted: granted(GOOGLE_TASKS_SCOPE),
+      docsGranted: granted(GOOGLE_DRIVE_FILE_SCOPE),
+      calendarGranted: s.googleAuth.hasScope(GOOGLE_CALENDAR_SCOPE) === true,
+    };
+  });
 
   ipc.handle(IPC_CHANNELS.googleSignOut, () => {
     s.googleAuth.signOut();

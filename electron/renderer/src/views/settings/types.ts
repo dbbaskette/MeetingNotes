@@ -33,6 +33,8 @@ export interface Settings {
   autoMatchSpeakers: boolean;
   /** Calendar-aware recording (#253); off by default. */
   calendarAware?: boolean;
+  /** Where calendar events come from; 'mac' by default. */
+  calendarSource?: 'mac' | 'google';
   notesFirst: boolean;
   showMenuBarIcon: boolean;
   recordShortcut: string;

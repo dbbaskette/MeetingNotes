@@ -25,6 +25,22 @@ describe('SettingsRepo', () => {
     repo.set('calendarAware', true);
     expect(repo.getAll().calendarAware).toBe(true);
   });
+  it('defaults the calendar source to the Mac and reads anything unknown as the Mac', () => {
+    expect(repo.get('calendarSource')).toBe('mac');
+    repo.set('calendarSource', 'google');
+    expect(repo.getAll().calendarSource).toBe('google');
+    repo.set('calendarSource', 'outlook' as 'mac');
+    expect(repo.get('calendarSource')).toBe('mac');
+  });
+  it('stores granted Google scopes as a list, null when unknown', () => {
+    expect(repo.get('googleGrantedScopes')).toBeNull();
+    repo.set('googleGrantedScopes', ['openid', 'email']);
+    expect(repo.get('googleGrantedScopes')).toEqual(['openid', 'email']);
+    repo.set('googleGrantedScopes', 'openid' as unknown as string[]);
+    expect(repo.getAll().googleGrantedScopes).toBeNull();
+    repo.set('googleGrantedScopes', null);
+    expect(repo.get('googleGrantedScopes')).toBeNull();
+  });
   it('falls back to defaults when unset', () => {
     expect(repo.get('lmStudioUrl')).toBe(DEFAULT_SETTINGS.lmStudioUrl);
   });

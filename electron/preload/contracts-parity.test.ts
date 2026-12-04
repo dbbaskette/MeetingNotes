@@ -74,6 +74,22 @@ describe('preload IPC_CHANNELS parity', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('bridges the Google calendar connect and the calendar status', async () => {
+    const invoke = vi.fn(async () => ({ result: 'from-main' }));
+    let api: MeetingNotesApi | undefined;
+    const compiled = ts.transpileModule(preloadSrc, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    runInNewContext(compiled, { exports: {}, require: () => ({ ipcRenderer: { invoke }, contextBridge: {
+      exposeInMainWorld: (_key: string, value: MeetingNotesApi) => { api = value; },
+    } }) });
+    await api!.google.calendarConnect();
+    expect(invoke).toHaveBeenLastCalledWith('google:calendar-connect');
+    await api!.permissions.calendar();
+    expect(invoke).toHaveBeenLastCalledWith('calendar:status');
+    expect(PRELOAD_CHANNELS.googleCalendarConnect).toBe('google:calendar-connect');
+  });
+
   it('exposes the paginated library channels', () => {
     expect(PRELOAD_CHANNELS).toMatchObject({
       meetingsListPage: 'meetings:list-page',

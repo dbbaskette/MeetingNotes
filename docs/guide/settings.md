@@ -62,7 +62,8 @@ Every key in the `Settings` interface ([`settings-repo.ts`](../../electron/main/
 | `autoSplitOnNextMeeting` | `true` | When calendar-aware recording sees the next calendar meeting start during a recording, save it and start a new recording if nobody answers. `false` = still ask, never split by itself. See [Recording](recording.md#when-the-next-meeting-starts). |
 | `boundaryCountdownS` | `90` | Seconds the next-meeting question waits before starting a new recording. Whole seconds, 15–600. |
 | `longRecordingReminderMin` | `60` | Ask once whether a recording that has run this many minutes is still the same meeting. Nothing happens automatically. Whole minutes, 15–480; `0` = off. |
-| `calendarAware` | `false` | **Calendar-aware recording.** Titles a recording from the calendar event happening when it starts (a typed or URL title wins) and offers the event's attendees as speaker names. Turning it on asks macOS for calendar access. Read only; nothing leaves the Mac. See [Recording](recording.md#calendar-aware-recording). |
+| `calendarAware` | `false` | **Calendar-aware recording.** Titles a recording from the calendar event happening when it starts (a typed or URL title wins) and offers the event's attendees as speaker names. With the Mac source, turning it on asks macOS for calendar access. Read only. See [Recording](recording.md#calendar-aware-recording). |
+| `calendarSource` | `"mac"` | Where calendar-aware recording reads events: `mac` (the macOS Calendar app, every account added there; nothing leaves the Mac) or `google` (your primary Google calendar, read over the Google Calendar API with the account connected in MeetingNotes). Applies at once, also mid-recording. |
 | `showMenuBarIcon` | `true` | Show the macOS menu-bar item with recording time and start/stop controls. |
 | `recordShortcut` | `""` | Global start/stop shortcut, as an Electron accelerator. Empty = none. Recorded under Settings → Recording → **Menu bar and shortcut**; a combination that cannot be registered is refused. |
 | `obsidian` | `null` (off) | Vault, owned subfolder, content options, and sync state. Configure through the preview/confirmation flow, not generic settings writes. |
@@ -71,11 +72,12 @@ Every key in the `Settings` interface ([`settings-repo.ts`](../../electron/main/
 | `webhookSecret` | `""` | Optional bearer token. Keychain-encrypted; redacted from logs. |
 | `webhookTemplate` | `compact` | `compact` / `full` (JSON), `slack-blocks`, `telegram-markdown`. |
 | `webhookOwnerFilter` | `mine` | Which action items to include: `mine` (roster ID or normalized owner name) / `all` / `none`. |
-| `googleClientId` | `""` | Your own Google OAuth desktop client ID for Tasks/Docs export. |
+| `googleClientId` | `""` | Your own Google OAuth desktop client ID for Tasks/Docs export and Google as the calendar source. |
 | `googleClientSecret` | `""` | That client's secret. Keychain-encrypted. |
 | `webhookLastResult` | `null` | Time, HTTP status and error of the last webhook delivery, shown on the Webhook exporter card. |
 | `googleAccountEmail` | `null` | Connected Google account, for display. `null` = not signed in. |
 | `googleRefreshTokenEnc` | `null` | Google refresh token, keychain-encrypted. Never sent to the window. |
+| `googleGrantedScopes` | `null` | The Google permissions you allowed at the last sign-in or token refresh (Tasks, Drive files, read-only calendar), so Settings can say what is ready. `null` = unknown or signed out. Set by the sign-in only. |
 | `modelHealthChecks` | `{}` | Cached result of the model health check, per model id. |
 | `onboardedAt` | `null` | When first-run setup was finished or skipped. `null` shows setup on the next launch. |
 | `windowBounds` | `null` | Last window position and size, restored at launch when it is still on an attached display. |

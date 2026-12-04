@@ -37,6 +37,13 @@ it('shows a Calendar row for off, not asked, denied and granted, and checks noth
   expect(granted.row).toMatchObject({ state: 'ready', detail: expect.stringContaining('granted') });
   expect(granted.runner.mock.calls.map(([args]) => args)).toEqual([['calendar', 'status']]);
 });
+it('explains a Google source that is not connected, without running the helper', async () => {
+  const runner = vi.fn<CalendarRunner>();
+  const calendar = new CalendarService({ helperPath: '/h', enabled: () => true, source: () => 'google', runner });
+  const rows = await setupHealth(services('apple', {}, true), calendar);
+  expect(rows.find(r => r.label === 'Calendar')).toMatchObject({ state: 'check', detail: expect.stringContaining('Google Calendar is not connected') });
+  expect(runner).not.toHaveBeenCalled();
+});
 it('builds the calendar check from the setting when none is given, so off spawns nothing', async () => {
   const rows = await setupHealth(services('apple', {}, false));
   expect(rows.find(r => r.label === 'Calendar')?.state).toBe('optional');

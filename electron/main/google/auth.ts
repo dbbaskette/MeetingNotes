@@ -10,7 +10,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   buildConsentUrl, exchangeCodeForTokens, refreshAccessToken, fetchAccountEmail,
-  parseCallbackUrl, pkceChallenge, randomUrlSafe, GoogleTokenError, type FetchImpl,
+  parseCallbackUrl, pkceChallenge, randomUrlSafe, GoogleTokenError, GOOGLE_SCOPES, type FetchImpl,
 } from './oauth.js';
 
 export interface GoogleCredentials { clientId: string; clientSecret: string; }
@@ -26,6 +26,10 @@ export interface GoogleAuthDeps {
   setRefreshToken: (token: string | null) => void;
   getAccountEmail: () => string | null;
   setAccountEmail: (email: string | null) => void;
+  /** Scopes the user granted, as last reported by Google; null = unknown
+   *  (signed in before they were recorded, or not signed in). Non-secret. */
+  getGrantedScopes?: () => string[] | null;
+  setGrantedScopes?: (scopes: string[] | null) => void;
   /** Open the consent URL in the system browser (shell.openExternal). */
   openExternal: (url: string) => Promise<void>;
   fetchImpl?: FetchImpl;
@@ -51,15 +55,55 @@ export class GoogleAuth {
   isSignedIn(): boolean { return this.deps.getRefreshToken() !== null; }
   getConnectedEmail(): string | null { return this.deps.getAccountEmail(); }
 
+  /** Scopes Google last said were granted, or null when unknown. */
+  grantedScopes(): string[] | null {
+    if (!this.isSignedIn()) return null;
+    return this.deps.getGrantedScopes?.() ?? null;
+  }
+
+  /** Whether `scope` is granted: false when signed out, null when signed in
+   *  but the granted scopes are unknown (a sign-in from before they were
+   *  recorded). */
+  hasScope(scope: string): boolean | null {
+    if (!this.isSignedIn()) return false;
+    const granted = this.grantedScopes();
+    return granted ? granted.includes(scope) : null;
+  }
+
+  /** Signed in, and Google said `scope` was not granted (granular consent
+   *  lets the user untick it). False when signed out or unknown. */
+  scopeKnownMissing(scope: string): boolean {
+    return this.hasScope(scope) === false && this.isSignedIn();
+  }
+
+  /** Google said a request lacked `scope` (403 insufficient scope): forget
+   *  it, so status reads as not granted until the user grants it again. An
+   *  unknown list stays unknown. */
+  noteScopeMissing(scope: string): void {
+    const granted = this.grantedScopes();
+    if (granted?.includes(scope)) this.deps.setGrantedScopes?.(granted.filter(s => s !== scope));
+  }
+
+  /** Drop the cached access token so the next getAccessToken refreshes
+   *  (after a 401 from an API). */
+  invalidateAccessToken(): void {
+    this.accessToken = null;
+    this.accessTokenExpiresAt = 0;
+  }
+
   /** Begin (or join) an interactive sign-in. Resolves with the connected
-   *  account email once tokens are stored. */
-  async startSignIn(): Promise<{ email: string | null }> {
+   *  account email once tokens are stored. `scopes` defaults to
+   *  GOOGLE_SCOPES (Tasks + Doc export); the calendar connect flow asks for
+   *  the calendar scope alone. Earlier grants are kept either way
+   *  (include_granted_scopes). A sign-in already in flight is joined, whatever
+   *  it asked for. */
+  async startSignIn(scopes: readonly string[] = GOOGLE_SCOPES): Promise<{ email: string | null }> {
     if (this.signInInFlight) return this.signInInFlight;
-    this.signInInFlight = this.runSignIn().finally(() => { this.signInInFlight = null; });
+    this.signInInFlight = this.runSignIn(scopes).finally(() => { this.signInInFlight = null; });
     return this.signInInFlight;
   }
 
-  private async runSignIn(): Promise<{ email: string | null }> {
+  private async runSignIn(scopes: readonly string[]): Promise<{ email: string | null }> {
     const creds = this.deps.getCredentials();
     if (!creds) throw new Error('Add a Google OAuth Client ID + Secret in Settings first.');
     const state = randomUrlSafe();
@@ -69,7 +113,7 @@ export class GoogleAuth {
     const loopback = await this.startLoopback(state);
     try {
       const url = buildConsentUrl({
-        clientId: creds.clientId, redirectUri: loopback.redirectUri, state, codeChallenge: challenge,
+        clientId: creds.clientId, redirectUri: loopback.redirectUri, state, codeChallenge: challenge, scopes,
       });
       await this.deps.openExternal(url);
       const code = await loopback.codePromise;
@@ -91,11 +135,12 @@ export class GoogleAuth {
       code, redirectUri, codeVerifier,
     });
     if (tokens.refreshToken) this.deps.setRefreshToken(tokens.refreshToken);
+    this.deps.setGrantedScopes?.(tokens.scopes);
     this.accessToken = tokens.accessToken;
     this.accessTokenExpiresAt = Date.now() + tokens.expiresInSec * 1000;
     const email = await fetchAccountEmail(this.fetchImpl, tokens.accessToken);
     this.deps.setAccountEmail(email);
-    this.deps.log?.('google:signed-in', { email });
+    this.deps.log?.('google:signed-in', { email, scopes: tokens.scopes?.length ?? null });
     return { email };
   }
 
@@ -112,9 +157,10 @@ export class GoogleAuth {
       throw new Error('Not signed in to Google — connect your account in Settings.');
     }
     try {
-      const { accessToken, expiresInSec } = await refreshAccessToken(this.fetchImpl, {
+      const { accessToken, expiresInSec, scopes } = await refreshAccessToken(this.fetchImpl, {
         clientId: creds.clientId, clientSecret: creds.clientSecret, refreshToken,
       });
+      if (scopes) this.deps.setGrantedScopes?.(scopes);
       this.accessToken = accessToken;
       this.accessTokenExpiresAt = Date.now() + expiresInSec * 1000;
       return accessToken;
@@ -134,6 +180,7 @@ export class GoogleAuth {
   signOut(): void {
     this.deps.setRefreshToken(null);
     this.deps.setAccountEmail(null);
+    this.deps.setGrantedScopes?.(null);
     this.accessToken = null;
     this.accessTokenExpiresAt = 0;
     this.deps.log?.('google:signed-out');

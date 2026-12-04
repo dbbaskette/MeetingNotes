@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CalendarService, cleanAttendees, pickEventAt, type CalendarRunner, type HelperCalendarEvent } from './service.js';
+import { CalendarService, calendarFromServices, cleanAttendees, pickEventAt, type CalendarRunner, type HelperCalendarEvent } from './service.js';
+import type { GoogleCalendarAuth } from './google-source.js';
 
 const NOW = new Date('2026-11-23T15:10:00.000Z');
 const ev = (over: Partial<HelperCalendarEvent>): HelperCalendarEvent => ({
@@ -90,5 +91,90 @@ describe('CalendarService', () => {
     const logged = JSON.stringify([...logger.info.mock.calls, ...logger.warn.mock.calls]);
     expect(logged).not.toMatch(/Secret|Board|Ada/);
     expect(logged).toContain('"attendees":1');
+  });
+});
+
+describe('CalendarService with Google as the source', () => {
+  function google(over: Partial<GoogleCalendarAuth> = {}): GoogleCalendarAuth {
+    return {
+      hasCredentials: () => true, isSignedIn: () => true, getConnectedEmail: () => 'me@example.com',
+      hasScope: () => true, noteScopeMissing: vi.fn(), getAccessToken: async () => 'AT', invalidateAccessToken: vi.fn(), ...over,
+    };
+  }
+  const googleItems = (items: unknown[]) => vi.fn(async () => new Response(JSON.stringify({ items }), { status: 200 }));
+
+  it('never runs the helper: status, requestAccess and lookup', async () => {
+    const runner = fakeRunner({});
+    const fetchImpl = googleItems([{ summary: 'Design review', start: { dateTime: '2026-11-23T15:00:00Z' }, end: { dateTime: '2026-11-23T15:30:00Z' },
+      attendees: [{ email: 'ada.lovelace@example.com' }, { email: 'me@example.com', displayName: 'Me Myself', self: true }] }]);
+    const svc = new CalendarService({ helperPath: '/h', enabled: () => true, source: () => 'google', google: google(), runner, fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(await svc.status()).toBe('fullAccess');
+    expect(await svc.requestAccess()).toBe('fullAccess');
+    expect(await svc.lookup(NOW)).toEqual({ available: true, event: {
+      title: 'Design review', start: '2026-11-23T15:00:00.000Z', end: '2026-11-23T15:30:00.000Z', attendees: ['Ada Lovelace', 'Me Myself'], seriesId: null } });
+    expect(runner).toHaveBeenCalledTimes(0);
+    const url = new URL(String((fetchImpl.mock.calls[0] as unknown[])[0]));
+    expect(url.searchParams.get('timeMin')).toBe(NOW.toISOString());
+    expect(url.searchParams.get('timeMax')).toBe('2026-11-23T15:15:00.000Z');
+  });
+
+  it('reads as not connected, without a request, when there is no client, no sign-in or no calendar grant', async () => {
+    for (const auth of [google({ hasCredentials: () => false, isSignedIn: () => false }), google({ isSignedIn: () => false }),
+      google({ hasScope: () => false }), google({ hasScope: () => null }), undefined]) {
+      const runner = fakeRunner({});
+      const fetchImpl = vi.fn();
+      const svc = new CalendarService({ helperPath: '/h', enabled: () => true, source: () => 'google', google: auth, runner, fetchImpl });
+      expect(await svc.status()).toBe('googleNotConnected');
+      expect(await svc.requestAccess()).toBe('googleNotConnected');
+      expect(await svc.lookup(NOW)).toEqual({ available: false, event: null });
+      expect(runner).toHaveBeenCalledTimes(0);
+      expect(fetchImpl).toHaveBeenCalledTimes(0);
+    }
+  });
+
+  it('is off, fetching nothing, while the setting is off', async () => {
+    const fetchImpl = vi.fn();
+    const svc = new CalendarService({ helperPath: '/h', enabled: () => false, source: () => 'google', google: google(), fetchImpl });
+    expect(await svc.status()).toBe('off');
+    expect(await svc.lookup(NOW)).toEqual({ available: false, event: null });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('a failed read is a readable calendar with no event; a missing scope is not readable; neither logs names', async () => {
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    const failing = new CalendarService({ helperPath: '/h', enabled: () => true, source: () => 'google', google: google(), logger,
+      fetchImpl: (async () => { throw new Error('ada.lovelace@example.com Secret Board'); }) as unknown as typeof fetch });
+    expect(await failing.lookup(NOW)).toEqual({ available: true, event: null });
+    const auth = google();
+    const scoped = new CalendarService({ helperPath: '/h', enabled: () => true, source: () => 'google', google: auth, logger,
+      fetchImpl: (async () => new Response(JSON.stringify({ error: { errors: [{ reason: 'insufficientPermissions' }] } }), { status: 403 })) as unknown as typeof fetch });
+    expect(await scoped.lookup(NOW)).toEqual({ available: false, event: null });
+    expect(auth.noteScopeMissing).toHaveBeenCalled();
+    const logged = JSON.stringify([...logger.info.mock.calls, ...logger.warn.mock.calls]);
+    expect(logged).not.toMatch(/Secret|Board|ada|@/i);
+    expect(logged).toContain('"reason":"network"');
+    expect(logged).toContain('"reason":"insufficient-scope"');
+  });
+
+  it('reads the source on every call, so a switch applies at once and the cached state is not reused across sources', async () => {
+    let source: 'mac' | 'google' = 'mac';
+    const runner = fakeRunner({ status: '{"status":"fullAccess"}', events: JSON.stringify({ events: [ev({ title: 'Mac event' })] }) });
+    const fetchImpl = googleItems([{ summary: 'Google event', start: { dateTime: '2026-11-23T15:00:00Z' }, end: { dateTime: '2026-11-23T15:30:00Z' } }]);
+    const svc = new CalendarService({ helperPath: '/h', enabled: () => true, source: () => source, google: google({ hasScope: () => false }), runner, fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect((await svc.lookup(NOW, { cacheStatusMs: 60_000 })).event?.title).toBe('Mac event');
+    source = 'google';
+    // Mac access was cached as granted; Google is not connected, so nothing is read.
+    expect(await svc.lookup(NOW, { cacheStatusMs: 60_000 })).toEqual({ available: false, event: null });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(runner.mock.calls.map(([args]) => args[1])).toEqual(['status', 'events']);
+    expect(svc.source()).toBe('google');
+  });
+
+  it('calendarFromServices reads the source setting and passes Google auth', async () => {
+    const settings = { get: (key: string) => (key === 'calendarAware' ? true : 'google') } as unknown as Parameters<typeof calendarFromServices>[0]['settings'];
+    const svc = calendarFromServices({ helperPath: '/nonexistent/helper', settings, googleAuth: google({ hasScope: () => false }) });
+    expect(svc.source()).toBe('google');
+    expect(await svc.requestAccess()).toBe('googleNotConnected');
+    expect(svc.googleInfo()).toEqual({ hasCredentials: true, signedIn: true, email: 'me@example.com', calendarGranted: false });
   });
 });

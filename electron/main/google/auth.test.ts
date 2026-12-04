@@ -126,3 +126,104 @@ describe('GoogleAuth.startSignIn', () => {
     await expect(auth.startSignIn()).rejects.toThrow(/Client ID/i);
   });
 });
+
+describe('granted scopes', () => {
+  const TASKS = 'https://www.googleapis.com/auth/tasks';
+  const DRIVE = 'https://www.googleapis.com/auth/drive.file';
+  const CAL = 'https://www.googleapis.com/auth/calendar.events.readonly';
+  function scoped(tokenBody: Record<string, unknown>) {
+    const granted = { scopes: null as string[] | null };
+    const deps = makeDeps({
+      getGrantedScopes: () => granted.scopes,
+      setGrantedScopes: (s) => { granted.scopes = s; },
+      fetchImpl: routedFetch({
+        [GOOGLE_TOKEN_ENDPOINT]: { status: 200, body: tokenBody },
+        [GOOGLE_USERINFO_ENDPOINT]: { status: 200, body: { email: 'me@example.com' } },
+      }),
+    });
+    return { deps, granted, auth: new GoogleAuth(deps) };
+  }
+
+  it('stores the scopes Google granted on code exchange', async () => {
+    const { auth, granted } = scoped({ access_token: 'AT', refresh_token: 'RT', expires_in: 3600, scope: `openid email ${TASKS} ${DRIVE} ${CAL}` });
+    await auth.completeAuthorization('CODE', 'v', 'http://127.0.0.1:1');
+    expect(granted.scopes).toEqual(['openid', 'email', TASKS, DRIVE, CAL]);
+    expect(auth.hasScope(CAL)).toBe(true);
+    expect(auth.scopeKnownMissing(TASKS)).toBe(false);
+  });
+
+  it('records a granular untick: the calendar box left clear is not granted', async () => {
+    const { auth, granted } = scoped({ access_token: 'AT', refresh_token: 'RT', expires_in: 3600, scope: `openid email ${TASKS} ${DRIVE}` });
+    await auth.completeAuthorization('CODE', 'v', 'http://127.0.0.1:1');
+    expect(granted.scopes).not.toContain(CAL);
+    expect(auth.hasScope(CAL)).toBe(false);
+    expect(auth.scopeKnownMissing(CAL)).toBe(true);
+  });
+
+  it('a calendar-only connect records that Tasks and Drive are missing', async () => {
+    const { auth } = scoped({ access_token: 'AT', refresh_token: 'RT', expires_in: 3600, scope: `openid email ${CAL}` });
+    await auth.completeAuthorization('CODE', 'v', 'http://127.0.0.1:1');
+    expect(auth.scopeKnownMissing(TASKS)).toBe(true);
+    expect(auth.scopeKnownMissing(DRIVE)).toBe(true);
+  });
+
+  it('updates the scopes on refresh when the response carries them, and keeps them when it does not', async () => {
+    const withScope = scoped({ access_token: 'FRESH', expires_in: 3600, scope: `openid ${CAL}` });
+    withScope.deps.store.refresh = 'RT'; withScope.granted.scopes = ['openid'];
+    await withScope.auth.getAccessToken();
+    expect(withScope.granted.scopes).toEqual(['openid', CAL]);
+    const without = scoped({ access_token: 'FRESH', expires_in: 3600 });
+    without.deps.store.refresh = 'RT'; without.granted.scopes = ['openid', TASKS];
+    await without.auth.getAccessToken();
+    expect(without.granted.scopes).toEqual(['openid', TASKS]);
+  });
+
+  it('unknown scopes (a sign-in from before they were recorded) read as null, and as false when signed out', () => {
+    const { auth, deps } = scoped({});
+    expect(auth.hasScope(CAL)).toBe(false);
+    deps.store.refresh = 'RT';
+    expect(auth.hasScope(CAL)).toBeNull();
+    expect(auth.scopeKnownMissing(TASKS)).toBe(false);
+  });
+
+  it('forgets a scope Google refused, and signOut clears the list', () => {
+    const { auth, deps, granted } = scoped({});
+    deps.store.refresh = 'RT'; granted.scopes = ['openid', CAL];
+    auth.noteScopeMissing(CAL);
+    expect(granted.scopes).toEqual(['openid']);
+    auth.signOut();
+    expect(granted.scopes).toBeNull();
+  });
+
+  it('invalidateAccessToken forces the next call to refresh', async () => {
+    let n = 0;
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ access_token: `T${++n}`, expires_in: 3600 })));
+    const deps = makeDeps({ fetchImpl: fetchImpl as unknown as typeof fetch });
+    deps.store.refresh = 'RT';
+    const auth = new GoogleAuth(deps);
+    expect(await auth.getAccessToken()).toBe('T1');
+    expect(await auth.getAccessToken()).toBe('T1');
+    auth.invalidateAccessToken();
+    expect(await auth.getAccessToken()).toBe('T2');
+  });
+
+  it('startSignIn sends the requested scopes to the consent screen', async () => {
+    const opened: string[] = [];
+    const fakeServer = {
+      listen: (_p: number, _h: string, cb: () => void) => cb(),
+      address: () => ({ port: 4321 }),
+      close: () => {},
+    };
+    const auth = new GoogleAuth(makeDeps({
+      openExternal: async (url) => { opened.push(url); },
+      createServer: (() => fakeServer) as unknown as GoogleAuthDeps['createServer'],
+      signInTimeoutMs: 10,
+    }));
+    await expect(auth.startSignIn(['openid', 'email', CAL])).rejects.toThrow(/timed out/);
+    const q = new URL(opened[0]!).searchParams;
+    expect(q.get('scope')).toBe(`openid email ${CAL}`);
+    expect(q.get('include_granted_scopes')).toBe('true');
+    await expect(auth.startSignIn()).rejects.toThrow(/timed out/);
+    expect(new URL(opened[1]!).searchParams.get('scope')).toBe(`${TASKS} ${DRIVE} openid email`);
+  });
+});
