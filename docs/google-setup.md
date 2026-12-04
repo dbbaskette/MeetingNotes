@@ -32,6 +32,10 @@ In **APIs & Services → Library**, enable:
 **APIs & Services → OAuth consent screen**:
 
 1. User type: **External** → Create.
+   - With a work Google Workspace account, if you created the project inside
+     your organization you can choose **Internal** instead. Only accounts in
+     your organization can then sign in, there is no "unverified app"
+     screen and no 7-day expiry, and you can skip steps 4 and 5 below.
 2. Fill in app name + your email where required. Save and continue.
 3. **Scopes** → Add:
    - `https://www.googleapis.com/auth/tasks`
