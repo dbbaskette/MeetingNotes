@@ -1,6 +1,6 @@
 // electron/renderer/src/views/settings/IntegrationsSettings.tsx
 // Integrations section: Google account and webhook exporter cards.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../ipc/client';
 import { Icon, IconLabel } from '../../components/icons';
 import { Field } from './Field';
@@ -47,6 +47,11 @@ export function GoogleAccountCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
+  const helpRef = useRef<HTMLDivElement>(null);
+  // The steps open below the fold at most window sizes; bring them into view.
+  useEffect(() => {
+    if (showHelp) helpRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [showHelp]);
 
   async function refresh(): Promise<void> {
     setStatus(await api.google.authStatus());
@@ -149,7 +154,7 @@ export function GoogleAccountCard({
             </button>
           </div>
           {showHelp && (
-            <div className="text-[11px] text-ink-muted bg-surface-sunken/50 rounded-lg p-3 space-y-2">
+            <div ref={helpRef} className="text-[11px] text-ink-muted bg-surface-sunken/50 rounded-lg p-3 space-y-2">
               <ol className="list-decimal pl-4 space-y-1">
                 <li>Open <button type="button" className="font-mono text-brand-indigo hover:underline"
                   onClick={() => void api.onboarding.openExternal(GOOGLE_CLOUD_CONSOLE_URL)}>console.cloud.google.com</button> and create a project.</li>
