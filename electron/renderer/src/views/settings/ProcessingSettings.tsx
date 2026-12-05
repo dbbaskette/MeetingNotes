@@ -99,6 +99,8 @@ export function SummaryStyleSettings({ s, update }: { s: Settings; update: Updat
           <strong> Off</strong> sends <code className="mx-0.5">enable_thinking: false</code> and{' '}
           <code className="mx-0.5">reasoning_effort: &quot;none&quot;</code>; <strong>Minimal</strong> /{' '}
           <strong>Low</strong> cap effort via <code className="mx-0.5">reasoning_effort</code>.
+          When LM Studio reports that a model can&rsquo;t turn thinking off (Inkling-2-Mini, for
+          one), MeetingNotes asks for its lowest level instead.
           If LM Studio ignores API overrides for a model, add{' '}
           <code className="mx-0.5">{'{%- set reasoning_effort = "none" %}'}</code> at the top of
           its Jinja prompt template in LM Studio.

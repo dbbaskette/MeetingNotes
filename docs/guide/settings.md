@@ -41,7 +41,7 @@ Every key in the `Settings` interface ([`settings-repo.ts`](../../electron/main/
 | `lmStudioUrl` | `http://localhost:1234` | Chat/LLM endpoint (used only in `external` mode; managed modes use ports 1234 / 11434). |
 | `llmModel` | `qwen/qwen3.5-9b` | Model id for notes and action-item extraction. Auto-loaded on first use in managed modes. |
 | `llmContextLength` | `0` | Managed LM Studio context at the next model load: model default (0), 8192, 16384, or 32768. Larger contexts require more memory. A model already loaded with a smaller context is unloaded and reloaded with this one before the next LLM call. |
-| `reasoningEffort` | `none` | **Model thinking / reasoning effort**: `none` (sends `enable_thinking: false` and `reasoning_effort: "none"`), `minimal`, `low`, or `default` (no override). |
+| `reasoningEffort` | `none` | **Model thinking / reasoning effort**: `none` (sends `enable_thinking: false` and `reasoning_effort: "none"`), `minimal`, `low`, or `default` (no override). When LM Studio reports that the model doesn't offer the chosen level, the closest level above it is sent. |
 | `disableThinking` | `true` | Older form of `reasoningEffort`, kept in step with it: `true` when the effort is `none`, `false` otherwise. |
 | `summaryDetail` | `detailed` | Notes verbosity: `concise` / `standard` / `detailed`. |
 | `sttLanguage` | `en` | Speech language. `en` selects en-US; Apple's API checks locale support. Prepare the assets again after changing it. Changes require idle processing/setup. WhisperKit uses the language part only (`en`, `de`, `ja`). |

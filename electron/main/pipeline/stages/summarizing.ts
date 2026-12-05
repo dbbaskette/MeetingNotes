@@ -86,8 +86,9 @@ export const runSummarizing: StageHandler = async ({ meetingId }, ctx) => {
     reasoningEffort: ctx.settings.get('reasoningEffort'),
     // Generous cap: large enough for a reasoning model's <think> budget plus a
     // detailed summary (observed worst case ≈ 5k tokens), but small enough that
-    // a runaway repetition loop is bounded to a few minutes instead of running
-    // out the 10-minute request timeout. The client also rejects looping output.
+    // a runaway repetition loop is bounded instead of running out the client's
+    // time limit (up to an hour on a slow model). The client also rejects
+    // looping output.
     maxTokens: 8000,
     // Gemma 4 & co. can't be told to stop thinking, and their reasoning length
     // is heavy-tailed — the occasional sample spirals past maxTokens and returns

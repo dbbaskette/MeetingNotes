@@ -40,7 +40,16 @@ const mock = http.createServer(async (req, res) => {
   const body = Buffer.concat(chunks).toString(); requests.push({ url: req.url, body });
   res.setHeader('content-type', 'application/json');
   if (req.url === '/v1/models') res.end(JSON.stringify({data: [{id:'synthetic-model'}]}));
+  else if (req.url === '/v1/chat/completions' && JSON.parse(body).stream) {
+    // Streamed the way LM Studio does it, so the packaged undici reads SSE.
+    res.setHeader('content-type', 'text/event-stream');
+    for (const delta of [{role:'assistant'},{reasoning_content:'Synthetic reasoning'},{content:'Synthetic '},{content:'summary'}]) {
+      res.write(`data: ${JSON.stringify({choices:[{delta,finish_reason:null}]})}\n\n`);
+    }
+    res.end('data: [DONE]\n\n');
+  }
   else if (req.url === '/v1/chat/completions') res.end(JSON.stringify({choices:[{message:{content:'Synthetic summary'}}]}));
+  else if (req.url === '/api/v1/models') res.end(JSON.stringify({models:[{key:'synthetic-model',capabilities:{reasoning:{allowed_options:['low','high'],default:'high'}}}]}));
   else {res.statusCode=404;res.end('{}');}
 });
 await new Promise(resolve => mock.listen(0, '127.0.0.1', resolve));
@@ -50,6 +59,9 @@ try {
   assert.deepEqual(await client.listModels(), ['synthetic-model']);
   assert.equal(await client.chat({model:'synthetic-model',messages:[{role:'user',content:'Synthetic prompt'}]}),'Synthetic summary');
   assert(requests.find(r => r.url === '/v1/chat/completions').body.includes('Synthetic prompt'));
+  // "Off" for a model that offers no "off" level is sent as its lowest level.
+  assert.equal(await client.chat({model:'synthetic-model',reasoningEffort:'none',messages:[{role:'user',content:'Synthetic prompt'}]}),'Synthetic summary');
+  assert.equal(JSON.parse(requests.filter(r => r.url === '/v1/chat/completions').at(-1).body).reasoning_effort, 'low');
   console.log('PASS packaged summary provider transport (synthetic HTTP responses, not real model inference)');
 } finally { await new Promise(resolve => mock.close(resolve)); }
 

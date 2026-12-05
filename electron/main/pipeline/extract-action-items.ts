@@ -27,7 +27,7 @@ import type { ActionItemsRepo } from '../storage/action-items-repo.js';
  *  cap at ~2200 reasoning words with no answer; a fresh sample eventually
  *  succeeded, proving memory was not the problem. 6000 gives that measured tail
  *  room to finish while genuine runaways remain bounded by two temperature-
- *  shifted re-samples, the degenerate-output check, and 10-minute timeout. */
+ *  shifted re-samples, the degenerate-output check, and the client's time limits. */
 export const EXTRACT_MAX_TOKENS = 6000;
 
 export interface ExtractActionItemsDeps {

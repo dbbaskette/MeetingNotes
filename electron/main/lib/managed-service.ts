@@ -502,6 +502,13 @@ export class ManagedService {
     this.proc = null;
   }
 
+  /** Restart the idle countdown without probing, for a caller that is still
+   *  using the service (a long streamed answer). No-op when stopped. */
+  touch(): void {
+    if (this.stopped || this.stopping || !this.isRunning()) return;
+    this.resetIdleTimer();
+  }
+
   isRunning(): boolean {
     return this.proc !== null || this.external;
   }

@@ -150,6 +150,14 @@ export async function createServices(smokeRoot: string | null) {
       if (provider === 'ollama') return 'Ollama';
       return 'LLM server';
     },
+    {
+      // A slow model's streamed answer can outlast the managed server's
+      // idle-shutdown window; keep it up while tokens arrive. (Called only
+      // during a chat, after llmSupervisor below exists.)
+      onActivity: () => llmSupervisor.noteActivity(),
+      onEffortAdjusted: ({ model, requested, sent }) =>
+        logger.info('llm:reasoning-level-raised', { model, requested, sent }),
+    },
   );
   // Phase 3 LLM-provider lifecycle. When summaryProvider='external'
   // (the default), this is a no-op and behavior matches today's
