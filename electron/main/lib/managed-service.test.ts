@@ -348,6 +348,37 @@ describe('ManagedService idle shutdown', () => {
     await svc.stop();
   });
 
+  it('touch() resets the idle timer without probing (a long streamed answer)', async () => {
+    const proc = fakeProc();
+    const spawn = vi.fn(() => proc as unknown as ChildProcess);
+    let calls = 0;
+    const probe = async (): Promise<ProbeResult> => {
+      calls += 1;
+      return { ok: calls >= 2 };
+    };
+    const svc = new ManagedService({
+      name: 'test',
+      port: 9020,
+      spawn,
+      resolveLaunch: baseLaunch,
+      healthProbe: probe,
+      idleShutdownMs: 80,
+      startupPollIntervalMs: 5,
+    });
+    await svc.ensureReady();
+    const probesAfterStart = calls;
+    for (let i = 0; i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 40));
+      svc.touch();
+    }
+    // 160 ms since ensureReady, twice the idle window, and still up.
+    expect(svc.isRunning()).toBe(true);
+    expect(calls).toBe(probesAfterStart);
+    await svc.stop();
+    svc.touch(); // no-op once stopped: must not re-arm a timer
+    expect(svc.isRunning()).toBe(false);
+  });
+
   it('idleShutdownMs <= 0 disables the timer', async () => {
     const spawn = vi.fn(() => fakeProc() as unknown as ChildProcess);
     let calls = 0;

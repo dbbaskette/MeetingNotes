@@ -311,6 +311,22 @@ export class LLMSupervisor {
     }
   }
 
+  /** Called while a chat answer streams in: an answer from a slow model can
+   *  outlast the idle-shutdown window that started at ensureReady(), and the
+   *  server must not be stopped under it. No-op for 'external'. */
+  noteActivity(): void {
+    switch (this.opts.getProvider()) {
+      case 'lm-studio':
+        this.lmStudio.touch();
+        return;
+      case 'ollama':
+        this.ollama.touch();
+        return;
+      default:
+        return;
+    }
+  }
+
   /** Starts (or adopts) the managed provider's server without loading a
    *  model. Used by the Settings model picker: listing models only needs
    *  /v1/models to answer, and loading a 27B model into VRAM just to

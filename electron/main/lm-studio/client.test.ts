@@ -1,12 +1,53 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { LMStudioClient, stripThinking, looksDegenerate, parseChatErrorBody, CONTEXT_OVERFLOW_MARKER } from './client.js';
+import {
+  LMStudioClient, stripThinking, looksDegenerate, parseChatErrorBody, CONTEXT_OVERFLOW_MARKER, effortForModel,
+} from './client.js';
 
+// Chat and /v1/models requests go to fetchMock; LM Studio's model list
+// (/api/v1/models, read for each model's reasoning levels) goes to
+// modelsMock, which answers 404 ("not listed") unless a test says otherwise,
+// so call counts on fetchMock stay about chat requests only.
 let fetchMock: ReturnType<typeof vi.fn>;
+let modelsMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
+  modelsMock = vi.fn(async () => new Response('{}', { status: 404 }));
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    String(url).endsWith('/api/v1/models') ? modelsMock(url, init) : fetchMock(url, init));
 });
 afterEach(() => vi.unstubAllGlobals());
+
+const enc = new TextEncoder();
+/** A streamed (SSE) chat answer. Each event is sent `delayMs` after the
+ *  previous one; with `hang` the stream then stays open without closing. */
+function sse(events: (object | string)[], opts: { delayMs?: number; hang?: boolean } = {}): Response {
+  let i = 0;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (i >= events.length) {
+        if (opts.hang) return new Promise<void>(() => {});
+        controller.close();
+        return;
+      }
+      if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
+      const e = events[i++]!;
+      controller.enqueue(enc.encode(`data: ${typeof e === 'string' ? e : JSON.stringify(e)}\n\n`));
+    },
+  });
+  return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+}
+const delta = (d: { content?: string; reasoning_content?: string; role?: string }, finish?: string) => ({
+  choices: [{ delta: d, finish_reason: finish ?? null }],
+});
+const lmModels = (models: { key: string; allowed?: string[] }[]) =>
+  new Response(JSON.stringify({
+    models: models.map((m) => ({
+      key: m.key,
+      capabilities: m.allowed ? { reasoning: { allowed_options: m.allowed, default: 'high' } } : {},
+    })),
+  }), { status: 200 });
+const okJson = () => new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }), { status: 200 });
+const sentBody = (n = 0) => JSON.parse((fetchMock.mock.calls[n]![1] as RequestInit).body as string) as Record<string, unknown>;
 
 describe('LMStudioClient.listModels', () => {
   it('returns model IDs from /v1/models', async () => {
@@ -399,5 +440,180 @@ describe('stripThinking', () => {
   });
   it('is a no-op for text without tags', () => {
     expect(stripThinking('## Overview\nstuff')).toBe('## Overview\nstuff');
+  });
+});
+
+describe('effortForModel', () => {
+  const inkling = ['low', 'medium', 'high', 'xhigh'];
+  const qwen4 = ['off', 'low', 'high', 'xhigh', 'on'];
+  it('keeps a level the model offers', () => {
+    expect(effortForModel('none', qwen4)).toBe('none');
+    expect(effortForModel('low', inkling)).toBe('low');
+  });
+  it('raises to the closest level above when the model lacks the one asked for', () => {
+    expect(effortForModel('none', inkling)).toBe('low');
+    expect(effortForModel('minimal', inkling)).toBe('low');
+    expect(effortForModel('minimal', qwen4)).toBe('low');
+    expect(effortForModel('low', ['medium', 'high'])).toBe('medium');
+  });
+  it('sends the request unchanged when levels are unknown or none fits', () => {
+    expect(effortForModel('none', null)).toBe('none');
+    expect(effortForModel('none', ['on'])).toBe('none');
+    expect(effortForModel('low', ['off', 'on'])).toBe('low');
+  });
+});
+
+describe('LMStudioClient.chat — reasoning level the model offers', () => {
+  it('sends low instead of none when LM Studio lists no "off" for the model', async () => {
+    modelsMock.mockImplementation(async () => lmModels([
+      { key: 'thinkingmachines/inkling-2-mini', allowed: ['low', 'medium', 'high', 'xhigh'] },
+    ]));
+    fetchMock.mockImplementation(async () => okJson());
+    const onEffortAdjusted = vi.fn();
+    const c = new LMStudioClient('http://localhost:1234', 'LM Studio', { onEffortAdjusted });
+    const input = { model: 'thinkingmachines/inkling-2-mini', messages: [{ role: 'user' as const, content: 'hi' }], reasoningEffort: 'none' as const };
+    await c.chat(input);
+    await c.chat(input);
+    expect(sentBody(0).reasoning_effort).toBe('low');
+    expect(sentBody(0).chat_template_kwargs).toEqual({ reasoning_effort: 'low' });
+    expect(onEffortAdjusted).toHaveBeenCalledTimes(1); // noted once per model
+    expect(onEffortAdjusted).toHaveBeenCalledWith({ model: 'thinkingmachines/inkling-2-mini', requested: 'none', sent: 'low' });
+    expect(modelsMock).toHaveBeenCalledTimes(1); // the model list is cached
+  });
+
+  it('keeps Off when the model offers it', async () => {
+    modelsMock.mockImplementation(async () => lmModels([{ key: 'qwen/qwen4-35b-a3b', allowed: ['off', 'low', 'high', 'xhigh', 'on'] }]));
+    fetchMock.mockResolvedValueOnce(okJson());
+    const c = new LMStudioClient('http://localhost:1234');
+    await c.chat({ model: 'qwen/qwen4-35b-a3b', messages: [{ role: 'user', content: 'hi' }], disableThinking: true });
+    expect(sentBody().reasoning_effort).toBe('none');
+    expect(sentBody().chat_template_kwargs).toEqual({ enable_thinking: false, reasoning_effort: 'none' });
+  });
+
+  it('matches a second loaded copy ("<key>:2") to its model', async () => {
+    modelsMock.mockImplementation(async () => lmModels([{ key: 'm', allowed: ['low', 'high'] }]));
+    fetchMock.mockResolvedValueOnce(okJson());
+    const c = new LMStudioClient('http://localhost:1234');
+    await c.chat({ model: 'm:2', messages: [{ role: 'user', content: 'hi' }], reasoningEffort: 'none' });
+    expect(sentBody().reasoning_effort).toBe('low');
+  });
+
+  it('does not look up levels for "Model default"', async () => {
+    fetchMock.mockResolvedValueOnce(okJson());
+    const c = new LMStudioClient('http://localhost:1234');
+    await c.chat({ model: 'm', messages: [{ role: 'user', content: 'hi' }], reasoningEffort: 'default' });
+    expect(modelsMock).not.toHaveBeenCalled();
+  });
+
+  it('sends the setting unchanged when the model list cannot be read', async () => {
+    modelsMock.mockImplementation(async () => { throw new Error('ECONNREFUSED'); });
+    fetchMock.mockResolvedValueOnce(okJson());
+    const c = new LMStudioClient('http://localhost:1234');
+    await c.chat({ model: 'm', messages: [{ role: 'user', content: 'hi' }], reasoningEffort: 'none' });
+    expect(sentBody().reasoning_effort).toBe('none');
+  });
+});
+
+describe('LMStudioClient.chat — streamed answers', () => {
+  const msgs = [{ role: 'user' as const, content: 'hi' }];
+  const fast = { firstTokenMs: 300, stallMs: 250, totalMs: 5000 };
+
+  it('asks for a stream and joins the streamed answer, keeping reasoning apart', async () => {
+    fetchMock.mockResolvedValueOnce(sse([
+      delta({ role: 'assistant' }),
+      delta({ reasoning_content: 'Thinking about ' }),
+      delta({ reasoning_content: 'the notes.' }),
+      delta({ content: '## Overview\n' }),
+      delta({ content: 'All good.' }, 'stop'),
+      '[DONE]',
+    ]));
+    const c = new LMStudioClient('http://localhost:1234');
+    expect(await c.chat({ model: 'm', messages: msgs })).toBe('## Overview\nAll good.');
+    expect(sentBody().stream).toBe(true);
+  });
+
+  it('reads `delta.reasoning` too (Ollama, newer LM Studio)', async () => {
+    fetchMock.mockResolvedValueOnce(sse([
+      { choices: [{ delta: { reasoning: 'thinking about the meeting. '.repeat(100) }, finish_reason: null }] },
+      delta({}, 'length'),
+      '[DONE]',
+    ]));
+    const c = new LMStudioClient('http://localhost:1234');
+    await expect(c.chat({ model: 'm', messages: msgs })).rejects.toThrow(/no answer|thinking/i);
+  });
+
+  it('lets a slow but steady answer run past the stall limit', async () => {
+    const tokens = Array.from({ length: 8 }, (_, i) => delta({ content: `word${i} ` }));
+    fetchMock.mockResolvedValueOnce(sse([...tokens, '[DONE]'], { delayMs: 60 })); // ~540 ms in all, gaps of 60 ms
+    const c = new LMStudioClient('http://localhost:1234', 'LM Studio', { timeouts: fast });
+    expect(await c.chat({ model: 'm', messages: msgs })).toContain('word7');
+  });
+
+  it('fails when the model stops writing mid-answer, saying how far it got', async () => {
+    fetchMock.mockResolvedValueOnce(sse([delta({ reasoning_content: 'one two three' })], { hang: true }));
+    const c = new LMStudioClient('http://localhost:1234', 'LM Studio', { timeouts: fast });
+    const err: Error = await c.chat({ model: 'm', messages: msgs }).catch((e) => e);
+    expect(err.message).toMatch(/stopped writing/);
+    expect(err.message).toMatch(/3 words of reasoning and 0 words of notes/);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // a stall is never retried
+  });
+
+  it('fails when the model never starts answering; a role-only chunk is not a start', async () => {
+    fetchMock.mockResolvedValueOnce(sse([delta({ role: 'assistant' })], { hang: true }));
+    const c = new LMStudioClient('http://localhost:1234', 'LM Studio', { timeouts: { ...fast, stallMs: 20 } });
+    await expect(c.chat({ model: 'm', messages: msgs })).rejects.toThrow(/didn't start answering/);
+  });
+
+  it('fails when no response arrives at all before the first-token limit', async () => {
+    fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+    const c = new LMStudioClient('http://localhost:1234', 'LM Studio', { timeouts: fast });
+    await expect(c.chat({ model: 'm', messages: msgs })).rejects.toThrow(/didn't start answering/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops an answer that is still running at the total limit', async () => {
+    const tokens = Array.from({ length: 100 }, () => delta({ reasoning_content: 'more ' }));
+    fetchMock.mockResolvedValueOnce(sse(tokens, { delayMs: 10 }));
+    const c = new LMStudioClient('http://localhost:1234', 'LM Studio', { timeouts: { ...fast, totalMs: 150 } });
+    const err: Error = await c.chat({ model: 'm', messages: msgs }).catch((e) => e);
+    expect(err.message).toMatch(/still writing after/);
+    expect(err.message).toMatch(/Model thinking/);
+  });
+
+  it('reports an error event sent mid-stream', async () => {
+    fetchMock.mockResolvedValueOnce(sse([delta({ content: 'Partial' }), { error: { message: 'Model unloaded' } }]));
+    const c = new LMStudioClient('http://localhost:1234');
+    await expect(c.chat({ model: 'm', messages: msgs })).rejects.toThrow('LM Studio stopped while answering: Model unloaded');
+  });
+
+  it('reports a connection dropped mid-answer without retrying', async () => {
+    let n = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (n++ === 0) controller.enqueue(enc.encode(`data: ${JSON.stringify(delta({ content: 'Partial' }))}\n\n`));
+        else controller.error(new TypeError('terminated'));
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(body, { headers: { 'content-type': 'text/event-stream' } }));
+    const c = new LMStudioClient('http://localhost:1234');
+    await expect(c.chat({ model: 'm', messages: msgs })).rejects.toThrow(/dropped the connection while the model was answering/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops at once when the caller cancels mid-stream', async () => {
+    const controller = new AbortController();
+    fetchMock.mockResolvedValueOnce(sse([delta({ content: 'Partial' })], { hang: true }));
+    const c = new LMStudioClient('http://localhost:1234');
+    const p = c.chat({ model: 'm', messages: msgs, signal: controller.signal });
+    setTimeout(() => controller.abort(new Error('Processing cancelled by you.')), 20);
+    await expect(p).rejects.toThrow('Processing cancelled by you.');
+  });
+
+  it('tells the managed server it is still in use while tokens arrive', async () => {
+    fetchMock.mockResolvedValueOnce(sse([delta({ content: 'a ' }), delta({ content: 'b' }, 'stop'), '[DONE]']));
+    const onActivity = vi.fn();
+    const c = new LMStudioClient('http://localhost:1234', 'LM Studio', { onActivity });
+    await c.chat({ model: 'm', messages: msgs });
+    expect(onActivity).toHaveBeenCalledTimes(1); // throttled to once per 30 s
   });
 });
