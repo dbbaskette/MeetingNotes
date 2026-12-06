@@ -16,6 +16,7 @@ import { ActionItemsRepo } from '../storage/action-items-repo.js';
 import { SpeakersRepo } from '../storage/speakers-repo.js';
 import { SettingsRepo } from '../storage/settings-repo.js';
 import { WeeklySummariesRepo } from '../storage/weekly-summaries-repo.js';
+import { getIsoWeek } from '../lib/iso-week.js';
 import { WeeklyAggregator } from './aggregator.js';
 
 function setupDb(): { db: Database.Database; meetings: MeetingsRepo; actionItems: ActionItemsRepo; speakers: SpeakersRepo; settings: SettingsRepo; weekly: WeeklySummariesRepo } {
@@ -158,18 +159,7 @@ describe('WeeklyAggregator', () => {
       title: 'Mid-week sync',
       startedAt: future.toISOString(),
     });
-    // Compute the ISO week of `future` the same way the aggregator does.
-    const target = new Date(Date.UTC(future.getUTCFullYear(), future.getUTCMonth(), future.getUTCDate()));
-    const dow = (target.getUTCDay() + 6) % 7;
-    target.setUTCDate(target.getUTCDate() - dow + 3);
-    const isoYear = target.getUTCFullYear();
-    const jan4 = new Date(Date.UTC(isoYear, 0, 4));
-    const jan4Dow = (jan4.getUTCDay() + 6) % 7;
-    const week1Thu = new Date(jan4);
-    week1Thu.setUTCDate(jan4.getUTCDate() - jan4Dow + 3);
-    const isoWeek = 1 + Math.round(
-      (target.getTime() - week1Thu.getTime()) / (7 * 24 * 60 * 60 * 1000),
-    );
+    const { year: isoYear, week: isoWeek } = getIsoWeek(future);
 
     const generate = vi.fn(async () => ({ narrative: 'should not happen', themes: [], decisions: [] }));
     const agg = new WeeklyAggregator({
