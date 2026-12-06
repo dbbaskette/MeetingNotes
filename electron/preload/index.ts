@@ -100,6 +100,7 @@ const IPC_CHANNELS = {
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
   meetingsContinueFromSpeakerId: 'meetings:continue-from-speaker-id',
+  meetingsSavePersonalNotes: 'meetings:save-personal-notes',
   meetingsSaveSummary: 'meetings:save-summary',
   groupsList: 'groups:list',
   groupsPin: 'groups:pin',
@@ -339,6 +340,8 @@ const api = {
     // owns the editing UX; the main process just writes bytes. Returns the
     // saved markdown so the caller can confirm round-trip without needing
     // an extra meetings.get fetch.
+    savePersonalNotes: (id: string, expected: string, text: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsSavePersonalNotes, id, expected, text) as Promise<{ saved: boolean; text: string }>,
     saveSummary: (id: string, markdown: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.meetingsSaveSummary, id, markdown) as Promise<string>,
     /** Import audio files dropped into the window. Copies them into

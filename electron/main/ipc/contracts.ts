@@ -278,6 +278,7 @@ export const IPC_CHANNELS = {
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
   meetingsContinueFromSpeakerId: 'meetings:continue-from-speaker-id',
+  meetingsSavePersonalNotes: 'meetings:save-personal-notes',
   meetingsSaveSummary: 'meetings:save-summary',
   groupsList: 'groups:list',
   groupsPin: 'groups:pin',

@@ -204,6 +204,7 @@ export function MeetingDetailView({
           {canAskMeeting(m) && <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />}
           <CenterPane
             meeting={m}
+            onPersonalDirty={notes.setPersonalDirty}
             tab={tab}
             onTab={setTab}
             playbackClock={playbackClock}
@@ -276,8 +277,8 @@ export function MeetingDetailView({
           navigation promise with the user's answer. */}
       <ConfirmDialog
         open={discardOpen}
-        title="Discard unsaved summary edits?"
-        body="Your edits to the summary haven't been saved. Leaving this meeting now discards them."
+        title={notes.personalDirty ? "Discard unsaved notes?" : "Discard unsaved summary edits?"}
+        body="Leaving this meeting will discard your unsaved edits."
         confirmLabel="Discard"
         destructive
         onConfirm={() => settleDiscard(true)}

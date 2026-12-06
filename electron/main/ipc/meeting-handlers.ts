@@ -469,6 +469,9 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     s.pipeline.enqueue(id);
   });
 
+  ipc.handle(IPC_CHANNELS.meetingsSavePersonalNotes, (_e, id: string, expected: string, text: string) =>
+    s.meetings.savePersonalNotes(id, expected, text));
+
   ipc.handle(IPC_CHANNELS.meetingsSaveSummary, (_e, id: unknown, markdown: unknown) => {
     if (typeof id !== 'string' || typeof markdown !== 'string') throw new Error('invalid args');
     // Cap at ~5MB to defang a runaway editor sending a giant blob; real

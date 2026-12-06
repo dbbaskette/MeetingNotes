@@ -85,6 +85,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.meetingsStartManyDetailed]: z.tuple([handlerValidated]),
   [C.meetingsSetSkipSpeakerId]: z.tuple([Id, z.boolean()]),
   [C.meetingsContinueFromSpeakerId]: z.tuple([Id]),
+  [C.meetingsSavePersonalNotes]: z.tuple([Id, Text, Text]),
   [C.meetingsSaveSummary]: z.tuple([Id, Document]),
   [C.meetingsImportDropped]: z.tuple([handlerValidated]),
   [C.transcriptExport]: z.tuple([TranscriptExportInput]),

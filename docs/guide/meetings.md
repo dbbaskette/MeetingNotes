@@ -1,6 +1,8 @@
 # Working with meetings
 
-Speaker review, notes and action items, the Actions and Weekly views, and search and playback. The app has four top-level views: **Library**, **Actions**, **Weekly** and **Settings**. A meeting page has three tabs: **Notes**, **Transcript** and **Actions**.
+Speaker review, notes and action items, the Actions and Weekly views, and search and playback. The app has four top-level views: **Library**, **Actions**, **Weekly** and **Settings**. A meeting page has four tabs, **Notes**, **Transcript**, **Actions** and **My notes**.
+
+Open a meeting from the Library and choose **My notes** to jot down a reminder while processing runs. Click **Save notes** to keep it with that meeting. You can return to edit it after processing finishes. Regenerating the summary preserves your personal notes.
 
 ## The speaker-ID gate
 

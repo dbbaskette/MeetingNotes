@@ -52,6 +52,11 @@ window.api.meetings.listPage = async query => {
 window.api.meetings.listIds = async filter => filter === 'all' || filter === 'done' ? rows.map(row => row.id) : [];
 window.api.meetings.getMany = async ids => rows.filter(row => ids.includes(row.id)) as any;
 window.api.meetings.get = async id => ({ ...meeting, id, transcriptMd: undefined, rawTranscriptText: undefined }) as any;
+window.api.meetings.savePersonalNotes = async (id, expected, text) => {
+  if (id !== meeting.id || expected !== (meeting.personalNotes ?? '')) throw Error('Unexpected notes update');
+  meeting.personalNotes = text;
+  return { saved: true, text };
+};
 window.api.meetings.getTranscript = async () => ({ transcriptMd: meeting.transcriptMd, rawTranscriptText: null });
 window.api.meetings.getSpeakerReview = async () => ({ speakers: meeting.speakers.map(sp => ({ ...sp,
   state: sp.assignmentSource === 'automatic' ? 'automatic' : 'confirmed', needsReview: false, segmentCount: 12, durationS: 450, lineCount: 32,

@@ -9,21 +9,23 @@ import type { DetailArtifactState } from '../../lib/detail-artifacts';
 import { ActionItemsPanel } from '../MeetingActionsPanel';
 import { TranscriptPanel } from '../MeetingTranscriptPanel';
 import { ArtifactFeedback } from './ArtifactFeedback';
+import { PersonalNotes } from './PersonalNotes';
 import { SummaryPanel } from './SummaryPanel';
 import { useContentVersion } from './hooks/useContentVersion';
 import type { MeetingDetail, SummaryMode, Tab } from './types';
 
-const DETAIL_TABS = ['summary', 'transcript', 'actions'] as const;
+const DETAIL_TABS = ['summary', 'transcript', 'actions', 'personal'] as const;
 // The first tab holds what every other surface (banners, history, menus,
 // the Library) calls "Notes"; it used to be the one place saying "Summary".
-const TAB_LABELS: Record<typeof DETAIL_TABS[number], string> = { summary: 'Notes', transcript: 'Transcript', actions: 'Actions' };
+const TAB_LABELS: Record<typeof DETAIL_TABS[number], string> = { summary: 'Notes', transcript: 'Transcript', actions: 'Actions', personal: 'My notes' };
 
 export function CenterPane({
-  meeting, tab, onTab, playbackClock, seekRevision, onSeek, onReload, onShowSource, provenance,
+  meeting, onPersonalDirty, tab, onTab, playbackClock, seekRevision, onSeek, onReload, onShowSource, provenance,
   summaryMode, onSummaryMode, summaryDraft, onSummaryDraft, summarySaved, onSummaryBaseline,
   transcriptState, onRetryTranscript,
 }: {
   meeting: MeetingDetail;
+  onPersonalDirty: (dirty: boolean) => void;
   tab: Tab;
   onTab: (t: Tab) => void;
   playbackClock: PlaybackClock;
@@ -90,6 +92,8 @@ export function CenterPane({
         ))}
       </div>
       <div id="detail-tabpanel" role="tabpanel" aria-labelledby={`detail-tab-${tab}`} className="p-5">
+        <PersonalNotes key={meeting.id} meetingId={meeting.id} initialText={meeting.personalNotes ?? ''}
+          active={tab === 'personal'} onDirty={onPersonalDirty} />
         {tab === 'summary' && (
           <ErrorBoundary scope="detail:notes" label="Notes" variant="panel" resetKey={meeting.id}>
           <SummaryPanel

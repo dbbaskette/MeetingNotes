@@ -432,6 +432,9 @@ export const MIGRATIONS: Migration[] = [
       series_id TEXT
     );
   ` },
+  { version: 30, up: `
+    ALTER TABLE meetings ADD COLUMN personal_notes TEXT NOT NULL DEFAULT '';
+  ` },
 ];
 
 export function runMigrations(db: Database.Database): void {

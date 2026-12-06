@@ -38,11 +38,26 @@ app.whenReady().then(async () => {
       if (view === 'detail') {
         await until('document.body.innerText.includes("Overview")');
         await until('document.body.innerText.includes("Auto-matched · similarity 1.00")');
+        await click('My notes');
+        const note = 'Confirm the revised date on Friday.';
+        const editor = 'document.getElementById("personal-notes")';
+        if (dark) {
+          assert.equal(await run(`${editor}.value`), note, 'Saved personal notes reopen with the meeting');
+        } else {
+          await run(`Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(${editor}, ${JSON.stringify(note)});
+            ${editor}.dispatchEvent(new Event('input', { bubbles: true }));`);
+        }
         await run(`Array.from(document.querySelectorAll('.detail-inspector button[aria-expanded]')).find(b=>b.textContent.includes('Alice')).click()`);
         await click('Confirm this voice');
         await until('!document.body.innerText.includes("Auto-matched") && document.body.innerText.includes("Confirmed")');
         await run(`document.getElementById('detail-tab-transcript').click()`); await settle(); await until('document.body.innerText.includes("prototype is ready")');
         await run(`document.getElementById('detail-tab-actions').click()`); await settle(); await until('document.body.innerText.includes("Share the revised design")');
+        await click('My notes');
+        assert.equal(await run(`${editor}.value`), note, 'Draft survives a shell refresh and tab switches');
+        if (!dark) {
+          await click('Save notes');
+          await until('document.getElementById("personal-notes").form.querySelector("[role=status]").textContent === "Saved"');
+        }
         await run(`document.getElementById('detail-tab-summary').click()`); await settle();
       }
       if (view === 'settings') { await click('Processing'); await until(`!!document.querySelector('[aria-label="Speech engine"]')`); }

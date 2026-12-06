@@ -43,10 +43,12 @@ export function useNotesEditor(m: MeetingDetail | null) {
   // palette / URL scheme / status bar / history) confirm before discarding.
   // The guard is asynchronous: it opens a styled ConfirmDialog and resolves
   // with the user's answer, replacing the old window.confirm (#192).
+  const [personalDirty, setPersonalDirty] = useState(false);
+  const hasUnsavedEdits = summaryDirty || personalDirty;
   const [discardOpen, setDiscardOpen] = useState(false);
   const discardResolveRef = useRef<((ok: boolean) => void) | null>(null);
   useEffect(() => {
-    if (!summaryDirty) return;
+    if (!hasUnsavedEdits) return;
     setUnsavedGuard(() => new Promise<boolean>((resolve) => {
       // A second navigation attempt while the dialog is open resolves the
       // first (denied) so it can't dangle.
@@ -58,7 +60,7 @@ export function useNotesEditor(m: MeetingDetail | null) {
       discardResolveRef.current = null;
       setUnsavedGuard(null);
     };
-  }, [summaryDirty]);
+  }, [hasUnsavedEdits]);
 
   function settleDiscard(ok: boolean): void {
     setDiscardOpen(false);
@@ -71,6 +73,6 @@ export function useNotesEditor(m: MeetingDetail | null) {
 
   return {
     summaryMode, setSummaryMode, summaryDraft, setSummaryDraft, summarySaved, setSummarySaved,
-    discardOpen, settleDiscard,
+    discardOpen, settleDiscard, personalDirty, setPersonalDirty,
   };
 }

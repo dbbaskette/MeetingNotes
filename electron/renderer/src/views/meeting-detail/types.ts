@@ -7,7 +7,7 @@ import type { DetailSpeaker } from '../../lib/detail-artifacts';
 // center pane so playback stays alive while the user reads the summary
 // or transcript. See #42. Actions tab exposes inline edit / add / delete
 // for the action items that used to only surface in the export modal. #44
-export type Tab = 'summary' | 'transcript' | 'actions';
+export type Tab = 'summary' | 'transcript' | 'actions' | 'personal';
 
 export interface MeetingDetail {
   id: string;
@@ -27,6 +27,7 @@ export interface MeetingDetail {
   transcriptMd: string | null;
   rawTranscriptText: string | null;
   summaryMd: string | null;
+  personalNotes?: string;
   summaryStale?: boolean;
   /** Voices were named after these notes were written with SPEAKER_00-style
    *  labels; the notes panel offers to regenerate them (#252). */

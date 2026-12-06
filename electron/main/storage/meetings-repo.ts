@@ -201,10 +201,19 @@ export class MeetingsRepo {
     return row ? rowToMeeting(row) : null;
   }
 
-  findById(id: string): MeetingRow | null {
+  findById(id: string): (MeetingRow & { personalNotes: string }) | null {
     const row = this.db.prepare(`SELECT meetings.*, (SELECT name FROM groups WHERE id = meetings.group_id) AS group_name
       FROM meetings WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
-    return row ? rowToMeeting(row) : null;
+    return row ? { ...rowToMeeting(row), personalNotes: row.personal_notes as string } : null;
+  }
+
+  savePersonalNotes(id: string, expected: string, text: string): { saved: boolean; text: string } {
+    const result = this.db.prepare(`UPDATE meetings SET personal_notes = ?
+      WHERE id = ? AND deleted_at IS NULL AND personal_notes = ?`).run(text, id, expected);
+    if (result.changes) return { saved: true, text };
+    const current = this.findById(id);
+    if (!current || current.deletedAt) throw new Error('Meeting no longer exists');
+    return { saved: current.personalNotes === text, text: current.personalNotes };
   }
 
   listAll(): MeetingRow[] {
