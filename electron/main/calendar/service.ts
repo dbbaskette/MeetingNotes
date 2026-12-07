@@ -122,6 +122,8 @@ export class CalendarService {
    *  only when the user turns the setting on in Settings. With Google as the
    *  source nothing is shown or spawned: connecting is its own button. */
   async requestAccess(): Promise<CalendarState> {
+    // A grant given now must reach a running recording's next check.
+    this.statusCache = null;
     if (!this.deps.enabled()) return 'off';
     if (this.source() === 'google') return this.status();
     try {
@@ -150,7 +152,10 @@ export class CalendarService {
     const at = Date.now();
     const source = this.source();
     let state: CalendarState;
-    if (opts.cacheStatusMs && this.statusCache && this.statusCache.source === source && at - this.statusCache.at < opts.cacheStatusMs) state = this.statusCache.state;
+    // The cache saves spawning the Mac helper once a minute. Google's state
+    // is read from the stored grant, so it is never cached: connecting
+    // Google mid-recording is seen at the next check, not 10 minutes later.
+    if (source !== 'google' && opts.cacheStatusMs && this.statusCache && this.statusCache.source === source && at - this.statusCache.at < opts.cacheStatusMs) state = this.statusCache.state;
     else {
       state = await this.status();
       this.statusCache = { state, at, source };

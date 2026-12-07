@@ -530,25 +530,33 @@ export class RecordingManager {
       const entry = this.sessions.get(sessionId);
       if (entry && entry.calendarEvent === undefined) entry.calendarEvent = found;
       if (!event) return;
-      try {
-        this.deps.repo.setCalendarEvent(sessionId, event);
-        let title: string | null = null;
-        if (!explicitTitle) {
-          try { title = captureTitle(event.title) ?? null; } catch { title = null; }
-          if (title && !this.deps.repo.setTitleIfUnset(sessionId, title)) title = null;
-        }
-        const live = this.sessions.get(sessionId);
-        if (title && live) {
-          live.input = { ...live.input, title };
-          // Re-announce the current state so windows refresh the live row
-          // (recording.active() now reports the title). Same state, no change.
-          if (live.state === 'starting' || live.state === 'recording' || live.state === 'stopping') {
-            for (const cb of this.listeners.stateChange) cb(sessionId, live.state, CALENDAR_TITLE_REASON);
-          }
-        }
-        this.deps.onCalendarEvent?.({ sessionId, outputPath, event, title });
-      } catch { /* database closed (quitting) or a listener failed: nothing more to do */ }
+      this.applyCalendarEvent(sessionId, outputPath, event, explicitTitle);
     })();
+  }
+
+  /** Keep `event` with the session, as the recording's meeting: its title
+   *  (unless the recording was given one, or already has one) and its
+   *  attendees for naming voices. Used for the event found at the start and
+   *  for one the boundary watcher adopted later. Never throws. */
+  private applyCalendarEvent(sessionId: string, outputPath: string, event: CalendarEventSnapshot, explicitTitle: boolean): void {
+    try {
+      this.deps.repo.setCalendarEvent(sessionId, event);
+      let title: string | null = null;
+      if (!explicitTitle) {
+        try { title = captureTitle(event.title) ?? null; } catch { title = null; }
+        if (title && !this.deps.repo.setTitleIfUnset(sessionId, title)) title = null;
+      }
+      const live = this.sessions.get(sessionId);
+      if (title && live) {
+        live.input = { ...live.input, title };
+        // Re-announce the current state so windows refresh the live row
+        // (recording.active() now reports the title). Same state, no change.
+        if (live.state === 'starting' || live.state === 'recording' || live.state === 'stopping') {
+          for (const cb of this.listeners.stateChange) cb(sessionId, live.state, CALENDAR_TITLE_REASON);
+        }
+      }
+      this.deps.onCalendarEvent?.({ sessionId, outputPath, event, title });
+    } catch { /* database closed (quitting) or a listener failed: nothing more to do */ }
   }
 
   private transition(sessionId: string, state: RecordingState, reason?: string): void {
@@ -791,6 +799,10 @@ export class RecordingManager {
         return lookup ? (now: Date) => lookup(now, { cacheStatusMs: CALENDAR_STATUS_CACHE_MS }) : undefined;
       })(),
       recordingEvent: () => entry.calendarEvent,
+      // An event taken on after the start (Google connected mid-recording,
+      // or Record pressed early) names the recording like one found at the
+      // start. A title given at the start, or set since, is kept.
+      onAdopt: (event) => this.applyCalendarEvent(sessionId, entry.outputPath, event, !!entry.input.title),
       silencePromptActive: () => entry.silence.prompt !== null,
       onPrompt: (prompt) => {
         for (const cb of this.listeners.boundaryPrompt) {
