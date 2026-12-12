@@ -10,21 +10,29 @@ export interface CorrectionTarget {
   groupId: string | null;
   groupName: string | null;
   onReload: () => Promise<void>;
+  notesFirst?: boolean;
   draft?: string;
   onDraft?: (text: string) => void;
 }
 
-function selectedText(root: HTMLElement): string {
+interface SelectionSeed {
+  text: string;
+  offset?: number;
+}
+
+function selectedText(root: HTMLElement): SelectionSeed | null {
   const panel = root.closest('#detail-tabpanel') ?? root.parentElement;
   const editor = panel?.querySelector<HTMLTextAreaElement>('textarea:not(#personal-notes)');
   const selection = window.getSelection();
-  const text =
-    editor && editor.selectionStart !== editor.selectionEnd
-      ? editor.value.slice(editor.selectionStart, editor.selectionEnd)
-      : selection?.anchorNode && panel?.contains(selection.anchorNode)
-        ? selection.toString()
-        : '';
-  return text.trim().length <= 240 ? text.trim().replace(/\s+/g, ' ') : '';
+  const inEditor = editor && editor.selectionStart !== editor.selectionEnd;
+  const raw = inEditor
+    ? editor.value.slice(editor.selectionStart, editor.selectionEnd)
+    : selection?.anchorNode && panel?.contains(selection.anchorNode)
+      ? selection.toString()
+      : '';
+  const text = raw.trim().replace(/\s+/g, ' ');
+  if (!text || text.length > 240) return null;
+  return { text, offset: inEditor ? editor.selectionStart + raw.length - raw.trimStart().length : undefined };
 }
 
 export function TerminologyPanel({
@@ -35,9 +43,9 @@ export function TerminologyPanel({
   disabled?: boolean;
   transcriptFind?: string;
 }): React.JSX.Element {
-  const [initial, setInitial] = useState<string | null>(null);
+  const [initial, setInitial] = useState<SelectionSeed | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const selection = useRef('');
+  const selection = useRef<SelectionSeed | null>(null);
   const search = transcriptFind && transcriptFind.length <= 240 ? transcriptFind : '';
   const blocked = disabled || (!target.version && target.draft === undefined);
   useEffect(() => {
@@ -65,7 +73,7 @@ export function TerminologyPanel({
         return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      setInitial(selectedText(button) || search);
+      setInitial(selectedText(button) ?? { text: search });
     }
     document.addEventListener('keydown', shortcut, true);
     return () => document.removeEventListener('keydown', shortcut, true);
@@ -86,14 +94,19 @@ export function TerminologyPanel({
           selection.current = selectedText(e.currentTarget);
         }}
         onClick={(e) => {
-          setInitial(selection.current || selectedText(e.currentTarget) || search);
-          selection.current = '';
+          setInitial(selection.current ?? selectedText(e.currentTarget) ?? { text: search });
+          selection.current = null;
         }}
       >
         <IconLabel icon="search">Find &amp; Replace</IconLabel>
       </button>
       {!blocked && initial !== null && (
-        <FindReplaceDialog {...target} initial={initial} onClose={() => setInitial(null)} />
+        <FindReplaceDialog
+          {...target}
+          initial={initial.text}
+          initialOffset={initial.offset}
+          onClose={() => setInitial(null)}
+        />
       )}
     </>
   );

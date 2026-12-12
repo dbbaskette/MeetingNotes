@@ -143,20 +143,21 @@ app.whenReady().then(async () => {
   await run(`document.querySelector('[aria-label="Notes mode"] button:nth-child(2)').click()`);
   await until(`!!${draft}`);
   await run(`(() => {
-    const area = ${draft}, at = area.value.indexOf('autumn');
+    const area = ${draft}, at = area.value.lastIndexOf('design');
     area.focus();
     area.setSelectionRange(at,at+6);
     area.dispatchEvent(new KeyboardEvent('keydown',{key:'f',code:'KeyF',metaKey:true,bubbles:true}));
   })()`);
-  await until(`${find}?.value === 'autumn'`);
+  await until(`${find}?.value === 'design'`);
   assert(await run(`document.activeElement === document.querySelector('${replaceField}')`));
-  await setField(replaceField,'fall');
+  await setField(replaceField,'layout');
   await until(`${primary}?.disabled === false`);
   await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',metaKey:true,bubbles:true}))`);
-  await until(`${draft}.value.includes("fall release")`);
+  await until(`${draft}.value.includes("revised layout for feedback")`);
+  assert(await run(`${draft}.value.includes("revised design on Friday")`));
   await until(`document.querySelector('.correction-notice button')?.disabled === false`);
   await run(`document.querySelector('.correction-notice button').click()`);
-  await until(`${draft}.value.includes("autumn release")`);
+  await until(`${draft}.value.includes("revised design for feedback")`);
   await closeFind();
   await run(`document.querySelector('[aria-label="Notes mode"] button').click()`);
   await settle();

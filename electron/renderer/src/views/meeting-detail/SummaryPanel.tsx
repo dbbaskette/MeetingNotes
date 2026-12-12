@@ -134,7 +134,7 @@ export function SummaryPanel({
       {!embedded && tools}
       <SummaryToolbar
         history={embedded ? tools : null}
-        corrections={<TerminologyPanel meetingId={meeting.id} artifact="meeting" version={contentVersion}
+        corrections={<TerminologyPanel notesFirst meetingId={meeting.id} artifact="meeting" version={contentVersion}
           groupId={meeting.groupId} groupName={meeting.groupName} disabled={saving || meeting.status === 'processing'}
           draft={dirty || mode === 'edit' ? draft : undefined} onDraft={onDraft} onReload={onReload}/>}
         mode={mode}

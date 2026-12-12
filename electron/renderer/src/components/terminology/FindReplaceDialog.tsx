@@ -51,8 +51,10 @@ export function FindReplaceDialog({
   draft,
   onDraft,
   initial,
+  initialOffset,
+  notesFirst,
   onClose,
-}: CorrectionTarget & { initial: string; onClose: () => void }) {
+}: CorrectionTarget & { initial: string; initialOffset?: number; onClose: () => void }) {
   const [page, setPage] = useState<Page>('find');
   const [find, setFind] = useState(initial);
   const [replace, setReplace] = useState('');
@@ -60,7 +62,7 @@ export function FindReplaceDialog({
   const [wholeWords, setWholeWords] = useState(true);
   const [scope, setScope] = useState<TermScope>(artifact);
   const [excluded, setExcluded] = useState(new Set<string>());
-  const [position, setPosition] = useState(0);
+  const [position, setPosition] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState<Notice>();
@@ -83,8 +85,13 @@ export function FindReplaceDialog({
   );
   const all = useMemo(() => {
     if (!review || (manual && !source)) return [];
-    return manual ? review.matches.filter((m) => m.before !== replacement) : review.matches;
-  }, [review, manual, source, replacement]);
+    const results = manual ? review.matches.filter((m) => m.before !== replacement) : review.matches;
+    if (!notesFirst || isDraft) return results;
+    return [
+      ...results.filter((m) => m.artifact === 'summary'),
+      ...results.filter((m) => m.artifact !== 'summary'),
+    ];
+  }, [review, manual, source, replacement, notesFirst, isDraft]);
   const matches = useMemo(
     () => (scope === 'meeting' ? all : all.filter((m) => !m.artifact || m.artifact === scope)),
     [scope, all],
@@ -94,7 +101,12 @@ export function FindReplaceDialog({
     [matches, excluded],
   );
   const total = matches.length;
-  const index = Math.min(position, Math.max(0, total - 1));
+  // Retain the selected occurrence until the user navigates or changes the query.
+  const initialIndex =
+    position === undefined && isDraft && initialOffset !== undefined
+      ? matches.findIndex((m) => m.start === initialOffset)
+      : 0;
+  const index = Math.max(0, Math.min(position ?? initialIndex, total - 1));
   const batches = useMemo(() => historyBatches(review?.history ?? []), [review]);
   const notesCount = all.filter((m) => m.artifact === 'summary').length;
   const limited = ['transcript', 'summary'].some(
