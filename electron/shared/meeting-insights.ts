@@ -56,6 +56,15 @@ const topics = (s: string) =>
   );
 // Only exact quotations get a recording timestamp. A paraphrase remains
 // linked to the source meeting without claiming a specific time.
+// Normalize once for a whole document, so rendering several decisions never
+// tokenizes every line again for each bullet.
+export function quoteFinder(lines: Line[]) {
+  const index = lines.map(line=>({seconds:line.seconds,text:' '+words(line.text).join(' ')+' '}));
+  return (source:string)=>{
+    const key=words(source).join(' ');
+    return key ? index.find(line=>line.text.includes(' '+key+' '))?.seconds : undefined;
+  };
+}
 export function quoteTime(lines: Line[], source: string) {
   const key = words(source).join(' ');
   if (!key) return;
@@ -126,6 +135,7 @@ export const formats = [
   'Decisions and commitments',
   'Next meeting agenda',
 ] as const;
+export type DraftKind = 'summary' | 'personal' | (typeof formats)[number];
 export function compose(
   format: (typeof formats)[number],
   title: string,

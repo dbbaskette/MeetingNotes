@@ -468,6 +468,16 @@ export const MIGRATIONS: Migration[] = [
     CREATE TABLE resolved_questions (meeting_id TEXT REFERENCES meetings(id) ON DELETE CASCADE,source TEXT NOT NULL,
       PRIMARY KEY(meeting_id,source));
   ` },
+  // Keep existing recovery copies intact. Each follow-up format has its own local draft.
+  { version: 33, up: `
+    CREATE TABLE followup_drafts (
+      meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      baseline TEXT NOT NULL,
+      body TEXT NOT NULL,
+      PRIMARY KEY(meeting_id, kind)
+    );
+  ` },
 ];
 
 export function runMigrations(db: Database.Database): void {

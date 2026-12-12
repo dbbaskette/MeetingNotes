@@ -154,7 +154,7 @@ export function TranscriptPanel({
           }}/>
         {find&&<button type="button" className="btn-secondary !px-1.5" aria-label="Clear find" title="Clear (Esc)" onClick={()=>{setFind('');findRef.current?.focus();}}><Icon name="x" className="w-3 h-3" /></button>}
         {corrections?.(find)}
-        {find&&<><span role="status" aria-live="polite">{matchIndex !== null && matches.length > 0 && (matchIndex + 1) + ' / '}{matches.length} matches</span><button className="btn-secondary" disabled={!matches.length} onClick={()=>goMatch(-1)}>Previous</button><button className="btn-secondary" disabled={!matches.length} onClick={()=>goMatch(1)}>Next</button></>}
+        {find&&<><span role="status" aria-live="polite">{matchIndex !== null && matches.length > 0 && (matchIndex + 1) + ' / '}{matches.length} {matches.length===1?'match':'matches'}</span><button className="btn-secondary" disabled={!matches.length} onClick={()=>goMatch(-1)}>Previous</button><button className="btn-secondary" disabled={!matches.length} onClick={()=>goMatch(1)}>Next</button></>}
         <button className="btn-secondary" onClick={()=>{void navigator.clipboard.writeText(body).then(()=>toast.show({message:'Transcript copied',durationMs:3000})).catch(error=>toast.show({message:`Could not copy transcript: ${(error as Error).message}`,variant:'error'}));}}>Copy full transcript</button>
         <span className="text-ink-muted">Up / Down moves between transcript rows.</span>
       </div>

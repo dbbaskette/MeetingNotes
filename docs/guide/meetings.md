@@ -10,15 +10,21 @@ Choose **Today** in the Library to check your current and next calendar events i
 
 Open **Prepare next meeting** for a group to compare decisions, see repeated open questions and check unfinished tasks. The decision log and questions start with 25 completed meetings. Load earlier meetings to extend the history. Matching question wording is grouped after punctuation and case normalization. Open the source to jump to an exact recorded quotation when available. A paraphrase opens the saved notes.
 
+## Reading a meeting
+
+In the three-pane Library, completed meetings can show an open task or speaker names below the title. Select a row to read its notes. Standard notes surface decisions and next steps before discussion. Editing, copying and exporting use the original Markdown order. Times beside decisions or tasks link to exact passages when the transcript is available. Select a time to play it.
+
+The compact player includes a seek bar, elapsed time, playback speed, mute and bookmarks. Drag the waveform to move through the recording. When a waveform cannot be generated, the seek bar still works for playable audio.
+
 ## Bookmarks, playback and review
 
 Use **Bookmark** or **⌘⇧B** during recording or playback. Choose Important, Decision, Follow-up, Question or Personal note. **Timeline** below a meeting shows a local audio waveform, speaker colors, timestamps and private annotations. Select a bookmark or chapter to jump to that passage. Chapters are estimated from timed speech, topic vocabulary, pauses and transitions. The timeline still offers transcript navigation when audio cannot be decoded.
 
-Choose **Review** to check uncertain speakers, dictionary matches, and assignments. **Edit** opens a task’s meeting actions for owner and date changes. The decision log starts with decisions found under saved decision headings. Confirm, revise or supersede them and expand History to see earlier versions. Check questions off to resolve them. **Mark reviewed** clears the review queue entry without changing any individual decision status. Close to skip. Reprocessing, task changes and decision revisions reopen review.
+Choose **Review** to check uncertain speakers, dictionary matches, and assignments. **Edit** lets you change a task, owner and due date directly in Review. Choose **Save** to keep the assignment, then **Draft follow-up** to start writing. Review opens beside the notes or underneath them on small windows. The decision log starts with decisions found under saved decision headings. Confirm, revise or supersede them and expand History to see earlier versions. Check questions off to resolve them. **Mark reviewed** clears the review queue entry without changing any individual decision status. Close to skip. Reprocessing, task changes and decision revisions reopen review.
 
 ## Follow-ups and personal notes
 
-**Follow-up** drafts an executive recap, attendee email, Slack or Teams update, decisions and commitments, or next meeting agenda. It uses saved meeting content locally. Edit, choose **Preview**, then **Approve and copy**. Nothing is sent. Copy drafts before leaving the meeting.
+**Follow-up** drafts an executive recap, attendee email, Slack or Teams update, decisions and commitments, or next meeting agenda. It uses saved meeting content locally. Edit, choose **Preview**, then **Approve and copy**. Nothing is sent. Each edited format saves separately on this Mac. Check the save status before leaving. A saved draft survives switching meetings and is included in local library backups. If the meeting changes, use **Reset draft** to replace your edits with a fresh version.
 
 In **My notes**, insert a timestamp while listening and use it to jump back. Select a passage or position the cursor on a line, choose **Make task from selection** and review the text before creating a shared action. Use **Today → Search my private notes** for local, opt-in search of saved personal notes. Personal notes and bookmarks are excluded from AI and shared exports. They are stored in the local library database and included in library backups.
 
@@ -104,7 +110,7 @@ The app keeps recovery drafts for both editors in the local library database. Af
 
 ### Find and replace
 
-1. Select the text you want to fix, then click **Find & Replace** in Notes or Transcript (⌥⌘F). In Notes, ⌘F also opens the dialog. In Transcript, ⌘F finds a place in the recording. Find & Replace picks up that search when no text is selected.
+1. Select the text you want to fix, then click **Find & Replace** in Notes or Transcript (⌥⌘F). On wide windows, matches open beside the meeting. Choose **Center window** to expand the correction dialog or **Side by side** to see the source. In Notes, ⌘F also opens the dialog. In Transcript, ⌘F finds a place in the recording. Find & Replace picks up that search when no text is selected.
 2. Type the corrected wording in **Replace with**. Each field accepts a single line of up to 240 characters. You can search without entering a replacement. Check **Delete matches** to explicitly remove text. History can search past corrections and **Use again** reopens one. Use **Match case** for exact capitalization or turn off **Whole words** to match part of a word.
 3. Choose **Both**, **Notes**, or **Transcript**. The counts reflect matches that would change. Check the highlighted words in context. Enter and Shift+Enter move between matches while typing.
 4. Choose **Replace this** (⌘Enter) for the highlighted match or **Replace all** for the entire scope. Uncheck any occurrences to skip them and choose **Replace selected**. For a single match, choose **Replace**.

@@ -170,16 +170,21 @@ export class ActionItemsRepo {
   }
 
   /** Scoped summary aggregation; bind at most 900 IDs per statement. */
-  countsForMeetings(meetingIds: string[]): Map<string, number> {
+  countsForMeetings(meetingIds: string[], previews?: Map<string, string>): Map<string, number> {
     const ids = [...new Set(meetingIds)];
     const out = new Map<string, number>();
     for (let i = 0; i < ids.length; i += 900) {
       const chunk = ids.slice(i, i + 900);
       const rows = this.db.prepare(`
-        SELECT meeting_id, COUNT(*) AS n FROM action_items
+        SELECT meeting_id, COUNT(*) AS n,
+          MIN(CASE WHEN status='open' THEN substr(trim(text),1,160) END) AS preview
+        FROM action_items
         WHERE meeting_id IN (${chunk.map(() => '?').join(',')}) GROUP BY meeting_id
-      `).all(...chunk) as { meeting_id: string; n: number }[];
-      for (const r of rows) out.set(r.meeting_id, r.n);
+      `).all(...chunk) as { meeting_id: string; n: number; preview: string | null }[];
+      for (const r of rows) {
+        out.set(r.meeting_id, r.n);
+        if (r.preview) previews?.set(r.meeting_id, r.preview);
+      }
     }
     return out;
   }

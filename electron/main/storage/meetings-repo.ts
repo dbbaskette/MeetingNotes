@@ -1,3 +1,4 @@
+import type { DraftKind } from '../../shared/meeting-insights.js';
 import { JournalRepo } from './journal-repo.js';
 import type Database from 'better-sqlite3';
 import { meetingInstant } from '../lib/meeting-instant.js';
@@ -211,13 +212,14 @@ export class MeetingsRepo {
   }
 
   drafts(id:string) {
-    const rows=this.db.prepare('SELECT kind,baseline,body FROM note_drafts WHERE meeting_id=?').all(id) as {kind:string;baseline:string;body:string}[];
+    const rows=this.db.prepare('SELECT kind,baseline,body FROM note_drafts WHERE meeting_id=? UNION ALL SELECT kind,baseline,body FROM followup_drafts WHERE meeting_id=?').all(id,id) as {kind:string;baseline:string;body:string}[];
     return Object.fromEntries(rows.map(row=>[row.kind,row]));
   }
 
-  saveDraft(id:string,kind:'summary'|'personal',draft:{baseline:string;body:string}|null) {
-    if(!draft)return this.db.prepare('DELETE FROM note_drafts WHERE meeting_id=? AND kind=?').run(id,kind).changes;
-    return this.db.prepare(`INSERT INTO note_drafts(meeting_id,kind,baseline,body)
+  saveDraft(id:string,kind:DraftKind,draft:{baseline:string;body:string}|null) {
+    const table = kind === 'summary' || kind === 'personal' ? 'note_drafts' : 'followup_drafts';
+    if(!draft)return this.db.prepare(`DELETE FROM ${table} WHERE meeting_id=? AND kind=?`).run(id,kind).changes;
+    return this.db.prepare(`INSERT INTO ${table}(meeting_id,kind,baseline,body)
       SELECT id,?,?,? FROM meetings WHERE id=? AND deleted_at IS NULL
       ON CONFLICT(meeting_id,kind) DO UPDATE SET body=excluded.body,baseline=excluded.baseline`)
       .run(kind,draft.baseline,draft.body,id).changes;

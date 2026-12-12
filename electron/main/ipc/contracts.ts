@@ -96,6 +96,7 @@ export const MeetingSummarySchema = z.object({
   errorMessage: z.string().nullable(),
   unidentifiedCount: z.number(),
   actionItemsCount: z.number(),
+  preview: z.string().optional(),
   /** Learned estimate (ms) for the meeting's CURRENT stage, or null on a cold
    *  start / non-work stage. The renderer shows it next to elapsed time
    *  ("summarize — 1m 40s · ~3m"). Median of recent same-size samples on this

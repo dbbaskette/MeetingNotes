@@ -99,7 +99,7 @@ export function CenterPane({
           clock={playbackClock} onSeek={onSeek} onReload={onReload} active={tab === 'personal'} onDirty={onPersonalDirty} />
         {tab === 'summary' && (
           <ErrorBoundary scope="detail:notes" label="Notes" variant="panel" resetKey={meeting.id}>
-          <SummaryPanel embedded={embedded}
+          <SummaryPanel embedded={embedded} onSeek={onSeek}
             key={meeting.id}
             meeting={meeting}
             onReload={onReload}

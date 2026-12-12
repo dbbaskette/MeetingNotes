@@ -98,6 +98,14 @@ export function useMeetingDetail({ id, seekSeconds, embedded }: { id: string; se
       if (nextFrame !== undefined) cancelAnimationFrame(nextFrame);
     };
   }, [artifacts, id, shell?.id]);
+  // Wait for a settled selection before matching saved decisions with exact
+  // transcript passages. Do not block first paint or load audio for this.
+  useEffect(() => {
+    if (shell?.id!==id || shell.status!=='done' || tab!=='summary' ||
+        !/^## (?:decisions|key decisions|decisions made|next steps|action items|follow[- ]ups)\s*$/im.test(shell.summaryMd??'')) return;
+    const timer=setTimeout(()=>{void artifacts.request(id,'transcript')},1200);
+    return ()=>clearTimeout(timer);
+  }, [artifacts,id,shell?.id,shell?.status,shell?.summaryMd,tab]);
   // Provenance jump (#provenance): when the user clicks "Show source" on an
   // action item, we switch to the Summary tab and ask SummaryPanel to
   // highlight the bullet whose text matches `quote`. `nonce` lets re-clicking

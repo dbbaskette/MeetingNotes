@@ -1,3 +1,4 @@
+import { formats } from '../../shared/meeting-insights.js';
 // electron/main/ipc/channel-schemas.ts
 //
 // One argument schema per invokable IPC channel (#256). `validateIpc` wraps
@@ -100,7 +101,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.journalWave]:z.tuple([Id]),
   [C.journalRecent]:z.tuple([Id.nullable(),z.number().int().min(0).max(1000000)]),
   [C.journalPrivate]:z.tuple([z.string().trim().min(1).max(200)]),
-  [C.meetingsSaveDraft]: z.tuple([Id,z.enum(['summary','personal']),z.object({baseline:Document,body:Document}).nullable()]),
+  [C.meetingsSaveDraft]: z.tuple([Id,z.enum(['summary','personal',...formats]),z.object({baseline:Document,body:Document}).nullable()]),
   [C.meetingsImportDropped]: z.tuple([handlerValidated]),
   [C.transcriptExport]: z.tuple([TranscriptExportInput]),
   [C.trashList]: none,

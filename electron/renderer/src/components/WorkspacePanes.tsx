@@ -41,7 +41,7 @@ export function useWorkspacePanes(detailId: string | undefined) {
   const sidebarMax = Math.min(320, windowWidth - 840);
   const sidebar = clamp(widths.sidebar ?? Math.min(234, windowWidth * 0.158), 168, sidebarMax);
   const listMax = Math.min(600, windowWidth - sidebar - 528);
-  const list = clamp(widths.list ?? Math.min(410, windowWidth * 0.284), 312, listMax);
+  const list = clamp(widths.list ?? Math.min(380, windowWidth * 0.255), 312, listMax);
   const style = { '--sidebar-size': sidebar + 'px', '--list-size': list + 'px' } as CSSProperties;
   const resize = (pane: Pane, size?: number) => setWidths((old) => ({ ...old, [pane]: size }));
   return {

@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { ActionItemEditor } from '../MeetingActionsPanel';
+import { useState, useEffect, useMemo } from 'react';
 import { api } from '../../ipc/client';
-import { sections, decisionList, stamp, quoteTime } from '../../../../shared/meeting-insights';
+import { sections, decisionList, stamp, quoteFinder } from '../../../../shared/meeting-insights';
 import type { Journal, JournalEdit, DecisionEvent } from '../../../../shared/journal';
 import type { MeetingDetail } from './types';
 import type { TranscriptLine } from '../../lib/transcript-lines';
@@ -113,6 +114,8 @@ export function ReviewMeeting({
   change,
   lines,
   jump,
+  onReload,
+  onDraft,
   open,
 }: {
   meeting: MeetingDetail;
@@ -120,8 +123,11 @@ export function ReviewMeeting({
   change: Change;
   lines: TranscriptLine[];
   jump: (s: number) => void;
-  open: (target: 'actions' | 'speakers' | 'summary') => void;
+  onReload: () => Promise<void>;
+  onDraft: () => void;
+  open: (target: 'speakers' | 'summary') => void;
 }) {
+  const [editingTask, setEditingTask] = useState<string | null>(null);
   const [matches, setMatches] = useState<number | null>(null);
   const [custom, setCustom] = useState('');
   const [notice, setNotice] = useState('');
@@ -139,6 +145,7 @@ export function ReviewMeeting({
       active = false;
     };
   }, [m.id]);
+  const locate = useMemo(() => quoteFinder(lines), [lines]);
   const voices = m.speakers.filter(
     (s) => s.needsReview ?? (!s.displayName || s.state === 'probable' || s.state === 'unknown'),
   );
@@ -149,7 +156,9 @@ export function ReviewMeeting({
   return (
     <>
       <p className="mn-help">
-        Review is optional. Use the saved notes to verify decisions and check assignments before you finish.
+        {missing.length
+          ? `${missing.length} ${missing.length === 1 ? 'task needs' : 'tasks need'} an owner or due date.`
+          : 'Check the decisions and commitments against your notes.'}
       </p>
       {voices.length > 0 && (
         <button className="mn-line w-full mn-link" onClick={() => open('speakers')}>
@@ -167,18 +176,41 @@ export function ReviewMeeting({
       {tasks.length > 0 && (
         <>
           <h3>Commitments · {tasks.length}</h3>
-          {tasks.map((t) => (
-            <button className="mn-line w-full mn-link" key={t.id} onClick={() => open('actions')}>
-              <span className="flex-1">
-                {t.text}
-                <small>
-                  {t.ownerName || 'Needs owner'} · {t.dueDate || 'No deadline'}
-                </small>
-              </span>
-              Edit →
-            </button>
-          ))}
-          {missing.length > 0 && <p className="mn-help">{missing.length} missing an owner or deadline</p>}
+          {tasks.map((t) => {
+            const seconds = locate(t.sourceQuote || t.text);
+            return editingTask === t.id ? (
+              <ActionItemEditor
+                key={t.id}
+                initial={t}
+                onCancel={() => setEditingTask(null)}
+                onSaved={async () => {
+                  await onReload();
+                  setEditingTask(null);
+                }}
+              />
+            ) : (
+              <div className="mn-line" key={t.id}>
+                <button className="mn-link flex-1" onClick={() => setEditingTask(t.id)}>
+                  {t.text}
+                  <small>
+                    {t.ownerName || 'Needs owner'} · {t.dueDate || 'No deadline'}
+                  </small>
+                </button>
+                {seconds !== undefined && (
+                  <button className="mn-link" onClick={() => jump(seconds)} title="Listen to source">
+                    {stamp(seconds)}
+                  </button>
+                )}
+                <button
+                  className="btn-secondary"
+                  aria-label={'Edit ' + t.text}
+                  onClick={() => setEditingTask(t.id)}
+                >
+                  Edit
+                </button>
+              </div>
+            );
+          })}
         </>
       )}
       <h3>Decision log</h3>
@@ -188,7 +220,7 @@ export function ReviewMeeting({
           entry={e}
           history={journal.history.filter((h) => h.source === e.source)}
           change={change}
-          seconds={quoteTime(lines, e.source)}
+          seconds={locate(e.source)}
           jump={jump}
         />
       ))}
@@ -251,9 +283,13 @@ export function ReviewMeeting({
         </span>
         <button
           className={journal.reviewed ? 'btn-secondary' : 'btn-primary'}
+          disabled={!!editingTask}
           onClick={() => void change({ op: 'review', value: !journal.reviewed })}
         >
           {journal.reviewed ? 'Reopen review' : 'Mark reviewed'}
+        </button>
+        <button className="btn-secondary" disabled={!!editingTask} onClick={onDraft}>
+          Draft follow-up
         </button>
       </div>
     </>

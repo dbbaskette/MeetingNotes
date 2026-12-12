@@ -9,9 +9,8 @@ import { MeetingTools } from './meeting-detail/MeetingTools';
 import { MeetingRowMenu } from '../components/MeetingRowMenu';
 import { MoveToGroupDialog } from '../components/MoveToGroupDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { Icon, IconLabel } from '../components/icons';
-import { fmtPlaybackRate, SKIP_SECONDS } from '../lib/audio-controls';
-import { toFileUrl } from '../lib/file-url';
+import { IconLabel } from '../components/icons';
+import { RecordingPlayer } from './meeting-detail/RecordingPlayer';
 import { primaryProcessingStatus } from '../../../shared/processing-recovery';
 import { useMeetingDetail } from './meeting-detail/hooks/useMeetingDetail';
 import { EditableTitle } from './meeting-detail/EditableTitle';
@@ -63,7 +62,9 @@ export function MeetingDetailView({
     m, problem, setProblem, moveGroupOpen, setMoveGroupOpen, artifacts, transcript, speakerReview,
     tab, setTab, railOpen, toggleRail, provenance, showSource, playback, notes, reload, retrySpeakerReview,
   } = useMeetingDetail({ id, seekSeconds, embedded });
-  const { audioRef, playbackClock, onTimeUpdate, seekRevision, seekTo, rate, cycleRate, applyRate, skipBy } = playback;
+  const { playbackClock, seekRevision, seekTo } = playback;
+  const [dock,setDock]=useState<HTMLDivElement|null>(null);
+  const [actions,setActions]=useState<HTMLDivElement|null>(null);
   const {
     summaryMode, setSummaryMode, summaryDraft, setSummaryDraft, summarySaved, setSummarySaved,
     discardOpen, settleDiscard,
@@ -107,7 +108,8 @@ export function MeetingDetailView({
     // then internally splits into [pinned header] / [scrollable grid] /
     // [pinned audio]. Title bar, stage timeline, and parked-banner stay
     // on screen while the user reads a long summary or transcript.
-    <div data-embedded={embedded} className="detail-view max-w-6xl mx-auto my-6 h-[calc(100%-3rem)] bg-surface rounded-xl shadow-pop border border-surface-border overflow-hidden flex flex-col">
+    <div data-embedded={embedded} className="detail-view max-w-6xl mx-auto my-6 h-[calc(100%-3rem)] bg-surface rounded-xl shadow-pop border border-surface-border overflow-hidden flex">
+      <div className="reader-body flex flex-col min-w-0 flex-1">
       <div className="app-chrome detail-chrome shrink-0 flex items-center gap-3 px-5 py-3 border-b border-surface-border">
         {/* onBack (App's history goBack) consults the unsaved-edits guard
             itself — do NOT guard again here, or a dirty summary would
@@ -129,7 +131,7 @@ export function MeetingDetailView({
             <path d={focused?'M2 7h5V2m6 0v5h5M2 13h5v5m6 0v-5h5':'M2 7V2h5m6 0h5v5M2 13v5h5m6 0h5v-5'}/>
           </svg>{focused?'Show Library':'Focus'}</button>}
         <div className="flex-1 min-w-0 text-center px-2">
-          {!embedded && <EditableTitle id={m.id} title={m.title} onRenamed={() => void reload()} />}
+
           <button type="button" title={`Change group (currently ${m.groupName ?? 'Ungrouped'})`}
             aria-label={`Change group for ${m.title} (currently ${m.groupName ?? 'Ungrouped'})`}
             onClick={() => setMoveGroupOpen(true)}
@@ -137,12 +139,13 @@ export function MeetingDetailView({
             <svg viewBox="0 0 20 20" className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M2 5h6l2 2h8v9H2z" /></svg>
             <span className="truncate">{m.groupName ?? 'Add to group'}</span>
           </button>
-          {!embedded && meetingWhen(m) && <span className="ml-2 text-[11px] text-ink-muted">{meetingWhen(m)}</span>}
+
         </div>
         {/* Actions menu: rename/delete from the detail view. When the user
             deletes from here, route back to Library since the detail we're
             viewing no longer exists. */}
         <div className="relative flex items-center justify-end gap-2 shrink-0">
+          <div className="reader-actions" ref={setActions} />
           <ProcessingMenu meeting={m} onReload={reload} />
           <button
             type="button"
@@ -193,7 +196,7 @@ export function MeetingDetailView({
         <SplitBanner meeting={m} onReview={() => setSplitOpen(true)} />
       </div>
 
-      {(!embedded || m.status !== 'done') && <div className="shrink-0">
+      {m.status !== 'done' && <div className="shrink-0">
         <StageTimeline meeting={m} />
       </div>}
 
@@ -221,23 +224,23 @@ export function MeetingDetailView({
               scrollbars on narrow widths. */}
       <div className={`relative grid grid-cols-1 ${railOpen && !embedded ? 'lg:grid-cols-[minmax(0,1fr)_260px]' : ''} flex-1 min-h-0 overflow-y-auto lg:overflow-hidden`}>
         <div className="meeting-reader order-1 lg:order-none min-w-0 lg:overflow-y-auto">
-          {embedded && <header className="reader-heading">
-            <div className="text-xs text-ink-muted">{meetingWhen(m)}</div>
+          <header className="reader-heading">
             <h1><EditableTitle id={m.id} title={m.title} onRenamed={() => void reload()} /></h1>
-            {m.speakers.length > 0 && <button className="reader-voices" onClick={toggleRail} title="Review speakers">
+            <div className="reader-meta">{m.speakers.length > 0 && <button className="reader-voices" onClick={toggleRail} title="Review speakers">
               {m.speakers.slice(0, 4).map(sp => <span aria-hidden key={sp.localLabel}>{(sp.displayName || sp.localLabel).slice(0, 1).toUpperCase()}</span>)}
               <span className="truncate">{m.speakers.map(sp => sp.displayName || sp.localLabel).join(', ')}</span>
             </button>}
-          </header>}
+            <span>{meetingWhen(m)}</span></div>
+          </header>
           {/* Ask about this meeting (#254): above the tabs, in the notes
               column, so it scrolls away with the content instead of taking
               pinned height; a transcript source seeks the footer player. */}
-          {canAskMeeting(m) && (embedded ?
+          {canAskMeeting(m) && (
             <details className="reader-ask"><summary>Ask about this meeting</summary>
               <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />
-            </details> : <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />)}
+            </details>)}
           {(notes.backupError || (notes.recovered && tab==='summary')) && <p className="px-5 py-2 text-sm text-status-warnText" role="status">{notes.backupError || 'Recovered your unsaved draft. Review it before saving.'}</p>}
-          <CenterPane marks={marks} embedded={embedded}
+          <CenterPane marks={marks} embedded={true}
             meeting={m}
             onPersonalDirty={notes.setPersonalDirty}
             tab={tab}
@@ -266,48 +269,10 @@ export function MeetingDetailView({
           CenterPane so it stays visible while the user reads the summary
           OR transcript — no more "switch tabs to play". Click-to-seek on
           transcript lines pipes through `seekTo` to this element. */}
-      <MeetingTools onMarks={setMarks} showReview={target==='review'} key={id} meeting={m} clock={playbackClock} onSeek={seekTo} onTab={setTab}
+      <MeetingTools dock={dock} actions={actions} onReload={reload} player={<RecordingPlayer meeting={m} marks={marks} playback={playback}/>} onMarks={setMarks} showReview={target==='review'} key={id} meeting={m} clock={playbackClock} onSeek={seekTo} onTab={setTab}
         onSpeakers={()=>{if(!railOpen)toggleRail();}} loadTranscript={loadTranscript}/>
-      <div className="audio-chrome shrink-0 bg-surface-sunken border-t border-surface-border px-5 py-3 flex items-center gap-2">
-        {/* Transport controls (#A3). Keyboard: Space play/pause, ←/→ ∓/±15s. */}
-        <button
-          type="button"
-          onClick={() => skipBy(-SKIP_SECONDS)}
-          title="Back 15 seconds (←)"
-          aria-label="Back 15 seconds"
-          className="shrink-0 text-xs font-semibold text-ink-muted hover:text-ink bg-surface border border-surface-border rounded-lg px-2.5 py-1.5 tabular-nums transition inline-flex items-center gap-1"
-        >
-          <Icon name="rotate-ccw" className="w-3 h-3" />
-          15s
-        </button>
-        <button
-          type="button"
-          onClick={() => skipBy(SKIP_SECONDS)}
-          title="Forward 15 seconds (→)"
-          aria-label="Forward 15 seconds"
-          className="shrink-0 text-xs font-semibold text-ink-muted hover:text-ink bg-surface border border-surface-border rounded-lg px-2.5 py-1.5 tabular-nums transition inline-flex items-center gap-1"
-        >
-          15s
-          <Icon name="rotate-cw" className="w-3 h-3" />
-        </button>
-        <button
-          type="button"
-          onClick={cycleRate}
-          title="Playback speed — click to cycle"
-          aria-label={`Playback speed ${fmtPlaybackRate(rate)} — click to cycle`}
-          className="shrink-0 min-w-[3.75rem] text-xs font-semibold text-ink-muted hover:text-ink bg-surface border border-surface-border rounded-lg px-2.5 py-1.5 tabular-nums transition"
-        >
-          {fmtPlaybackRate(rate)}
-        </button>
-        <audio
-          ref={audioRef}
-          controls
-          src={toFileUrl(m.audioPath)}
-          onTimeUpdate={onTimeUpdate}
-          onLoadedMetadata={applyRate}
-          className="flex-1 min-w-0"
-        />
       </div>
+      <div className="reader-dock" ref={setDock} />
 
       {/* Unsaved-summary discard confirmation (#192). Opened by the async
           unsaved-edits guard registered above; resolves the pending
