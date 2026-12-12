@@ -1,0 +1,24 @@
+{
+  "blockingSeverities": ["high", "critical"],
+  "knownDeprecations": {
+    "boolean@3.2.0": "electron-builder downloader proxy stack",
+    "rimraf@2.6.3": "electron-winstaller temporary files"
+  },
+  "reviewedLicenses": [
+    "CC0-1.0", "MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0",
+    "BlueOak-1.0.0", "Python-2.0", "CC-BY-4.0", "MPL-2.0",
+    "WTFPL OR ISC", "WTFPL", "0BSD", "(MIT OR CC0-1.0)", "(WTFPL OR MIT)"
+  ],
+  "swift": {
+    "argmax-oss-swift": {
+      "location": "https://github.com/argmaxinc/argmax-oss-swift.git",
+      "license": "MIT",
+      "linked": true
+    },
+    "swift-argument-parser": {
+      "location": "https://github.com/apple/swift-argument-parser.git",
+      "license": "Apache-2.0",
+      "linked": false
+    }
+  }
+}

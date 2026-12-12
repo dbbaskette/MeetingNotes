@@ -46,6 +46,19 @@ run_check source-launch bash scripts/ci/source-smoke.sh
 run_check main-types npx tsc --noEmit -p tsconfig.node.json
 # README and guides: links resolve and version/Electron badges match the code.
 run_check docs node scripts/ci/check-docs.mjs
+if [[ "$test_mode" != renderer ]]; then
+  run_check supply-chain-tests npm run test:supply-chain
+  report_args=(--out "$results_root/supply-chain" --guest)
+  if [[ "$test_mode" == full && -f "$source_root/.ci-package-fixture/manifest.json" ]]; then
+    package_commit="$(node -p 'require(process.argv[1]).sourceCommit' "$source_root/.ci-package-fixture/manifest.json")"
+    [[ "$package_commit" == "$(git_source rev-parse HEAD)" ]] || { printf 'Stale package payload\n' >&2; exit 1; }
+    report_args+=(--app "$source_root/.ci-package-fixture/MeetingNotes.app")
+  fi
+  dirty=0
+  if [[ -n "$(git_source status --porcelain --untracked-files=no)" ]]; then dirty=1; fi
+  run_check supply-chain env MN_SOURCE_COMMIT="$(git_source rev-parse HEAD)" MN_SOURCE_TREE="$(git_source rev-parse 'HEAD^{tree}')" MN_SOURCE_DIRTY="$dirty" \
+    node scripts/supply-chain/report.mjs "${report_args[@]}"
+fi
 # Whole repository, zero warnings: new lint debt anywhere fails the run.
 run_check lint npm run lint
 if [[ "$test_mode" == quick ]]; then

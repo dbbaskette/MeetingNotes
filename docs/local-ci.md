@@ -9,7 +9,7 @@ Three tiers share one guest script:
 
 | Command | Runs | Commit status |
 | --- | --- | --- |
-| `bash scripts/ci/tart-macos.sh --quick` | Clean install, native build, full Vitest suite, type checks, production build, whole-repository lint | `tart-ci/quick` |
+| `bash scripts/ci/tart-macos.sh --quick` | Clean install, native build, full Vitest suite, type checks, production build, dependency checks, whole-repository lint | `tart-ci/quick` |
 | `bash scripts/ci/tart-macos.sh` | Everything in quick, plus the audio helper, Browse benchmark, renderer fixtures and (when a payload is present) the packaged app | `tart-ci` |
 | `bash scripts/ci/tart-macos.sh --renderer-only` | Renderer fixtures only | none |
 
@@ -18,6 +18,10 @@ commit status for the tested commit, so a pull request shows which commit last
 passed. Nothing is posted for `--dry-run`, `--renderer-only`, `--no-status`, or
 when tracked files have uncommitted changes. Posting needs the commit pushed
 and `gh` signed in; a failure to post never changes the run's exit code.
+
+Quick and full runs execute `npm run test:supply-chain` and retain [dependency reports](guide/development.md#packaging-dependency-checks) in the results directory under `supply-chain/`. Full runs with a package fixture also inspect the app. The checks need network access to the npm registry for updates and audits and to OSV for the reviewed public Swift commit IDs. No meeting or model data is needed.
+
+Missing or invalid scan results, inventory mismatches, high or critical npm findings, any Swift advisory, unknown licenses and new deprecations fail verification. Direct updates are informational. Two known build-tool deprecations are allowed only for their exact development versions. Review any changes to `scripts/supply-chain/policy.json` alongside the dependency changes.
 
 Vitest runs under Electron's own Node (`npm test`), so `better-sqlite3` is
 built once, for Electron, and never rebuilt for system Node. Lint covers the
