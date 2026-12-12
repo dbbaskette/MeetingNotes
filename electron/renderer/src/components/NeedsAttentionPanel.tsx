@@ -69,6 +69,8 @@ export function NeedsAttentionPanel({
     saveAttentionCollapsed(next);
   };
   const total = allGroups.reduce((n, group) => n + group.items.length, 0) + (sync?.count ?? 0);
+  const digest = [attentionSummary(allGroups.map(group => ({ label: group.label, totalCount: group.items.length }))),
+    sync ? 'Obsidian sync' : ''].filter(Boolean).join(' · ');
   const recoveryById = new Map(recovery.map((item) => [item.id, item]));
   async function primaryAction(kind: string, id: string): Promise<void> {
     if (busy) return;
@@ -87,8 +89,8 @@ export function NeedsAttentionPanel({
   return (
     <section className="shrink-0 mb-5 rounded-xl border border-status-warn/30 bg-status-warnBg/40 overflow-hidden">
       <div className={`flex items-center gap-2 px-4 py-3 ${collapsed ? '' : 'border-b border-status-warn/20'}`}>
-        <h2 className="min-w-0 text-sm font-semibold text-ink">
-          <button type="button" aria-expanded={!collapsed} aria-controls="attention-body" onClick={toggleCollapsed}
+        <h2 className="shrink-0 text-sm font-semibold text-ink">
+          <button type="button" aria-expanded={!collapsed} aria-controls="attention-body" title={collapsed ? digest : undefined} onClick={toggleCollapsed}
             className="flex min-w-0 items-center gap-2 rounded-md -mx-1 px-1 py-0.5 hover:bg-status-warn/10">
             <svg viewBox="0 0 16 16" aria-hidden="true" className={`w-3 h-3 shrink-0 text-ink-muted transition-transform ${collapsed ? '' : 'rotate-90'}`}
               fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 4l4 4-4 4" /></svg>
@@ -98,7 +100,7 @@ export function NeedsAttentionPanel({
           </button>
         </h2>
         {collapsed
-          ? <span className="min-w-0 truncate text-xs text-ink-muted">{[attentionSummary(allGroups.map(group => ({ label: group.label, totalCount: group.items.length }))), sync ? 'Obsidian sync' : ''].filter(Boolean).join(' · ')}</span>
+          ? <span className={compact ? 'sr-only' : 'min-w-0 truncate text-xs text-ink-muted'}>{digest}</span>
           : <button type="button" aria-expanded={expanded} aria-controls="attention-items" className="ml-auto text-xs font-semibold underline"
             onClick={() => { setExpanded(!expanded); setLimits({}); }}>{expanded ? 'Show compact inbox' : 'View all'}</button>}
       </div>
