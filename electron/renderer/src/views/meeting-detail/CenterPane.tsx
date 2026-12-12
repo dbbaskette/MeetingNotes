@@ -9,21 +9,24 @@ import type { DetailArtifactState } from '../../lib/detail-artifacts';
 import { ActionItemsPanel } from '../MeetingActionsPanel';
 import { TranscriptPanel } from '../MeetingTranscriptPanel';
 import { ArtifactFeedback } from './ArtifactFeedback';
+import { PersonalNotes } from './PersonalNotes';
 import { SummaryPanel } from './SummaryPanel';
 import { useContentVersion } from './hooks/useContentVersion';
 import type { MeetingDetail, SummaryMode, Tab } from './types';
 
-const DETAIL_TABS = ['summary', 'transcript', 'actions'] as const;
+const DETAIL_TABS = ['summary', 'transcript', 'actions', 'personal'] as const;
 // The first tab holds what every other surface (banners, history, menus,
 // the Library) calls "Notes"; it used to be the one place saying "Summary".
-const TAB_LABELS: Record<typeof DETAIL_TABS[number], string> = { summary: 'Notes', transcript: 'Transcript', actions: 'Actions' };
+const TAB_LABELS: Record<typeof DETAIL_TABS[number], string> = { summary: 'Notes', transcript: 'Transcript', actions: 'Actions', personal: 'My notes' };
 
 export function CenterPane({
-  meeting, tab, onTab, playbackClock, seekRevision, onSeek, onReload, onShowSource, provenance,
+  embedded, meeting, onPersonalDirty, tab, onTab, playbackClock, seekRevision, onSeek, onReload, onShowSource, provenance,
   summaryMode, onSummaryMode, summaryDraft, onSummaryDraft, summarySaved, onSummaryBaseline,
   transcriptState, onRetryTranscript,
 }: {
+  embedded?: boolean;
   meeting: MeetingDetail;
+  onPersonalDirty: (dirty: boolean) => void;
   tab: Tab;
   onTab: (t: Tab) => void;
   playbackClock: PlaybackClock;
@@ -42,7 +45,7 @@ export function CenterPane({
   onSummaryBaseline: (v: string) => void;
   transcriptState: DetailArtifactState<unknown>;
   onRetryTranscript: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const showRaw = meeting.transcriptMd === null && meeting.rawTranscriptText !== null;
   const contentVersion = useContentVersion(meeting.transcriptMd, meeting.summaryMd);
   const openActionCount = meeting.actionItems.filter((item) => item.status !== 'done').length;
@@ -90,9 +93,11 @@ export function CenterPane({
         ))}
       </div>
       <div id="detail-tabpanel" role="tabpanel" aria-labelledby={`detail-tab-${tab}`} className="p-5">
+        <PersonalNotes key={meeting.id} meetingId={meeting.id} recovery={meeting.drafts?.personal} initialText={meeting.personalNotes ?? ''}
+          active={tab === 'personal'} onDirty={onPersonalDirty} />
         {tab === 'summary' && (
           <ErrorBoundary scope="detail:notes" label="Notes" variant="panel" resetKey={meeting.id}>
-          <SummaryPanel
+          <SummaryPanel embedded={embedded}
             key={meeting.id}
             meeting={meeting}
             onReload={onReload}
@@ -109,9 +114,13 @@ export function CenterPane({
         {tab === 'transcript' && (
           <ErrorBoundary scope="detail:transcript" label="The transcript" variant="panel" resetKey={meeting.id}>
             <ArtifactFeedback label="transcript" state={transcriptState} onRetry={onRetryTranscript} />
-            {meeting.transcriptMd && <TerminologyPanel key={`terms-${meeting.id}`} meetingId={meeting.id} artifact="meeting" version={contentVersion}
-              groupId={meeting.groupId} groupName={meeting.groupName} disabled={meeting.status === 'processing' || summaryDraft !== summarySaved || summaryMode === 'edit'} onReload={onReload}/>}
             {transcriptState.data !== undefined && <PlaybackTranscriptPanel
+              corrections={find => meeting.transcriptMd && <>
+                <TerminologyPanel meetingId={meeting.id} artifact="meeting" version={contentVersion} transcriptFind={find} transcriptText={meeting.transcriptMd}
+                  groupId={meeting.groupId} groupName={meeting.groupName}
+                  disabled={meeting.status === 'processing' || summaryDraft !== summarySaved} onReload={onReload}/>
+                {summaryDraft !== summarySaved && <span className="text-xs text-ink-muted">Save or revert your Notes draft to replace transcript text.</span>}
+              </>}
               seekRevision={seekRevision}
               meeting={meeting}
               showRaw={showRaw}
@@ -128,7 +137,7 @@ export function CenterPane({
 
 /** The one subscriber to the playback clock: a tick re-renders this wrapper
  *  and the transcript, nothing above them. */
-function PlaybackTranscriptPanel({ clock, ...rest }: Omit<Parameters<typeof TranscriptPanel>[0], 'currentTime'> & { clock: PlaybackClock }): JSX.Element {
+function PlaybackTranscriptPanel({ clock, ...rest }: Omit<Parameters<typeof TranscriptPanel>[0], 'currentTime'> & { clock: PlaybackClock }): React.JSX.Element {
   return <TranscriptPanel {...rest} currentTime={usePlaybackTime(clock)} />;
 }
 

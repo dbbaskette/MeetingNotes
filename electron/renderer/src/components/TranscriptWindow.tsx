@@ -19,7 +19,6 @@ export function TranscriptWindow({
   estimate,
   renderRow,
   active,
-  follow,
   jump,
   seekRevision = 0,
   contentRevision,
@@ -28,11 +27,10 @@ export function TranscriptWindow({
   estimate: (i: number) => number;
   renderRow: (i: number) => ReactNode;
   active: number;
-  follow: () => boolean;
   jump: { index: number; nonce: number } | null;
   seekRevision?: number;
   contentRevision?: string;
-}): JSX.Element {
+}): React.JSX.Element {
   const root = useRef<HTMLDivElement>(null),
     cache = useRef(new Map<number, number>()),
     scroll = useRef<HTMLElement | null>(null);
@@ -127,10 +125,8 @@ export function TranscriptWindow({
     },
     [count, measure],
   );
-  const latestFollow = useRef(follow);
-  latestFollow.current = follow;
   useEffect(() => {
-    if (active >= 0 && Date.now() >= manualUntil.current && latestFollow.current()) go(active);
+    if (active >= 0 && Date.now() >= manualUntil.current) go(active);
   }, [active, go]);
   useEffect(() => {
     if (seekRevision !== handledSeek.current) {
@@ -262,7 +258,7 @@ function MeasuredTranscriptRow({
   onFocus: () => void;
   onBlur: () => void;
   onArrow: (i: number) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;

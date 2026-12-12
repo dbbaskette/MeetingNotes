@@ -24,7 +24,7 @@ export function SaveStatus({ saveStates, loadError, onRetry }: {
   loadError: string | null;
   /** Re-sends the current value of a key whose save failed. */
   onRetry: (key: string) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
       <div className="shrink-0 px-8 py-2 text-xs max-h-24 overflow-auto" aria-live="polite">
         {Object.entries(saveStates).map(([key, state]) => <div key={key} className={state.startsWith('Couldn') ? 'text-danger' : 'text-ink-muted'}>{settingLabel(key)}: {state}

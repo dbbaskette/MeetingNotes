@@ -206,8 +206,10 @@ export class GoogleAuth {
       // token, or a captive portal logs the user out of Google.
       if (e instanceof GoogleTokenError && e.status === 400 && e.code === 'invalid_grant') {
         this.signOut();
+        // eslint-disable-next-line preserve-caught-error -- keep token endpoint details out of logs
         throw new Error('Google session expired — reconnect your account in Settings.');
       }
+      // eslint-disable-next-line preserve-caught-error -- keep token endpoint details out of logs
       throw new Error('Google token refresh failed (kept your session). Check connectivity and Google credentials, then retry.');
     }
   }

@@ -11,7 +11,7 @@ function fmt(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export function SamplePlayer({ src, label }: { src: string; label: string }): JSX.Element {
+export function SamplePlayer({ src, label }: { src: string; label: string }): React.JSX.Element {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);

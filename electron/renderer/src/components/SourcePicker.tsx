@@ -12,7 +12,7 @@ export function SourcePicker({
   onPick, onCancel, initialGroupId, showGroupPicker = true, align = 'right',
 }: { onPick: (src: PickedSource) => void; onCancel: () => void; initialGroupId?: string | null; showGroupPicker?: boolean;
   /** Which edge of the trigger's container the popover lines up with. */
-  align?: 'left' | 'right' }): JSX.Element {
+  align?: 'left' | 'right' }): React.JSX.Element {
   // Dismissal and focus (#297): Escape and a click outside close the picker,
   // focus moves into it on open and returns to where it was on close.
   const root = useRef<HTMLDivElement>(null);
@@ -182,7 +182,7 @@ export function SourcePicker({
   );
 }
 
-function SourceRows({ sources, onPick }: { sources: SourceItem[]; onPick: (source: SourceItem) => void }): JSX.Element {
+function SourceRows({ sources, onPick }: { sources: SourceItem[]; onPick: (source: SourceItem) => void }): React.JSX.Element {
   const row = (source: SourceItem) => <button key={source.pid} type="button" onClick={() => onPick(source)}
     data-source-pid={source.pid} title={audioSourceLabel(source)}
     className="w-full text-left px-2 py-1.5 rounded-md hover:bg-surface-sunken text-sm flex items-center gap-2">
@@ -205,7 +205,7 @@ function IdleConfirmDialog({
   source: SourceItem;
   onClose: () => void;
   onProceed: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const displayName = audioSourceLabel(source);
   return (
     <ModalShell title="Record an idle source?" onClose={onClose}>

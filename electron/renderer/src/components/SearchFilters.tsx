@@ -44,7 +44,7 @@ export function SearchFilters({
   onChange: (f: SearchFacets) => void;
   query: string;
   onQuery: (q: string) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [open, setOpen] = useState(false),
     [speakers, setSpeakers] = useState<{ id: string; displayName: string }[]>([]);
   const [saved, setSaved] = useState(readFilters),

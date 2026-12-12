@@ -12,7 +12,7 @@ import { useBoundaryPrompt } from '../../lib/boundary-prompt';
 
 const BARS = [0.15, 0.45, 0.75];
 
-export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): JSX.Element {
+export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const panelId = useId();

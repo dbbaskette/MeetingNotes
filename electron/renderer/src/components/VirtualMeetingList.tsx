@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { retainedRowIndexes, sectionWindow, settleSectionViewport, stepMeetingIndex, virtualWindow } from '../lib/virtual-window';
 import type { MeetingSummary } from '../lib/paged-meetings';
 import { RowDialogRetention } from './RowDialogRetention';
 
-// LibraryRow has a 64px minimum height (two text lines + padding/border).
+import { DAY_HEADER, meetingDays } from '../lib/meeting-days';
+
+// LibraryRow has a fixed 64px height.
 // The remaining 8px is the same inter-row gap used by normal search rows.
 const ROW_HEIGHT = 72;
 const OVERSCAN = 5;
 
 interface Props {
-  scrollRef?: RefObject<HTMLDivElement>;
+  byDay?: boolean;
+  scrollRef?: RefObject<HTMLDivElement | null>;
   items: MeetingSummary[];
   renderRow: (meeting: MeetingSummary) => ReactNode;
   hasMore: boolean;
@@ -24,7 +27,7 @@ interface Props {
 /** Browse only: search snippets have variable height and stay non-virtual.
  * Reuses the Library scroll surface, or owns one when rendered standalone.
  * Shared viewport geometry is relative to these rows, not the inbox above. */
-export function VirtualMeetingList({ items, renderRow, hasMore, loadingMore, refreshing, error, loadMore, footer, className = '', scrollRef: parentScrollRef }: Props): JSX.Element {
+export function VirtualMeetingList({ byDay, items, renderRow, hasMore, loadingMore, refreshing, error, loadMore, footer, className = '', scrollRef: parentScrollRef }: Props): React.JSX.Element {
   const ownScrollRef = useRef<HTMLDivElement>(null);
   const scrollRef = parentScrollRef ?? ownScrollRef;
   const rowsRef = useRef<HTMLDivElement>(null);
@@ -78,7 +81,8 @@ export function VirtualMeetingList({ items, renderRow, hasMore, loadingMore, ref
     };
   }, [scrollRef, parentScrollRef, schedule, measure]);
 
-  const window = (parentScrollRef ? sectionWindow : virtualWindow)({ count: items.length, rowHeight: ROW_HEIGHT, scrollTop: viewport.scrollTop, viewportHeight: viewport.height, overscan: OVERSCAN });
+  const days = useMemo(() => byDay ? meetingDays(items, ROW_HEIGHT) : null, [byDay, items]);
+  const window = days?.visible(viewport.scrollTop, viewport.height, OVERSCAN) ?? (parentScrollRef ? sectionWindow : virtualWindow)({ count: items.length, rowHeight: ROW_HEIGHT, scrollTop: viewport.scrollTop, viewportHeight: viewport.height, overscan: OVERSCAN });
   useEffect(() => {
     // Trigger from the viewport's overscan, never from a distant pinned row.
     // The paged store shares in-flight requests with the explicit button.
@@ -118,7 +122,7 @@ export function VirtualMeetingList({ items, renderRow, hasMore, loadingMore, ref
       if (!scroll) return;
       const offset = parentScrollRef && rowsRef.current
         ? rowsRef.current.getBoundingClientRect().top - scroll.getBoundingClientRect().top - scroll.clientTop + scroll.scrollTop : 0;
-      const top = offset + next * ROW_HEIGHT;
+      const top = offset + (days?.slots[next]?.top ?? next * ROW_HEIGHT);
       if (top < scroll.scrollTop) scroll.scrollTop = top;
       else if (top + ROW_HEIGHT > scroll.scrollTop + scroll.clientHeight) {
         scroll.scrollTop = top + ROW_HEIGHT - scroll.clientHeight;
@@ -126,7 +130,7 @@ export function VirtualMeetingList({ items, renderRow, hasMore, loadingMore, ref
     };
     globalThis.addEventListener('keydown', onKey);
     return () => globalThis.removeEventListener('keydown', onKey);
-  }, [items, focusedId, scrollRef, parentScrollRef]);
+  }, [items, focusedId, scrollRef, parentScrollRef, days]);
 
   const indexes = retainedRowIndexes({
     items, start: window.start, end: window.end,
@@ -139,12 +143,13 @@ export function VirtualMeetingList({ items, renderRow, hasMore, loadingMore, ref
         <div ref={rowsRef} className="relative" style={{ height: window.totalHeight }}>
           {indexes.map((index) => {
             const meeting = items[index]!;
+            const slot = days?.slots[index];
             return (
               <div
                 key={meeting.id}
                 data-row-id={meeting.id}
                 className={`absolute left-0 right-0 ${focusedId === meeting.id ? 'ring-1 ring-brand-indigo/40 rounded-lg z-[1]' : ''}`}
-                style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT, paddingBottom: 8 }}
+                style={{ top: slot?.top ?? index * ROW_HEIGHT, height: ROW_HEIGHT, paddingBottom: 8 }}
                 onFocusCapture={() => { focusRevision.current++; setFocusedId(meeting.id); }}
                 onBlurCapture={() => {
                   const revision = ++focusRevision.current;
@@ -153,6 +158,8 @@ export function VirtualMeetingList({ items, renderRow, hasMore, loadingMore, ref
                   queueMicrotask(() => { if (revision === focusRevision.current) setFocusedId(null); });
                 }}
               >
+                {slot?.label && <h2 style={{ top: -DAY_HEADER, height: DAY_HEADER }}
+                  className="absolute left-2 text-xs text-ink-muted font-semibold flex items-center">{slot.label}</h2>}
                 {renderRow(meeting)}
               </div>
             );

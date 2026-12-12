@@ -4,7 +4,7 @@ import type { BetaComparison, BetaPreview, BetaStatus, SpeechBetaBridge } from '
 import './speech-beta.css';
 
 const api = (window as unknown as { speechBeta: SpeechBetaBridge }).speechBeta;
-function BetaApp(): JSX.Element {
+function BetaApp(): React.JSX.Element {
   const [status, setStatus] = useState<BetaStatus | null>(null);
   const [preview, setPreview] = useState<BetaPreview | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -42,7 +42,7 @@ function BetaApp(): JSX.Element {
   const busy = working || !!status?.busy;
   const meetings = status?.meetings.filter(m => m.title.toLowerCase().includes(filter.toLowerCase())) ?? [];
   const groups = [...new Set(meetings.map(m => m.groupName))].sort((a, b) => a === null ? -1 : b === null ? 1 : a.localeCompare(b));
-  function transcript(text: string): JSX.Element {
+  function transcript(text: string): React.JSX.Element {
     return <div className="beta-transcript">{text.split('\n').map((line, index) => {
       const timestamp = line.match(/\[(.*?) (\d+):(\d+)\]/);
       return <p key={index}>{timestamp && <button className="beta-time" aria-label={`Play at ${timestamp[2]} minutes ${timestamp[3]} seconds`}

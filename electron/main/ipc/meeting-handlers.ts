@@ -186,6 +186,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
       : null;
     return {
       ...m, slug: m.slug,
+      drafts:s.meetings.drafts?.(id),
       processingHistory: s.meetings.processingHistory(id),
       stageStartedAt: m.stageStartedAt,
       skipSpeakerId: m.skipSpeakerId,
@@ -356,7 +357,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
       clearArtifactsFromStage(folder, parsed.fromStage, s.artifactCache);
     }
     if (shouldClearActionItems(parsed.fromStage)) {
-      s.actionItems.deleteForMeeting(parsed.id);
+      // Preserve existing task identities and edits even if the new run fails.
       // The notes are regenerated from here (extracting redoes only the
       // tasks), so names known by now are used: drop the "names changed
       // since these notes" prompt (#252).
@@ -469,20 +470,29 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     s.pipeline.enqueue(id);
   });
 
-  ipc.handle(IPC_CHANNELS.meetingsSaveSummary, (_e, id: unknown, markdown: unknown) => {
-    if (typeof id !== 'string' || typeof markdown !== 'string') throw new Error('invalid args');
-    // Cap at ~5MB to defang a runaway editor sending a giant blob; real
-    // summaries are <20KB. Anything bigger is a bug, not a feature.
+  ipc.handle(IPC_CHANNELS.meetingsSaveDraft, (_e,id:string,kind:'summary'|'personal',draft:{baseline:string;body:string}|null)=>s.meetings.saveDraft(id,kind,draft));
+  ipc.handle(IPC_CHANNELS.meetingsSavePersonalNotes, (_e, id: string, expected: string, text: string) => {
+    const result=s.meetings.savePersonalNotes(id,expected,text);
+    if(result.saved)s.meetings.saveDraft(id,'personal',null);
+    return result;
+  });
+
+  ipc.handle(IPC_CHANNELS.meetingsSaveSummary, (_e, id: string, markdown: string,expected:string) => {
     if (markdown.length > 5_000_000) throw new Error('summary too large');
-    if (s.terminology) { s.terminology.saveSummary(id, markdown); return markdown; }
     const meeting = s.meetings.findById(id);
-    if (!meeting) throw new Error('meeting not found');
+    if (!meeting || meeting.deletedAt) throw new Error('Meeting no longer exists');
     const folder = meetingFolderPath(s.libraryRoot, meeting.slug);
-    fs.mkdirSync(folder, { recursive: true });
     const summaryPath = path.join(folder, 'summary.md');
-    s.artifactCache.invalidate(summaryPath);
-    fs.writeFileSync(summaryPath, markdown);
-    return markdown;
+    const current=fs.existsSync(summaryPath)?fs.readFileSync(summaryPath,'utf8'):'';
+    if(current!==expected && current!==markdown)return {saved:false,text:current};
+    if (s.terminology) s.terminology.saveSummary(id, markdown);
+    else {
+      fs.mkdirSync(folder, { recursive: true });
+      s.artifactCache.invalidate(summaryPath);
+      fs.writeFileSync(summaryPath, markdown);
+    }
+    s.meetings.saveDraft?.(id,'summary',null);
+    return {saved:true,text:markdown};
   });
 
   ipc.handle(IPC_CHANNELS.notesHistoryList, (_e, id: unknown) => s.notesHistory?.list(z.string().min(1).max(200).parse(id)) ?? []);

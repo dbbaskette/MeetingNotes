@@ -3,6 +3,11 @@ import {
   LMStudioClient, stripThinking, looksDegenerate, parseChatErrorBody, CONTEXT_OVERFLOW_MARKER, effortForModel,
 } from './client.js';
 
+vi.mock('undici', async importOriginal => ({
+  ...await importOriginal<Record<string, unknown>>(),
+  fetch: (url: string, init: RequestInit) => fetchMock(url, init),
+}));
+
 // Chat and /v1/models requests go to fetchMock; LM Studio's model list
 // (/api/v1/models, read for each model's reasoning levels) goes to
 // modelsMock, which answers 404 ("not listed") unless a test says otherwise,

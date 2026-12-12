@@ -9,7 +9,7 @@ import { Icon } from '../../components/icons';
 import { Field } from './Field';
 import type { EditSetting, Settings, SpeakerListEntry, UpdateSetting } from './types';
 
-export function AppearanceSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
+export function AppearanceSettings({ s, update }: { s: Settings; update: UpdateSetting }): React.JSX.Element {
   return (
       <Field label="Appearance">
         <SegmentedControl label="Appearance" size="md" value={s.theme}
@@ -37,7 +37,7 @@ export function IdentitySettings({
   speakerLimit: number;
   setSpeakerLimit: Dispatch<SetStateAction<number>>;
   refreshSpeakers: () => Promise<void>;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <>
       <Field label="Your name">
@@ -115,7 +115,7 @@ function SpeakerRosterRow({
   speaker: SpeakerListEntry;
   others: SpeakerListEntry[];
   onChanged: () => Promise<void>;
-}): JSX.Element {
+}): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(speaker.displayName);
   const [busy, setBusy] = useState(false);

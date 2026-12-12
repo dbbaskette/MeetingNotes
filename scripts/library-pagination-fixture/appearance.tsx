@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { findManualTerms } from '../../electron/shared/terminology-matcher';
 import { createPreviewApi } from '../../electron/renderer/src/dev/preview-api';
 import type { MeetingDetail } from '../../electron/renderer/src/views/MeetingDetailView';
 import type { NavTarget } from '../../electron/renderer/src/components/AppNav';
@@ -31,9 +32,22 @@ const meeting: MeetingDetail = {
     dueDate: null, status: 'open', exportedTo: [], sourceQuote: null, isMine: false }],
   models: { stt: 'Apple SpeechTranscriber', llm: 'local summary model' },
 };
+window.api.terminology.preview = async input => {
+  const source = input.source;
+  return {
+    revision: 'a'.repeat(64), history: [], stale: false, previousCorrections: false,
+    matches: source ? (['transcript', 'summary'] as const).flatMap(artifact => {
+      const body = artifact === 'summary' ? meeting.summaryMd : meeting.transcriptMd;
+      return findManualTerms(artifact === 'summary' ? [body ?? ''] :
+        (body ?? '').split('\n').map(line => line.replace(/^\[.*?\] /, '')), { ...input, source })
+        .map(m => ({ ...m, key: artifact + '/' + m.key, artifact }));
+    }) : [],
+  };
+};
 const rows = Array.from({ length: 8 }, (_, i) => ({ ...meeting, id: `design-${i}`, slug: `design-${i}`,
   title: i === 0 ? meeting.title : ['Customer feedback', 'Weekly product sync', 'Release readiness'][i % 3],
   groupId: i < 2 ? null : groupId, groupName: i < 2 ? null : meeting.groupName,
+  startedAt: new Date(2026, 9, 15 - Math.floor(i / 3), 15 - (i % 3) * 2).toISOString(),
   actionItemsCount: 1, unidentifiedCount: 0,
 }));
 const counts = { all: 8, pending: 0, processing: 0, done: 8, failed: 0 };
@@ -41,6 +55,14 @@ window.api.groups.list = async () => ({ groups: [{ id: groupId, name: meeting.gr
 window.api.groups.pin = async (_id, value) => { pinned = value; };
 const task = { id: 'live-action', meetingId: 'design', meetingTitle: meeting.title, text: 'Share the revised design for feedback', ownerName: 'Bob', dueDate: '2026-10-30', groupName: meeting.groupName, processing: false };
 window.api.actionItems.list = async filter => ({ items: actionDone || filter.due === 'undated' ? [] : [task], total: actionDone || filter.due === 'undated' ? 0 : 1, owners: ['Bob'], identified: true });
+window.api.actionItems.reextract=async()=>({token:'fixture',changes:[
+  {kind:'add',proposed:{text:'Invite the team',owner:'Bob',due_date:null}},
+  {kind:'remove',previous:{id:'keep',text:'Call Pat',ownerName:null,dueDate:null,sourceQuote:null,status:'done',exportedTo:['fixture']}}
+]});
+window.api.actionItems.applyReview=async (_id,token,choices)=>{
+ if(token!=='fixture'||JSON.stringify(choices)!=='[0]')throw Error('Unexpected changes');
+ (window as any).reviewApplied=true;
+};
 window.api.actionItems.setStatus = async () => { actionDone = true; };
 window.api.groups.brief = async () => ({ meetings: [{ id: 'design', title: meeting.title, startedAt: meeting.startedAt!, decisions: ['Keep expandable meeting groups'], questions: ['When should we share the prototype?'], overview: 'Review the autumn release', missingNotes: false, prep: [{ heading: 'Topics for Next Time', items: ['Decide the launch date'] }] }], actions: [task], openActionCount: 1 });
 window.api.speakers.profiles = async () => [{ space: 'synthetic-native', confirmedAt: '2026-10-22T12:00:00Z', source: 'Planning · SPEAKER_00', canUndo: true }];
@@ -51,7 +73,12 @@ window.api.meetings.listPage = async query => {
 };
 window.api.meetings.listIds = async filter => filter === 'all' || filter === 'done' ? rows.map(row => row.id) : [];
 window.api.meetings.getMany = async ids => rows.filter(row => ids.includes(row.id)) as any;
-window.api.meetings.get = async id => ({ ...meeting, id, transcriptMd: undefined, rawTranscriptText: undefined }) as any;
+window.api.meetings.get = async id => ({ ...meeting, ...rows.find(row => row.id === id), id, transcriptMd: undefined, rawTranscriptText: undefined }) as any;
+window.api.meetings.savePersonalNotes = async (id, expected, text) => {
+  if (id !== meeting.id || expected !== (meeting.personalNotes ?? '')) throw Error('Unexpected notes update');
+  meeting.personalNotes = text;
+  return { saved: true, text };
+};
 window.api.meetings.getTranscript = async () => ({ transcriptMd: meeting.transcriptMd, rawTranscriptText: null });
 window.api.meetings.getSpeakerReview = async () => ({ speakers: meeting.speakers.map(sp => ({ ...sp,
   state: sp.assignmentSource === 'automatic' ? 'automatic' : 'confirmed', needsReview: false, segmentCount: 12, durationS: 450, lineCount: 32,
@@ -82,15 +109,17 @@ window.api.weekly.getNarrative = async () => ({
 window.localStorage.setItem('libraryViewMode', 'organized');
 window.localStorage.setItem('libraryExpandedGroups', JSON.stringify(['ungrouped', groupId]));
 const { LibraryView } = await import('../../electron/renderer/src/views/LibraryView');
+const { App } = await import('../../electron/renderer/src/App');
 const { WeeklyView } = await import('../../electron/renderer/src/views/WeeklyView');
 const { ActionsView } = await import('../../electron/renderer/src/views/ActionsView');
 const { SettingsView } = await import('../../electron/renderer/src/views/SettingsView');
 const { MeetingDetailView } = await import('../../electron/renderer/src/views/MeetingDetailView');
 const { OnboardingView } = await import('../../electron/renderer/src/views/OnboardingView');
 const { ToastHost } = await import('../../electron/renderer/src/components/Toasts');
-function Fixture(): JSX.Element {
-  const [view, setView] = useState<NavTarget | 'detail' | 'onboarding'>('library');
+function Fixture(): React.JSX.Element {
+  const [view, setView] = useState<NavTarget | 'workspace' | 'detail' | 'onboarding'>('library');
   (window as any).showView = setView;
+  if (view === 'workspace') return <App />;
   return <ToastHost><div className="window-drag-strip" /><div className="h-full flex flex-col">
     {view === 'library' ? <LibraryView onOpen={() => setView('detail')} onNav={setView}
       onOpenSearch={() => {}} liveRecording={null} onStartRecording={() => {}} onRecordingStopped={() => {}} />

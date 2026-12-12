@@ -9,7 +9,7 @@ const Time = z.number().finite().nonnegative();
 export const Transcript = z.object({ text: z.string(), segments: z.array(z.object({ start: Time, end: Time, text: z.string() })),
   provider: z.enum(['apple', 'whisperkit']), model: z.string().optional(), locale: z.string(), osVersion: z.string(), durationS: Time });
 export const Diarization = z.object({ segments: z.array(z.object({ start: Time, end: Time, speaker: z.string().regex(/^SPEAKER_\d+$/) })),
-  num_speakers: z.number().int().nonnegative().max(1000), centroids: z.record(z.array(z.number().finite()).max(4096)),
+  num_speakers: z.number().int().nonnegative().max(1000), centroids: z.record(z.string(), z.array(z.number().finite()).max(4096)),
   embeddingSpace: z.string().min(1), provider: z.literal('speakerkit'), modelRevision: z.string() });
 export const SPEAKER_REVISION = '556fc52a13327837688f02289457cded017802e9';
 export type NativeDiarization = z.infer<typeof Diarization>;

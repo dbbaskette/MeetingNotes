@@ -9,7 +9,7 @@ export function DetailUnavailable({ problem, onBack, onRetry }: {
   problem: { kind: 'missing' | 'error'; message?: string };
   onBack: () => void;
   onRetry: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const missing = problem.kind === 'missing';
   return (
     <div className="detail-view max-w-6xl mx-auto my-6 bg-surface rounded-xl shadow-pop border border-surface-border overflow-hidden">
@@ -48,7 +48,7 @@ export function DetailSkeleton({
 }: {
   hint?: { title?: string; pipelineStage?: string; status?: string };
   onBack: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const stageIdx = hint?.pipelineStage ? stepIndexFor(hint.pipelineStage) : -1;
   const isFullyDone = hint?.pipelineStage === 'done';
   const showLiveStage = hint?.status === 'processing';

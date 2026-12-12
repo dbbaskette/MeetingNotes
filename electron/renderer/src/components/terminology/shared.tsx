@@ -21,7 +21,7 @@ export function Scope({
   groupId: string | null;
   onChange: (id: string | null) => void;
   groups: { id: string; name: string }[];
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <label className="flex items-center gap-2 text-xs">
       Use in

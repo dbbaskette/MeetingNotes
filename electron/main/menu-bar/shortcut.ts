@@ -35,7 +35,7 @@ export class RecordShortcut {
     if (next === this.current) return;
     if (next === '') { this.clear(); return; }
     if (!isPlausibleAccelerator(next)) throw new Error('Use a modifier and a key, for example Control+Shift+R');
-    let registered = false;
+    let registered: boolean;
     try { registered = this.registry.register(next, this.onToggle); } catch { registered = false; }
     if (!registered) throw new Error(`${next} could not be registered. It may already be in use by macOS or another app, or name a key that does not exist.`);
     const previous = this.current;

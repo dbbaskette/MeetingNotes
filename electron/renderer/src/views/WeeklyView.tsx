@@ -25,7 +25,7 @@ interface Props {
   onNav: (target: NavTarget) => void;
 }
 
-export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): JSX.Element {
+export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.JSX.Element {
   const [week, setWeek] = useState(() => currentIsoWeek());
   const [structured, setStructured] = useState<WeeklyStructured | null>(null);
   const [narrative, setNarrative] = useState<WeeklyNarrativeResult | null>(null);
@@ -171,10 +171,6 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): JSX.El
       const result = await api.weekly.exportMarkdown(week.year, week.week);
       if (result.path) {
         toast.show({ message: `Exported to ${result.path}`, durationMs: 4000 });
-      } else {
-        // Cancelled → fall back to clipboard.
-        await navigator.clipboard.writeText(result.markdown);
-        toast.show({ message: 'Markdown copied to clipboard', durationMs: 3000 });
       }
     } catch (e) {
       toast.show({ message: `Export failed: ${e instanceof Error ? e.message : String(e)}`, durationMs: 5000 });

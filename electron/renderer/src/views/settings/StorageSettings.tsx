@@ -5,7 +5,7 @@ import { LibraryBackupPanel } from '../../components/LibraryBackupPanel';
 import { PathSetting } from '../../components/SettingsNavigation';
 import type { Settings, UpdateSetting } from './types';
 
-export function StorageSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
+export function StorageSettings({ s, update }: { s: Settings; update: UpdateSetting }): React.JSX.Element {
   return (
     <>
       <PathSetting label="Library path" value={s.libraryPath} onApply={value => update('libraryPath', value)}/>
@@ -25,7 +25,7 @@ export function StorageSettings({ s, update }: { s: Settings; update: UpdateSett
  *  stays in the conventional macOS locations. The display strings mirror
  *  storageLocations() in electron/main/lib/storage-paths.ts; the Reveal
  *  buttons resolve the real (possibly relocated) paths in the main process. */
-function StoragePanel(): JSX.Element {
+function StoragePanel(): React.JSX.Element {
   const rows: { key: string; label: string; path: string; note: string }[] = [
     {
       key: 'nativeModels', label: 'Native speaker models',

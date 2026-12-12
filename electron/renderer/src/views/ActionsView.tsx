@@ -21,7 +21,7 @@ export function ActionsView({ onNav, onOpen, initialGroupId }: {
   onNav: (target: NavTarget) => void; onOpen: (id: string) => void;
   /** Deep link from "Prepare next meeting": start filtered to this group and to everyone's actions. */
   initialGroupId?: string | null;
-}): JSX.Element {
+}): React.JSX.Element {
   const [filter, setFilter] = useState<ActionFilter>(() => initialGroupId
     ? { owner: 'all', due: 'all', offset: 0, groupId: initialGroupId }
     : { owner: 'mine', due: 'all', offset: 0 });
@@ -150,7 +150,7 @@ function ActionEditor({ item, busy, onSave, onDelete, onCancel }: {
   item: LiveAction; busy: boolean;
   onSave: (patch: { text?: string; ownerName?: string | null; dueDate?: string | null }) => void | Promise<void>;
   onDelete: () => void; onCancel: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [text, setText] = useState(item.text), [owner, setOwner] = useState(item.ownerName ?? ''), [due, setDue] = useState(item.dueDate ?? '');
   const patch = {
     ...(text.trim() !== item.text ? { text: text.trim() } : {}),

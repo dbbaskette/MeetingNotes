@@ -35,7 +35,7 @@ export function SettingsView({ initialSection,
   onRunSetupAgain?: () => void;
   /** Deep link: open on this section (for example from "Connect a Google account in Settings"). */
   initialSection?: SettingsSectionName;
-}): JSX.Element {
+}): React.JSX.Element {
   const [s, setS] = useState<Settings | null>(null);
   const [models, setModels] = useState<string[]>([]);
   const [perms, setPerms] = useState<AudioPerms | null>(null);

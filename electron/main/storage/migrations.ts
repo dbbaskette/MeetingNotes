@@ -432,6 +432,17 @@ export const MIGRATIONS: Migration[] = [
       series_id TEXT
     );
   ` },
+  { version: 30, up: `
+    ALTER TABLE meetings ADD COLUMN personal_notes TEXT NOT NULL DEFAULT '';
+  ` },
+  { version:31, up:`
+    CREATE TABLE note_drafts (
+      meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('summary','personal')),
+      baseline TEXT NOT NULL, body TEXT NOT NULL,
+      PRIMARY KEY(meeting_id, kind)
+    );
+  ` },
 ];
 
 export function runMigrations(db: Database.Database): void {

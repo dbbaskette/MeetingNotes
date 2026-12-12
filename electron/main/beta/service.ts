@@ -24,7 +24,7 @@ export function readableTurns(segments: MergedSegment[]): MergedSegment[] {
 
 const Saved = z.object({ version: z.literal(1), meetingId: z.string(), generatedAt: z.string(),
   mode: z.enum(['transcript', 'full']), elapsedMs: z.number().nonnegative(), transcript: Transcript,
-  diarization: Diarization.nullable(), names: z.record(z.string()), markdown: z.string() });
+  diarization: Diarization.nullable(), names: z.record(z.string(), z.string()), markdown: z.string() });
 type SavedRun = z.infer<typeof Saved>;
 interface Meeting extends BetaMeeting { slug: string; audioPath: string; }
 
@@ -47,7 +47,7 @@ export class BetaService {
     const controller = new AbortController(); this.controller = controller;
     this.busy = label; this.progress = null; this.error = null;
     try { await work(controller.signal); }
-    catch (error) { this.error = controller.signal.aborted ? 'Cancelled. Previous results were retained.' : (error as Error).message; throw new Error(this.error); }
+    catch (error) { this.error = controller.signal.aborted ? 'Cancelled. Previous results were retained.' : (error as Error).message; throw new Error(this.error, { cause: error }); }
     finally { this.controller = null; this.busy = null; this.progress = null; }
   }
   cancel(): void { this.controller?.abort(); }
@@ -107,7 +107,7 @@ export class BetaService {
   }
   private saved(id: string): SavedRun | null {
     try { return Saved.parse(JSON.parse(fs.readFileSync(this.resultFile(id), 'utf8'))); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw new Error('Saved beta result is unreadable. It was retained for recovery.'); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw new Error('Saved beta result is unreadable. It was retained for recovery.', { cause: error }); }
   }
   private text(meeting: Meeting, name: string): string {
     const file = ownedPath(this.importer.destination, 'meetings', meeting.slug, name);

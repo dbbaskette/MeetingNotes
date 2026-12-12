@@ -3,7 +3,7 @@ import { api } from '../ipc/client';
 import { SourcePicker } from './SourcePicker';
 import { ConfirmDialog } from './ConfirmDialog';
 
-export function SetupHealth(): JSX.Element {
+export function SetupHealth(): React.JSX.Element {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof api.permissions.setupHealth>>>([]);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);

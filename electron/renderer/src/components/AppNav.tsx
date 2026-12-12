@@ -27,7 +27,7 @@ export function AppNav({
 }: {
   active: NavTarget;
   onNav: (target: NavTarget) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <nav className="primary-nav flex items-center gap-1 text-sm" aria-label="Primary">
       {TABS.map(({ target, label }) => {

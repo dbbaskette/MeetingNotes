@@ -16,7 +16,7 @@ export function SelectionBar({
   onDelete: () => void;
   onMove: () => void;
   onCancel: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const visible = count > 0;
   if(!visible)return <></>;
   // Anchored `absolute` to the LibraryView root (which fills the shell's

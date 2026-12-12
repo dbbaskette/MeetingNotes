@@ -3,6 +3,8 @@
 // out of MeetingDetailView.tsx (#256). Called from useMeetingDetail at the
 // same point in the hook order the code had in the view.
 import { useEffect, useRef, useState } from 'react';
+import {api} from '../../../ipc/client';
+import {useDraftBackup} from './useDraftBackup';
 import { setUnsavedGuard } from '../../../lib/unsaved-guard';
 import type { MeetingDetail, SummaryMode } from '../types';
 
@@ -16,6 +18,7 @@ export function useNotesEditor(m: MeetingDetail | null) {
   const [summaryMode, setSummaryMode] = useState<SummaryMode>('view');
   const [summaryDraft, setSummaryDraft] = useState('');
   const [summarySaved, setSummarySaved] = useState('');
+  const [recovered,setRecovered]=useState(false);
   const summaryDirty = summaryDraft !== summarySaved;
 
   // Seed / reset the session, keyed on meeting id + on-disk summary. A
@@ -32,9 +35,12 @@ export function useNotesEditor(m: MeetingDetail | null) {
     const idChanged = prev === null || prev.id !== m.id;
     summarySeedRef.current = { id: m.id, original };
     if (idChanged || !summaryDirty) {
-      setSummaryDraft(original);
-      setSummarySaved(original);
-      if (idChanged) setSummaryMode('view');
+      const recovery=idChanged ? m.drafts?.summary : undefined;
+      const restore=recovery && recovery.body!==original;
+      setSummaryDraft(restore?recovery.body:original);
+      setSummarySaved(restore?recovery.baseline:original);
+      setRecovered(!!restore);
+      if (idChanged) setSummaryMode(restore?'edit':'view');
     }
   }, [m, summaryDirty]);
 
@@ -43,27 +49,39 @@ export function useNotesEditor(m: MeetingDetail | null) {
   // palette / URL scheme / status bar / history) confirm before discarding.
   // The guard is asynchronous: it opens a styled ConfirmDialog and resolves
   // with the user's answer, replacing the old window.confirm (#192).
+  const [personalDirty, setPersonalDirty] = useState(false);
+  const meetingId = m?.id;
+  const backupError=useDraftBackup(meetingId,'summary',summarySaved,summaryDraft);
+  const hasUnsavedEdits = summaryDirty || personalDirty;
   const [discardOpen, setDiscardOpen] = useState(false);
   const discardResolveRef = useRef<((ok: boolean) => void) | null>(null);
   useEffect(() => {
-    if (!summaryDirty) return;
+    if (!hasUnsavedEdits) return;
+    const preventUnload = (event: BeforeUnloadEvent): void => event.preventDefault();
+    window.addEventListener('beforeunload', preventUnload);
     setUnsavedGuard(() => new Promise<boolean>((resolve) => {
       // A second navigation attempt while the dialog is open resolves the
       // first (denied) so it can't dangle.
       discardResolveRef.current?.(false);
       discardResolveRef.current = resolve;
       setDiscardOpen(true);
-    }));
+    }), meetingId);
     return () => {
+      window.removeEventListener('beforeunload', preventUnload);
+      discardResolveRef.current?.(false);
       discardResolveRef.current = null;
       setUnsavedGuard(null);
     };
-  }, [summaryDirty]);
+  }, [hasUnsavedEdits, meetingId]);
 
   function settleDiscard(ok: boolean): void {
     setDiscardOpen(false);
     const resolve = discardResolveRef.current;
     discardResolveRef.current = null;
+    if(ok && meetingId){
+      window.dispatchEvent(new Event('mn:discard-drafts'));
+      for(const kind of ['summary','personal'] as const)void api.meetings.saveDraft(meetingId,kind,null).catch(()=>{});
+    }
     resolve?.(ok);
     // If declined, the draft stays dirty and the effect re-registers the
     // guard on the next dirty flip — no action needed here.
@@ -71,6 +89,6 @@ export function useNotesEditor(m: MeetingDetail | null) {
 
   return {
     summaryMode, setSummaryMode, summaryDraft, setSummaryDraft, summarySaved, setSummarySaved,
-    discardOpen, settleDiscard,
+    recovered:recovered && summaryDirty, backupError, discardOpen, settleDiscard, personalDirty, setPersonalDirty,
   };
 }

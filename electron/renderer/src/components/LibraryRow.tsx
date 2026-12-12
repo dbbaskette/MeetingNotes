@@ -1,3 +1,4 @@
+import { libraryChanged } from '../lib/library-changes';
 // electron/renderer/src/components/LibraryRow.tsx
 //
 // One row component for every meeting state — unprocessed, in-flight,
@@ -7,7 +8,7 @@
 // state, including pending.
 //
 // Every row exposes a selection checkbox (for bulk Process / Delete):
-// pending rows show it in place of the avatar stack and toggle on body
+// pending rows show it by default and toggle on body
 // click; all other rows reveal it on hover (or while a selection is
 // active). In-progress / speaker-review rows always open detail; other
 // rows toggle while bulk selection is in progress.
@@ -20,7 +21,6 @@
 // the parent would defeat the memo.
 import { memo } from 'react';
 import { processingDiagnosis } from '../../../shared/processing-recovery';
-import { speakerFill } from '../theme/tokens';
 import { useElapsed, fmtElapsed } from '../lib/useElapsed';
 import { stepIndexFor, TOTAL_USER_STEPS } from '../lib/pipeline-steps';
 import { MeetingRowMenu } from './MeetingRowMenu';
@@ -37,11 +37,11 @@ interface Meeting {
   errorMessage?: string | null;
   stageStartedAt: string | null;
   unidentifiedCount: number;
-  actionItemsCount: number;
-  speakers: { localLabel: string; displayName: string | null }[];
 }
 
 interface Props {
+  current?: boolean;
+  timeOnly?: boolean;
   meeting: Meeting;
   /** The row passes a skeleton hint built from its own meeting so the
    *  detail view can paint title + stage before the full IPC resolves. */
@@ -49,8 +49,7 @@ interface Props {
   onChanged: () => void;
   /** When present, the row renders a selection checkbox (for bulk
    *  Process / Delete) and toggling it calls `onToggle`. Every row is
-   *  selectable — pending rows show the checkbox in place of the avatar
-   *  stack, all others reveal it on hover / while a selection is active. */
+   *  selectable — pending rows show the checkbox by default, all others reveal it on hover / while a selection is active. */
   checked?: boolean;
   onToggle?: (id: string) => void;
   /** True while ≥1 row is selected anywhere in the list. Keeps every
@@ -62,26 +61,34 @@ interface Props {
   onMove?: (meeting: Meeting) => void;
 }
 
+const TIME_FMT = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const DATE_FMT = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 function fmtDur(s: number | null): string {
   if (s === null) return '';
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
+  if (s < 60) return `${Math.floor(s)}s`;
   if (h > 0) return `${h}h ${m}m`;
   return `${m}m`;
 }
 
-function fmtDate(iso: string | null): string {
+function fmtDate(iso: string | null, timeOnly?: boolean): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.valueOf())) return iso.slice(0, 10);
-  return DATE_FMT.format(d);
+  if (timeOnly) return TIME_FMT.format(d);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const label = d.toDateString() === today.toDateString() ? 'Today'
+    : d.toDateString() === yesterday.toDateString() ? 'Yesterday' : DATE_FMT.format(d);
+  return `${label} · ${TIME_FMT.format(d)}`;
 }
 
 export const LibraryRow = memo(function LibraryRow({
-  meeting, onOpen, onChanged, checked, onToggle, selectionActive, showGroup, isNew, onMove,
-}: Props): JSX.Element {
+  current, timeOnly, meeting, onOpen, onChanged, checked, onToggle, selectionActive, showGroup, isNew, onMove,
+}: Props): React.JSX.Element {
   const status = meeting.status;
   const isPending = status === 'pending';
   // Watching progress / naming voices remains available while another row
@@ -115,16 +122,29 @@ export const LibraryRow = memo(function LibraryRow({
     <div
       role="button"
       data-selected={!!checked}
+      data-selecting={isPending || selectionActive}
+      aria-current={current ? 'true' : undefined}
       tabIndex={0}
       aria-label={`${togglesOnClick ? checked ? 'Deselect' : 'Select' : 'Open'} ${meeting.title}`}
       onKeyDown={e => {
         if (e.target !== e.currentTarget) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          const list = e.currentTarget.closest('.library-browser');
+          if (!list) return;
+          const rows = Array.from(list.querySelectorAll<HTMLElement>('.meeting-row'));
+          const next = rows[rows.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)];
+          if (!next) return;
+          e.preventDefault();
+          next.focus({ preventScroll: true });
+          next.scrollIntoView({ block: 'nearest' });
+          return;
+        }
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleRowClick(); }
       }}
       onClick={handleRowClick}
       className={`
         meeting-row group relative ${bg} border border-surface-border rounded-xl
-        min-h-[64px] px-4 py-3 flex items-center gap-4 cursor-pointer transition
+        h-[64px] px-4 py-1 flex items-center gap-4 cursor-pointer transition
         hover:border-brand-indigo/60 hover:shadow-pop
         before:content-[''] before:absolute before:left-0 before:top-2 before:bottom-2
         before:w-[3px] before:rounded-r-full ${edge}
@@ -154,106 +174,29 @@ export const LibraryRow = memo(function LibraryRow({
           )}
         </button>
       )}
-      {(!isPending || !onToggle) && <AvatarStack meeting={meeting} />}
-
-      <div className="flex-1 min-w-0">
-        <div className={`font-semibold text-sm truncate ${isPending ? 'text-ink-muted font-mono' : 'text-ink'}`}>{meeting.title}</div>
-        <div className="text-xs text-ink-muted mt-0.5 flex items-center gap-1.5">
-          <span>{fmtDate(meeting.startedAt)}</span>
-          {meeting.durationS !== null && (
-            <>
-              <span className="text-surface-border">·</span>
-              <span>{fmtDur(meeting.durationS)}</span>
-            </>
+      <div className="row-copy flex-1 min-w-0">
+        <div className="row-time flex items-center justify-between gap-2 text-xs text-ink-muted">
+          <span className="truncate">{fmtDate(meeting.startedAt, timeOnly)}</span>
+          {meeting.durationS !== null && <span className="shrink-0">{fmtDur(meeting.durationS)}</span>}
+        </div>
+        <div className="row-title font-semibold text-sm truncate" title={meeting.title}>{meeting.title}</div>
+        <div className="row-caption flex items-center gap-2 text-xs text-ink-muted">
+          {showGroup && <span className="truncate">{meeting.groupName ?? 'Ungrouped'}</span>}
+          {isNew && <span className="text-brand-indigo">New</span>}
+          {status === 'done' && meeting.unidentifiedCount > 0 && (
+            <span className="shrink-0 text-status-warnText">{meeting.unidentifiedCount} to identify</span>
           )}
-          {showGroup && meeting.groupName && <>
-            <span className="text-surface-border">·</span>
-            <span className="truncate max-w-32" title={meeting.groupName}>{meeting.groupName}</span>
-          </>}
-          {meeting.unidentifiedCount > 0 && status === 'done' && (
-            <>
-              <span className="text-surface-border">·</span>
-              <span className="text-status-warnText">
-                {meeting.unidentifiedCount} to identify
-              </span>
-            </>
-          )}
+          <StatusChip meeting={meeting} />
         </div>
       </div>
-
-      {meeting.actionItemsCount > 0 && status === 'done' && (
-        // Outline style (not filled) so the row's state chip + left edge
-        // read first, and the action-item count reads second. Filled
-        // indigo competed too hard with PROCESSED for attention on scan.
-        <span
-          title={`${meeting.actionItemsCount} action item${meeting.actionItemsCount === 1 ? '' : 's'}`}
-          className="border border-ink-muted/25 text-ink-muted text-xs font-semibold px-2 py-0.5 rounded-full"
-        >
-          ✓ {meeting.actionItemsCount}
-        </span>
-      )}
-
-      {isNew && <span className="text-xs text-brand-indigo">New</span>}
-      {onMove && <button type="button" aria-label={`Move ${meeting.title} to a group`} onClick={event => { event.stopPropagation(); onMove(meeting); }} className="text-xs font-semibold text-brand-indigo rounded px-2 py-1 hover:bg-brand-indigo/10">Move…</button>}
-      <StatusChip meeting={meeting} />
-
-      <MeetingRowMenu meeting={meeting} onChanged={onChanged} />
-
-      {!isPending && (
-        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 text-ink-muted/40 shrink-0 group-hover:text-brand-indigo transition-colors" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <path d="M6 3l5 5-5 5" />
-        </svg>
-      )}
+      {onMove && <button type="button" aria-label={`Move ${meeting.title} to a group`} onClick={event => { event.stopPropagation(); onMove(meeting); }} className="row-move text-xs font-semibold text-brand-indigo rounded px-2 py-1 hover:bg-brand-indigo/10">Move…</button>}
+      <MeetingRowMenu meeting={meeting} onChanged={() => {
+        onChanged();
+        if (current) libraryChanged({ ids: [meeting.id] });
+      }} onDeleted={id => libraryChanged({ ids: [id], deleted: true })} />
     </div>
   );
 });
-
-function AvatarStack({ meeting }: { meeting: Meeting }): JSX.Element {
-  if (meeting.status === 'failed') {
-    return (
-      <div className="w-7 h-7 rounded-full bg-danger-bg text-danger flex items-center justify-center text-xs font-bold border-2 border-surface shrink-0">
-        !
-      </div>
-    );
-  }
-  if (meeting.status === 'processing') {
-    return (
-      <div className="w-7 h-7 rounded-full bg-brand-indigo/10 text-brand-indigo flex items-center justify-center shrink-0 border-2 border-surface">
-        <Spinner />
-      </div>
-    );
-  }
-  if (meeting.status === 'awaiting_user') {
-    // Person icon on amber — communicates "waiting on a human" without
-    // implying the pipeline is actively chewing through bytes.
-    return (
-      <div
-        className="w-7 h-7 rounded-full bg-status-warnBg text-status-warnText flex items-center justify-center shrink-0 border-2 border-surface text-sm font-bold"
-        title="Waiting for you to identify speakers"
-      >
-        ?
-      </div>
-    );
-  }
-  if (meeting.speakers.length === 0) {
-    return (
-      <div className="w-7 h-7 rounded-full bg-surface-sunken border-2 border-surface-border shrink-0" />
-    );
-  }
-  return (
-    <div className="flex shrink-0">
-      {meeting.speakers.slice(0, 4).map((sp, i) => (
-        <div
-          key={i}
-          style={{ background: speakerFill(i), marginLeft: i === 0 ? 0 : -6 }}
-          className="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center border-2 border-surface"
-        >
-          {(sp.displayName?.[0] ?? '?').toUpperCase()}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // Friendlier stage labels for the row chip — `awaiting_speaker_id` is too
 // long to fit, and `summarizing` reads better as a verb in present tense.
@@ -272,7 +215,7 @@ const STAGE_CHIP_LABEL: Record<string, string> = {
 // The same model drives the StageTimeline in MeetingDetailView, so a row
 // that says "PROCESSING 2/5" matches step 2 of 5 in the detail view.
 
-function StatusChip({ meeting }: { meeting: Meeting }): JSX.Element {
+function StatusChip({ meeting }: { meeting: Meeting }): React.JSX.Element {
   const status = meeting.status;
 
   if (status === 'pending') {
@@ -314,7 +257,7 @@ function StatusChip({ meeting }: { meeting: Meeting }): JSX.Element {
   // that wandered into Library) shouldn't masquerade as finished.
   if (status === 'done' && meeting.pipelineStage === 'done') {
     return (
-      <span className="text-[10px] font-bold tracking-wider px-2 py-0.5 rounded-full bg-status-okBg text-status-ok shrink-0">
+      <span className="sr-only">
         PROCESSED
       </span>
     );
@@ -329,7 +272,7 @@ function StatusChip({ meeting }: { meeting: Meeting }): JSX.Element {
   );
 }
 
-function ProcessingChip({ meeting }: { meeting: Meeting }): JSX.Element {
+function ProcessingChip({ meeting }: { meeting: Meeting }): React.JSX.Element {
   const elapsed = useElapsed(meeting.stageStartedAt, meeting.status === 'processing');
   // Show linear progress N/<total> instead of the internal stage name. Users
   // don't want to learn "diarizing" vs "merging" vs "identifying" — they
@@ -354,7 +297,7 @@ function ProcessingChip({ meeting }: { meeting: Meeting }): JSX.Element {
   );
 }
 
-function Spinner(): JSX.Element {
+function Spinner(): React.JSX.Element {
   return (
     <svg viewBox="0 0 16 16" className="w-3 h-3 animate-spin" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
       <path d="M8 2a6 6 0 1 1-6 6" opacity="0.9" />

@@ -23,7 +23,7 @@ interface Props {
   onOpenMeeting: (id: string) => void;
 }
 
-export function PipelineStatusBar({ onOpenMeeting }: Props): JSX.Element {
+export function PipelineStatusBar({ onOpenMeeting }: Props): React.JSX.Element {
   const [meetings, setMeetings] = useState<MeetingSummary[]>([]);
   const [status, setStatus] = useState<PipelineStatusSnapshot>({
     paused: false, currentId: null, queueLength: 0, queueIds: [],

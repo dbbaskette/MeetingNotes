@@ -118,7 +118,7 @@ export class ObsidianSync {
     try { rootIdentity = identity(root); }
     catch (error) {
       if (vaultIdentity !== d.identity)
-        throw new Error('Vault is unavailable or was replaced. Re-select it before syncing.');
+        throw new Error('Vault is unavailable or was replaced. Re-select it before syncing.', { cause: error });
       throw error;
     }
     const renumbered = deviceRenumbered(d.identity, d.root_identity, vaultIdentity, rootIdentity);

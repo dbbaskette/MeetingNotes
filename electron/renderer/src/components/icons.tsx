@@ -13,6 +13,12 @@
 // width at 2 and design on the 24px grid so optical weight stays uniform.
 
 const PATHS: Record<string, React.ReactNode> = {
+  'library': <path d="M3 4h4v16H3z M10 4h3v16h-3z M16 5l3-1 3 15-3 1z" />,
+  'tasks': <path d="M13 3H4v18h16V10M8 11l4 4L21 4" />,
+  'folder': <path d="M2 5h8l2 3h10v11H2z" />,
+  'sliders': <path d="M3 7h5m4 0h9M3 17h10m4 0h4M8 4h4v6H8zM13 14h4v6h-4z" />,
+  'filters': <path d="M3 6h18M6 12h12M10 18h4" />,
+  'bin': <path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3" />,
   'record': <circle cx="12" cy="12" r="7" fill="currentColor" stroke="none" />,
   'alert-triangle': (
     <>
@@ -102,7 +108,7 @@ const PATHS: Record<string, React.ReactNode> = {
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, className }: { name: IconName; className?: string }): JSX.Element {
+export function Icon({ name, className }: { name: IconName; className?: string }): React.JSX.Element {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -123,6 +129,6 @@ export function Icon({ name, className }: { name: IconName; className?: string }
  *  start with a glyph ("✓ Granted", "→ Apple Reminders"). */
 export function IconLabel({ icon, children, className = '', iconClassName = 'w-3.5 h-3.5 shrink-0' }: {
   icon: IconName; children: React.ReactNode; className?: string; iconClassName?: string;
-}): JSX.Element {
+}): React.JSX.Element {
   return <span className={`inline-flex items-center gap-1 ${className}`}><Icon name={icon} className={iconClassName} />{children}</span>;
 }

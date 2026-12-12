@@ -14,7 +14,7 @@ export function GroupPicker({
   showCounts?: boolean;
   triggerLabel?: string;
   compact?: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   const { groups, allCount, ungroupedCount, loaded, error: loadError, refresh, create } = useGroupsStore();
   const [open, setOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);

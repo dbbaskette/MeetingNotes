@@ -13,12 +13,12 @@ const {RecordButton}=await import('../../electron/renderer/src/components/Record
 const {FailureBanner}=await import('../../electron/renderer/src/views/MeetingDetailView');
 const {SpeakersPanel}=await import('../../electron/renderer/src/views/MeetingSpeakersPanel');
 const meeting:any={id:'fixture',status:'failed',pipelineStage:'summarizing',errorMessage:'fetch failed ECONNREFUSED',processingHistory:[{createdAt:'2026-10-07T00:00:00Z',kind:'failure',stage:'summarizing',message:'Synthetic historical failure'}],speakers:Array.from({length:9},(_,i)=>({localLabel:`SPEAKER_0${i}`,displayName:null,rosterId:null,confidence:0.2,needsReview:true,state:'unassigned',durationS:10,lineCount:2}))};
-function StartFixture():JSX.Element {
+function StartFixture():React.JSX.Element {
   const [recordingActive,setRecordingActive]=useState(true);
   fixture.setRecordingActive=setRecordingActive;
   return <section id="start-controls"><RecordButton recordingActive={recordingActive} onStarted={()=>{fixture.manualStarted++;setRecordingActive(true);}}/></section>;
 }
-function Fixture():JSX.Element {
+function Fixture():React.JSX.Element {
   const [show,setShow]=useState(true),[revision,setRevision]=useState(0);
   return <main className="p-5 space-y-5"><StartFixture/><button onClick={()=>{setShow(true);setRevision(v=>v+1);}}>Reset live fixture</button><button onClick={()=>setShow(false)}>Unmount live fixture</button>
     {show&&<LiveRecordingRow key={revision} sessionId="capture" label="Synthetic app" title="Preserved meeting title" startedAt={new Date(Date.now()-40000).toISOString()} groupId="preserved-group" onStopped={()=>{fixture.stopped++;setShow(false);}} onRestarted={()=>{fixture.reloads++;}}/>}

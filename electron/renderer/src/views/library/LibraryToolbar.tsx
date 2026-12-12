@@ -34,15 +34,15 @@ export function LibraryHeaderRow({
   setGroupDialog: Dispatch<SetStateAction<GroupDialogMode | null>>;
   setGroupError: Dispatch<SetStateAction<string | null>>;
   activeGroup: MeetingGroup | undefined;
-  groupOptionsRef: RefObject<HTMLDivElement>;
-  groupOptionsButtonRef: RefObject<HTMLButtonElement>;
-  groupOptionsMenuRef: RefObject<HTMLDivElement>;
+  groupOptionsRef: RefObject<HTMLDivElement | null>;
+  groupOptionsButtonRef: RefObject<HTMLButtonElement | null>;
+  groupOptionsMenuRef: RefObject<HTMLDivElement | null>;
   groupOptionsOpen: boolean;
   setGroupOptionsOpen: Dispatch<SetStateAction<boolean>>;
   setPrepareGroupId: Dispatch<SetStateAction<string | null>>;
   refreshGroups: () => Promise<void>;
   setTargetGroupId: Dispatch<SetStateAction<string | null>>;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
         <div className="shrink-0 flex flex-wrap items-center gap-3 mb-3">
           <h2 className="library-heading text-ink-muted">
@@ -85,52 +85,46 @@ export function LibraryHeaderRow({
  *  row visually stable as state evolves. Search yields width
  *  first on narrow via flex-1. */
 export function LibraryFilterBar({
-  libFilter, setLibFilter, libCounts, sortKey, changeSort, isSearching, searchPending, groupId, scopeName,
-  query, setQuery, onOpenSearch,
+  libFilter, setLibFilter, libCounts, sortKey, changeSort, isSearching, children,
 }: {
+  children?: React.ReactNode;
   libFilter: LibFilter;
   setLibFilter: Dispatch<SetStateAction<LibFilter>>;
   libCounts: MeetingCounts;
   sortKey: LibrarySortKey;
   changeSort: (key: LibrarySortKey) => void;
   isSearching: boolean;
-  searchPending: boolean;
-  groupId: string | null | undefined;
-  scopeName: string;
-  query: string;
-  setQuery: Dispatch<SetStateAction<string>>;
-  onOpenSearch: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
         <div className="shrink-0 flex items-center flex-wrap gap-2 mb-3">
-          <FilterChip
+          <FilterChip scoped={isSearching}
             active={libFilter === 'all'}
             onClick={() => setLibFilter('all')}
             label="All"
             n={libCounts.all}
           />
-          <FilterChip
+          <FilterChip scoped={isSearching}
             active={libFilter === 'pending'}
             onClick={() => setLibFilter('pending')}
             label="Pending"
             n={libCounts.pending}
             dotClass="bg-ink-muted"
           />
-          <FilterChip
+          <FilterChip scoped={isSearching}
             active={libFilter === 'processing'}
             onClick={() => setLibFilter('processing')}
             label="Processing"
             n={libCounts.processing}
             dotClass={libCounts.processing > 0 ? 'bg-brand-solid animate-pulse' : 'bg-brand-solid'}
           />
-          <FilterChip
+          <FilterChip scoped={isSearching}
             active={libFilter === 'done'}
             onClick={() => setLibFilter('done')}
             label="Processed"
             n={libCounts.done}
             dotClass="bg-status-ok"
           />
-          <FilterChip
+          <FilterChip scoped={isSearching}
             active={libFilter === 'failed'}
             onClick={() => setLibFilter('failed')}
             label="Failed"
@@ -156,11 +150,32 @@ export function LibraryFilterBar({
               <option key={o.key} value={o.key}>{o.label}</option>
             ))}
           </select>
-          <div className="relative flex-1 sm:flex-none sm:w-72 sm:ml-auto min-w-[8rem]">
+          {children}
+        </div>
+  );
+}
+
+export function LibrarySearchField({
+  isSearching, searchPending, groupId, scopeName, query, setQuery, onOpenSearch, compact,
+}: {
+  compact: boolean;
+  isSearching: boolean;
+  searchPending: boolean;
+  groupId: string | null | undefined;
+  scopeName: string;
+  query: string;
+  setQuery: Dispatch<SetStateAction<string>>;
+  onOpenSearch: () => void;
+}): React.JSX.Element {
+  return (
+          <div className="search-field relative flex-1 sm:flex-none sm:w-72 sm:ml-auto min-w-[8rem]">
+            {compact && <svg aria-hidden="true" className="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <circle cx="8" cy="8" r="6" /><path d="m12.5 12.5 5 5" />
+            </svg>}
             <input
               type="search"
               aria-label={groupId === undefined ? 'Search meetings' : `Search in ${scopeName}`}
-              placeholder={groupId === undefined ? 'Search titles, summaries, transcripts…' : `Search in ${scopeName}…`}
+              placeholder={groupId === undefined ? compact ? 'Search meetings' : 'Search titles, summaries, transcripts…' : `Search in ${scopeName}…`}
               value={query}
               maxLength={500}
               onChange={(e) => setQuery(e.target.value)}
@@ -196,6 +211,5 @@ export function LibraryFilterBar({
               </button>
             ) : null}
           </div>
-        </div>
   );
 }

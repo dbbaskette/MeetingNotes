@@ -17,7 +17,7 @@ export function existingFolder(input: string): string {
       if (fs.statSync(resolved).isDirectory()) return resolved;
     } catch (e) {
       if (!['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? ''))
-        throw new Error('This folder cannot be accessed. Check permissions or choose another folder.');
+        throw new Error('This folder cannot be accessed. Check permissions or choose another folder.', { cause: e });
     }
   }
   throw new Error('Folder not found. Check that it is available, or use Choose folder to select it.');

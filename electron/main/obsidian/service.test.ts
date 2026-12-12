@@ -4,7 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { parse } from 'yaml';
 import { openDb } from '../storage/db.js';
-import { runMigrations } from '../storage/migrations.js';
+import { MIGRATIONS, runMigrations } from '../storage/migrations.js';
 import { MeetingsRepo } from '../storage/meetings-repo.js';
 import { GroupsRepo } from '../storage/groups-repo.js';
 import { SpeakersRepo } from '../storage/speakers-repo.js';
@@ -164,6 +164,8 @@ describe('Obsidian sync', () => {
       .all() as { name: string }[];
     for (const t of triggers) db.exec(`DROP TRIGGER "${t.name}"`);
     db.exec(`DROP TRIGGER meetings_group_revision; DROP TRIGGER actions_insert_revision; DROP TRIGGER actions_update_revision; DROP TRIGGER actions_delete_revision;
+      DROP TABLE note_drafts;
+      ALTER TABLE meetings DROP COLUMN personal_notes;
       ALTER TABLE meetings DROP COLUMN group_revision; ALTER TABLE meetings DROP COLUMN action_revision; ALTER TABLE meetings DROP COLUMN title_explicit;
       ALTER TABLE recording_sessions DROP COLUMN title;
       ALTER TABLE weekly_summaries DROP COLUMN snapshot_json;
@@ -175,7 +177,7 @@ describe('Obsidian sync', () => {
     );
     runMigrations(db);
     expect(meetings.findById('one')).toEqual(original);
-    expect(db.prepare('SELECT version FROM schema_version').get()).toEqual({ version: 29 });
+    expect(db.prepare('SELECT version FROM schema_version').get()).toEqual({ version: MIGRATIONS.at(-1)!.version });
     expect(db.prepare('SELECT * FROM obsidian_revisions').get()).toEqual({
       meeting_id: 'one',
       revision: 1,

@@ -27,7 +27,7 @@ function focusables(root: HTMLElement): HTMLElement[] {
   );
 }
 export function useDialogSurface(
-  root: RefObject<HTMLElement>,
+  root: RefObject<HTMLElement | null>,
   options: {
     active?: boolean;
     busy?: boolean;

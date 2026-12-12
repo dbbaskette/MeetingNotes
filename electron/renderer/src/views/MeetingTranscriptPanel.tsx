@@ -20,21 +20,22 @@ function readStoredViewMode(): TranscriptViewMode {
 }
 
 export function TranscriptPanel({
-  meeting, showRaw, currentTime, onSeek, seekRevision,
+  meeting, showRaw, currentTime, onSeek, seekRevision, corrections,
 }: {
+  corrections?: (find: string) => React.ReactNode;
   meeting: MeetingDetail;
   showRaw: boolean;
   seekRevision?: number;
   currentTime: number;
   onSeek: (seconds: number) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const body = meeting.transcriptMd ?? meeting.rawTranscriptText ?? '';
   const parsed = useMemo(() => parseTranscript(body), [body]);
-  const groups = useMemo(
-    () => groupConsecutiveBySpeaker(parsed.lines),
-    [parsed.lines],
-  );
   const [viewMode, setViewMode] = useState<TranscriptViewMode>(readStoredViewMode);
+  const groups = useMemo(
+    () => viewMode === 'grouped' ? groupConsecutiveBySpeaker(parsed.lines) : [],
+    [parsed.lines, viewMode],
+  );
   useEffect(() => {
     try { localStorage.setItem(VIEW_MODE_KEY, viewMode); } catch { /* private mode */ }
   }, [viewMode]);
@@ -60,36 +61,33 @@ export function TranscriptPanel({
   // Stored as a number for the same scrollIntoView trigger; -1 means none.
   const groupByLine = useMemo(()=>{const indexes:number[]=[];groups.forEach((group,index)=>group.lineIndices.forEach(line=>{indexes[line]=index;}));return indexes;},[groups]);
   const activeGroupIdx = activeIdx < 0 ? -1 : groupByLine[activeIdx] ?? -1;
-  const [find,setFind]=useState(''),[matchIndex,setMatchIndex]=useState(0),[jump,setJump]=useState<{index:number;nonce:number}|null>(null);
-  // Marks follow typing a frame behind, so a long transcript never blocks the Find box.
-  const deferredFind=useDeferredValue(find);
-  const matches=useMemo(()=>find.trim()?parsed.lines.flatMap((line,index)=>`${line.speaker} ${line.text}`.toLowerCase().includes(find.toLowerCase())?[index]:[]):[],[parsed.lines,find]);
+  const [find, setFind] = useState('');
+  const [matchIndex, setMatchIndex] = useState<number | null>(null);
+  const [jump, setJump] = useState<{ index: number; nonce: number } | null>(null);
+  const deferredFind = useDeferredValue(find.trim());
+  const matches = useMemo(() => {
+    const needle = deferredFind.toLowerCase();
+    const indexes: number[] = [];
+    if (needle) parsed.lines.forEach((line, index) => {
+      if (line.speaker.toLowerCase().includes(needle) || line.text.toLowerCase().includes(needle)) indexes.push(index);
+    });
+    return indexes;
+  }, [parsed.lines, deferredFind]);
   const estimate=useCallback((index:number)=>viewMode==='lines'?30+22*Math.ceil((parsed.lines[index]!.text.length+30)/70):52+22*Math.ceil(groups[index]!.text.length/70),[viewMode,parsed.lines,groups]);
-  function goMatch(index:number):void {if(!matches.length)return;const next=(index+matches.length)%matches.length;setMatchIndex(next);const line=matches[next]!;setJump({index:viewMode==='lines'?line:groupByLine[line]!,nonce:Date.now()});}
-  useEffect(()=>{setMatchIndex(0);setJump(null);},[body,find,viewMode]);
+  function goMatch(direction: 1 | -1): void {
+    if (!matches.length || deferredFind !== find.trim()) return;
+    const current = matchIndex ?? (direction === 1 ? -1 : 0);
+    const next = (current + direction + matches.length) % matches.length;
+    setMatchIndex(next);
+    const line = matches[next]!;
+    setJump({ index: viewMode === 'lines' ? line : groupByLine[line]!, nonce: Date.now() });
+  }
+  useEffect(() => { setMatchIndex(null); setJump(null); }, [body, find, viewMode]);
 
-  // Auto-scroll the active line into view — but only when the user hasn't
-  // scrolled manually in the last few seconds (don't fight them). A
-  // "lastUserScrollAt" timestamp bumps on any wheel/touch event inside the
-  // scroll container.
   const panelRef = useRef<HTMLDivElement | null>(null);
   const findRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
   useEffect(()=>{const key=(event:KeyboardEvent):void=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='f'&&panelRef.current?.getClientRects().length&&!document.querySelector('[aria-modal="true"]')){event.preventDefault();findRef.current?.focus();findRef.current?.select();}};document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key);},[]);
-  const activeRef = useRef<HTMLButtonElement | null>(null);
-  const lastManualScrollAt = useRef(0);
-  useEffect(() => {
-    const el = panelRef.current;
-    if (!el) return;
-    const onScroll = (): void => { lastManualScrollAt.current = Date.now(); };
-    el.addEventListener('wheel', onScroll, { passive: true });
-    el.addEventListener('touchmove', onScroll, { passive: true });
-    return () => {
-      el.removeEventListener('wheel', onScroll);
-      el.removeEventListener('touchmove', onScroll);
-    };
-  }, []);
-
 
   if (body === '') {
     return (
@@ -102,6 +100,7 @@ export function TranscriptPanel({
     // Raw / partial transcript — just render as prose.
     return (
       <>
+        {corrections?.(find)}
         {showRaw && (
           <div className="mb-3 text-xs text-status-warnText bg-status-warnBg border border-status-warn/40 rounded-lg px-3 py-2">
             Early preview — raw transcription output. Speaker labels and timestamps
@@ -138,26 +137,21 @@ export function TranscriptPanel({
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <input ref={findRef} aria-label="Find in full transcript" value={find} onChange={event=>setFind(event.target.value)} placeholder="Find in transcript…" className="input-sm"
           onKeyDown={event=>{
-            if(event.key==='Enter'){event.preventDefault();goMatch(matchIndex+(event.shiftKey?-1:1));}
+            if(event.key==='Enter'){event.preventDefault();goMatch(event.shiftKey ? -1 : 1);}
             // Esc clears the search first; a second Esc is left for the page.
             else if(event.key==='Escape'&&find){event.preventDefault();event.stopPropagation();setFind('');}
           }}/>
         {find&&<button type="button" className="btn-secondary !px-1.5" aria-label="Clear find" title="Clear (Esc)" onClick={()=>{setFind('');findRef.current?.focus();}}><Icon name="x" className="w-3 h-3" /></button>}
-        {find&&<><span role="status" aria-live="polite">{matches.length?Math.min(matchIndex+1,matches.length):0} / {matches.length} matches</span><button className="btn-secondary" disabled={!matches.length} onClick={()=>goMatch(matchIndex-1)}>Previous</button><button className="btn-secondary" disabled={!matches.length} onClick={()=>goMatch(matchIndex+1)}>Next</button></>}
+        {corrections?.(find)}
+        {find&&<><span role="status" aria-live="polite">{matchIndex !== null && matches.length > 0 && (matchIndex + 1) + ' / '}{matches.length} matches</span><button className="btn-secondary" disabled={!matches.length} onClick={()=>goMatch(-1)}>Previous</button><button className="btn-secondary" disabled={!matches.length} onClick={()=>goMatch(1)}>Next</button></>}
         <button className="btn-secondary" onClick={()=>{void navigator.clipboard.writeText(body).then(()=>toast.show({message:'Transcript copied',durationMs:3000})).catch(error=>toast.show({message:`Could not copy transcript: ${(error as Error).message}`,variant:'error'}));}}>Copy full transcript</button>
         <span className="text-ink-muted">Up / Down moves between transcript rows.</span>
       </div>
-      {/* Scrolling is delegated to the parent rail now that the detail
-          view caps its own height — a nested scroll container here would
-          give the user two scrollbars to fight. The wheel/touchmove
-          listeners below still fire on this element regardless of who
-          actually scrolls, so "don't fight manual scroll" keeps working. */}
       <div ref={panelRef} className="text-sm leading-relaxed font-sans pr-1">
         <TranscriptWindow key={viewMode} contentRevision={body} count={viewMode==='lines'?parsed.lines.length:groups.length} estimate={estimate}
           active={viewMode==='lines'?activeIdx:activeGroupIdx} seekRevision={seekRevision} jump={jump}
-          follow={()=>Date.now()-lastManualScrollAt.current>=3000}
-          renderRow={i=>viewMode==='lines'?<TranscriptLineRow line={parsed.lines[i]!} active={i===activeIdx} speakerColor={speakerColor(parsed.lines[i]!.speaker)} find={deferredFind} onSeek={onSeek} activeRef={activeRef}/>:
-            <TranscriptGroupRow group={groups[i]!} active={i===activeGroupIdx} speakerColor={speakerColor(groups[i]!.speaker)} find={deferredFind} onSeek={onSeek} activeRef={activeRef}/>}
+          renderRow={i=>viewMode==='lines'?<TranscriptLineRow lineIndex={i} line={parsed.lines[i]!} active={i===activeIdx} speakerColor={speakerColor(parsed.lines[i]!.speaker)} find={deferredFind} onSeek={onSeek}/>:
+            <TranscriptGroupRow group={groups[i]!} active={i===activeGroupIdx} speakerColor={speakerColor(groups[i]!.speaker)} find={deferredFind} onSeek={onSeek}/>}
         />
       </div>
     </div>
@@ -175,7 +169,7 @@ function ExportTranscriptButton({
   lines: readonly TranscriptLine[];
   viewMode: 'lines' | 'grouped';
   meeting: { title: string; startedAt: string | null };
-}): JSX.Element {
+}): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -231,14 +225,6 @@ function ExportTranscriptButton({
       });
       if (result.path) {
         toast.show({ message: `Exported to ${result.path}`, durationMs: 4000 });
-      } else {
-        // Cancelled — fall back to clipboard so the keystrokes
-        // weren't wasted. Same pattern the WeeklyView export uses.
-        await navigator.clipboard.writeText(content);
-        toast.show({
-          message: `Save cancelled — transcript copied to clipboard instead`,
-          durationMs: 3500,
-        });
       }
     } catch (e) {
       toast.show({
@@ -300,7 +286,7 @@ function ExportMenuItem({
   label: string;
   sublabel: string;
   onClick: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <button
       role="menuitem"
@@ -318,14 +304,15 @@ function ExportMenuItem({
 // per second (quantized currentTime), and without memo every one of the
 // potentially thousands of rows would be reconciled per tick. Each row
 // receives only stable-identity props (line/group objects from a useMemo'd
-// parse, the useCallback'd onSeek, the ref object itself) plus a primitive
+// parse, the useCallback'd onSeek) plus a primitive
 // `active` boolean — so memo bails on all rows except the two whose
 // `active` flag flipped.
 const TranscriptLineRow = memo(function TranscriptLineRow({
-  line, active, speakerColor, find, onSeek, activeRef,
+  lineIndex, line, active, speakerColor, find, onSeek,
 }: {
   /** Find needle; matches inside the speaker and text are marked. */
   find: string;
+  lineIndex:number;
   line: TranscriptLine;
   active: boolean;
   /** Palette color for this line's speaker (#A4). A primitive string
@@ -333,12 +320,9 @@ const TranscriptLineRow = memo(function TranscriptLineRow({
    *  value-stable across playback ticks and memo keeps bailing. */
   speakerColor: string;
   onSeek: (seconds: number) => void;
-  /** Attached only while `active` — drives the auto-scroll-into-view. */
-  activeRef: React.RefObject<HTMLButtonElement>;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <button
-      ref={active ? activeRef : undefined}
       onClick={() => onSeek(line.seconds)}
       title={`Jump to ${fmtTimestamp(line.seconds)}`}
       className={`w-full text-left rounded-md px-2 py-1 mb-0.5 transition-colors
@@ -350,13 +334,13 @@ const TranscriptLineRow = memo(function TranscriptLineRow({
         {fmtTimestamp(line.seconds)}
       </span>
       <span className="font-semibold mr-2" style={{ color: speakerColor }}><Highlighted text={line.speaker} find={find} /></span>
-      <span><Highlighted text={line.text} find={find} /></span>
+      <span data-correction-line={lineIndex}><Highlighted text={line.text} find={find} /></span>
     </button>
   );
 });
 
 /** Text with every occurrence of the Find needle marked. */
-function Highlighted({ text, find }: { text: string; find: string }): JSX.Element {
+function Highlighted({ text, find }: { text: string; find: string }): React.JSX.Element {
   if (!find.trim()) return <>{text}</>;
   return <>{splitHighlight(text, find).map((part, index) => part.match
     ? <mark key={index} className="rounded-sm bg-status-warnBg px-0.5 text-status-warnText">{part.text}</mark>
@@ -367,7 +351,7 @@ function Highlighted({ text, find }: { text: string; find: string }): JSX.Elemen
  *  paragraph, with the start–end range to its right. Cleaner than
  *  inlining everything when the merged text is long. */
 const TranscriptGroupRow = memo(function TranscriptGroupRow({
-  group, active, speakerColor, find, onSeek, activeRef,
+  group, active, speakerColor, find, onSeek,
 }: {
   find: string;
   group: TranscriptGroup;
@@ -375,12 +359,10 @@ const TranscriptGroupRow = memo(function TranscriptGroupRow({
   /** Primitive palette color for the group's speaker — see TranscriptLineRow. */
   speakerColor: string;
   onSeek: (seconds: number) => void;
-  activeRef: React.RefObject<HTMLButtonElement>;
-}): JSX.Element {
+}): React.JSX.Element {
   const showRange = group.endSeconds > group.startSeconds;
   return (
     <button
-      ref={active ? activeRef : undefined}
       onClick={() => onSeek(group.startSeconds)}
       title={`Jump to ${fmtTimestamp(group.startSeconds)}`}
       className={`w-full text-left rounded-md px-3 py-2 mb-2 transition-colors
@@ -402,7 +384,7 @@ const TranscriptGroupRow = memo(function TranscriptGroupRow({
           )}
         </span>
       </div>
-      <div className="text-ink-soft"><Highlighted text={group.text} find={find} /></div>
+      <div data-correction-line={group.lineIndices[0]} className="text-ink-soft"><Highlighted text={group.text} find={find} /></div>
     </button>
   );
 });

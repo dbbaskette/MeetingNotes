@@ -71,6 +71,38 @@ function expectedIds(filter: MeetingListFilter, sort: MeetingListSort): string[]
 }
 
 describe('MeetingsRepo', () => {
+  it('recovers both kinds of draft separately after reopening the library',()=>{
+    insertMeeting('draft');insertMeeting('other-draft');
+    repo.saveDraft('draft','summary',{body:'changed',baseline:'before'});
+    repo.saveDraft('draft','personal',{body:'my text',baseline:''});
+    db.close();db=openDb(path.join(dir,'db.sqlite'));repo=new MeetingsRepo(db);
+    expect(repo.drafts('draft').summary).toMatchObject({body:'changed',baseline:'before'});
+    expect(repo.drafts('other-draft')).toEqual({});
+    repo.saveDraft('draft','summary',null);
+    expect(Object.keys(repo.drafts('draft'))).toEqual(['personal']);
+    repo.hardDelete('draft');
+    expect(repo.drafts('draft')).toEqual({});
+  });
+
+  it('keeps personal notes through processing and protects against stale saves', () => {
+    insertMeeting('mine', { status: 'processing', pipelineStage: 'transcribing' });
+    insertMeeting('other');
+    const note = 'Confirm the dates.\nAsk about the budget.';
+    expect(repo.savePersonalNotes('mine', '', note)).toEqual({ saved: true, text: note });
+    repo.updateStatus('mine', 'done');
+    db.close();
+    db = openDb(path.join(dir, 'db.sqlite'));
+    repo = new MeetingsRepo(db);
+    expect(repo.findById('mine')?.personalNotes).toBe(note);
+    expect(repo.findById('other')?.personalNotes).toBe('');
+    expect(repo.savePersonalNotes('mine', '', 'stale')).toEqual({ saved: false, text: note });
+    expect(repo.savePersonalNotes('mine', '', note).saved).toBe(true);
+    repo.softDelete('mine');
+    expect(() => repo.savePersonalNotes('mine', note, '')).toThrow('Meeting no longer exists');
+    repo.restore('mine');
+    expect(repo.savePersonalNotes('mine', note, '').saved).toBe(true);
+    expect(repo.findById('mine')?.personalNotes).toBe('');
+  });
   it('retains bounded durable failure/retry history when the current error is cleared', () => {
     insertMeeting('history');
     for (let i = 0; i < 25; i++) repo.recordFailure('history', `failure ${i}`);

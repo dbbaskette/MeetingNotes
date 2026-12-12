@@ -1,7 +1,7 @@
 // electron/renderer/src/views/meeting-detail/SummaryPanel.tsx
 // Notes (summary) panel with its toolbar, preview and editor, moved out of
 // MeetingDetailView.tsx (#256).
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { api } from '../../ipc/client';
@@ -9,6 +9,8 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon, IconLabel } from '../../components/icons';
 import { RememberTerms, TerminologyPanel } from '../../components/Terminology';
 import { correctionCandidates, type TermCandidate } from '../../../../shared/terminology-matcher';
+import {ModalShell} from '../../components/ModalShell';
+import {LineDiff} from '../../components/LineDiff';
 import { NotesHistory } from '../../components/NotesHistory';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { useToast } from '../../components/Toasts';
@@ -16,6 +18,7 @@ import { shortcutMod } from '../../lib/shortcut';
 import { Placeholder } from '../MeetingActionsPanel';
 import { useContentVersion } from './hooks/useContentVersion';
 import type { MeetingDetail, SummaryMode } from './types';
+const RichNotesEditor=lazy(()=>import('./RichNotesEditor'));
 
 // ─── Summary panel ─────────────────────────────────────────────────────────
 //
@@ -38,8 +41,9 @@ import type { MeetingDetail, SummaryMode } from './types';
 // happen via the meetings:save-summary IPC, NOT via re-running the pipeline.
 
 export function SummaryPanel({
-  meeting, onReload, provenance, mode, onMode, draft, onDraft, savedValue, onBaseline,
+  embedded, meeting, onReload, provenance, mode, onMode, draft, onDraft, savedValue, onBaseline,
 }: {
+  embedded?: boolean;
   meeting: MeetingDetail;
   onReload: () => Promise<void>;
   provenance: { quote: string; nonce: number } | null;
@@ -52,11 +56,14 @@ export function SummaryPanel({
    *  reload — so dirty (and the view) reflect the just-saved content. */
   savedValue: string;
   onBaseline: (v: string) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const original = meeting.summaryMd ?? '';
   const toast = useToast();
   // Transient save-cycle state can stay local: losing "Saving…" / the
   // ✓-saved timestamp / an error banner on a tab switch is harmless.
+  const [format,setFormat]=useState<'formatted'|'markdown'>('formatted');
+  const [fallback,setFallback]=useState(false);
+  const [conflict,setConflict]=useState<string>();
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,12 +82,14 @@ export function SummaryPanel({
   const previewDraft = useDeferredValue(draft);
   const contentVersion = useContentVersion(meeting.transcriptMd, meeting.summaryMd);
 
-  async function save(): Promise<void> {
+  async function save(expected=savedValue): Promise<void> {
     if (!dirty || saving) return;
     const before = savedValue, submitted = draft, generation = ++saveGeneration.current;
     setSaving(true); setError(null);
     try {
-      await api.meetings.saveSummary(meeting.id, submitted);
+      const result=await api.meetings.saveSummary(meeting.id, submitted,expected);
+      if(!result.saved){setConflict(result.text);return;}
+      setConflict(undefined);
       if (generation !== saveGeneration.current) return;
       onBaseline(submitted);
       setSavedAt(new Date());
@@ -109,9 +118,21 @@ export function SummaryPanel({
     return <><NotesHistory meetingId={meeting.id} disabled={meeting.status === 'processing'} onRestored={async summary => {onBaseline(summary); onDraft(summary); await onReload();}}/><Placeholder text="Summary will appear after the summarize stage." /></>;
   }
 
+  const tools = <>
+      <NotesHistory compact={embedded} meetingId={meeting.id} disabled={dirty || saving || mode === 'edit' || meeting.status === 'processing'} onRestored={async summary => {onBaseline(summary); onDraft(summary); await onReload();}}/>
+  </>;
   return (
-    <div className="flex flex-col gap-3">
-      <NotesHistory meetingId={meeting.id} disabled={dirty || saving || mode === 'edit' || meeting.status === 'processing'} onRestored={async summary => {onBaseline(summary); onDraft(summary); await onReload();}}/>
+    <div className="summary-content flex flex-col gap-3">
+
+      {conflict!==undefined && <ModalShell title="Notes changed" onClose={()=>setConflict(undefined)} busy={saving} size="lg" className="p-6 overflow-y-auto">
+        <h2 className="text-xl font-semibold">Notes changed since you started editing</h2>
+        <p className="text-sm my-3">Compare the saved notes with your draft. Saving your draft will replace the current version and keep it in History.</p>
+        <LineDiff before={conflict} after={draft} beforeLabel="Saved notes" afterLabel="Your draft" className="max-h-[45vh] overflow-auto"/>
+        <footer className="flex gap-2 mt-4 flex-wrap">
+        <button className="btn-secondary" disabled={saving} onClick={()=>setConflict(undefined)}>Keep editing</button>
+        <button className="btn-secondary" disabled={saving} onClick={()=>{onBaseline(conflict);onDraft(conflict);setConflict(undefined);void onReload();}}>Use saved notes</button>
+        <button className="btn-primary" disabled={saving} onClick={()=>void save(conflict)}>Save my draft instead</button>
+        </footer></ModalShell>}
       {meeting.summaryStale && <details className="text-xs text-ink-muted">
         <summary className="cursor-pointer">Notes may need refreshing</summary>
         The transcript was corrected after these notes were generated. Regenerating replaces the notes and action items.
@@ -127,17 +148,20 @@ export function SummaryPanel({
       }}/>
       {termCandidates.length > 0 && <RememberTerms key={termCandidates.map(c => c.source+c.replacement).join('|')} candidates={termCandidates}
         groupId={meeting.groupId} groupName={meeting.groupName} onClose={() => {for (const c of termCandidates) dismissedTerms.current.add(`${c.source}\0${c.replacement}`); setTermCandidates([]);}}/>}
-      <TerminologyPanel key={`summary-terms-${meeting.id}`} meetingId={meeting.id} artifact="meeting" version={contentVersion}
-        groupId={meeting.groupId} groupName={meeting.groupName} disabled={dirty || mode === 'edit' || meeting.status === 'processing'} onReload={onReload}/>
+      {!embedded && tools}
       <SummaryToolbar
+        history={embedded ? tools : null}
+        corrections={<TerminologyPanel notesFirst meetingId={meeting.id} artifact="meeting" version={contentVersion}
+          groupId={meeting.groupId} groupName={meeting.groupName} disabled={saving || meeting.status === 'processing'}
+          draft={dirty || mode === 'edit' ? draft : undefined} onDraft={onDraft} onReload={onReload}/>}
         mode={mode}
         onMode={onMode}
         dirty={dirty}
         saving={saving}
         savedAt={savedAt}
         error={error}
-        onSave={save}
-        onRevert={() => { onDraft(savedValue); setError(null); }}
+        onSave={()=>save()}
+        onRevert={() => { onDraft(original); onBaseline(original); setError(null); }}
         onCopy={() => {
           void navigator.clipboard.writeText(draft)
             .then(() => toast.show({ message: 'Notes copied as Markdown', durationMs: 3000 }))
@@ -145,21 +169,29 @@ export function SummaryPanel({
         }}
       />
       {mode === 'view' && <MarkdownPreview source={draft} highlight={provenance} />}
-      {mode === 'edit' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <MarkdownEditor value={draft} onChange={onDraft} onSave={() => { if (dirty && !saving) void save(); }} />
+      {mode==='edit' && <>
+        <div className="flex items-center flex-wrap gap-3 mb-2">
+          <SegmentedControl label="Editing format" value={format} onChange={value=>{setFallback(false);setFormat(value);}} options={[{value:'formatted',label:'Formatted'},{value:'markdown',label:'Markdown'}]}/>
+          <span className="text-xs text-ink-muted">{fallback?'This document uses formatting best preserved in Markdown.':'Saved as Markdown · '+shortcutMod()+'S to save'}</span>
+        </div>
+        {format==='formatted'? <Suspense fallback={<p role="status">Opening editor…</p>}>
+          <RichNotesEditor value={draft} saving={saving} onChange={onDraft} onSave={()=>void save()} fallback={()=>{setFormat('markdown');setFallback(true);}}/>
+        </Suspense> : <div className="markdown-split">
+          <MarkdownEditor value={draft} onChange={onDraft} onSave={()=>void save()}/>
           <div className="border border-surface-border rounded-lg p-4 bg-surface-sunken/40 overflow-auto max-h-[60vh]">
             <MarkdownPreview source={previewDraft} />
           </div>
-        </div>
-      )}
+        </div>}
+      </>}
     </div>
   );
 }
 
 function SummaryToolbar({
-  mode, onMode, dirty, saving, savedAt, error, onSave, onRevert, onCopy,
+  corrections, history, mode, onMode, dirty, saving, savedAt, error, onSave, onRevert, onCopy,
 }: {
+  corrections: React.ReactNode;
+  history: React.ReactNode;
   mode: SummaryMode;
   onMode: (m: SummaryMode) => void;
   /** Copy the notes, as they are on screen, to the clipboard as Markdown. */
@@ -170,11 +202,13 @@ function SummaryToolbar({
   error: string | null;
   onSave: () => Promise<void> | void;
   onRevert: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
-    <div className="flex items-center gap-2">
+    <div className="summary-toolbar flex flex-wrap items-center gap-2">
       <SegmentedControl label="Notes mode" value={mode} onChange={onMode}
         options={[{ value: 'view', label: 'View' }, { value: 'edit', label: 'Edit' }]} />
+      {corrections}
+      {history}
       <div className="flex-1 min-w-0">
         {error && <span className="text-xs text-danger truncate" title={error}>{error}</span>}
         {!error && dirty && <span className="text-xs text-ink-muted">Unsaved changes</span>}
@@ -193,10 +227,11 @@ function SummaryToolbar({
         </button>
       )}
       <button type="button" onClick={onCopy} className="btn-secondary" title="Copy the notes as Markdown">
-        <IconLabel icon="copy">Copy Markdown</IconLabel>
+        <IconLabel icon="copy">Copy</IconLabel>
       </button>
       <button
         type="button"
+        hidden={!dirty && mode === 'view'}
         onClick={() => void onSave()}
         disabled={!dirty || saving}
         title={`Save (${shortcutMod()}S)`}
@@ -214,7 +249,7 @@ function MarkdownPreview({
 }: {
   source: string;
   highlight?: { quote: string; nonce: number } | null;
-}): JSX.Element {
+}): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   // Normalize the way we compare item-source text to rendered markdown text:
@@ -262,7 +297,7 @@ function MarkdownPreview({
 
 function MarkdownEditor({
   value, onChange, onSave,
-}: { value: string; onChange: (v: string) => void; onSave?: () => void }): JSX.Element {
+}: { value: string; onChange: (v: string) => void; onSave?: () => void }): React.JSX.Element {
   // Simple textarea — no codemirror / monaco. Keeps the bundle slim and the
   // editing experience predictable. Tab key inserts two spaces (otherwise
   // it'd shift focus away, which is awful in a long edit).

@@ -1,3 +1,4 @@
+import { hasMeetingDraft } from '../lib/unsaved-guard';
 // A compact "…" actions menu for a row in Inbox or Library. Offers:
 //   Rename — inline modal with a text input
 //   Delete — inline confirm that also removes the audio file on disk
@@ -28,7 +29,7 @@ export interface MeetingRowMenuProps {
 
 type ModalKind = null | 'rename' | 'delete' | 'move';
 
-export function MeetingRowMenu({ meeting, onChanged, onDeleted, split }: MeetingRowMenuProps): JSX.Element {
+export function MeetingRowMenu({ meeting, onChanged, onDeleted, split }: MeetingRowMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [modal, setModal] = useState<ModalKind>(null);
   const retainDialog = useContext(RowDialogRetention);
@@ -187,6 +188,7 @@ export function MeetingRowMenu({ meeting, onChanged, onDeleted, split }: Meeting
         <DeleteDialog
           meeting={meeting}
           onClose={() => setModal(null)}
+          onRestored={onChanged}
           onDeleted={() => {
             setModal(null);
             onChanged();
@@ -204,7 +206,7 @@ export function RenameDialog({
   meeting: { id: string; title: string };
   onClose: () => void;
   onSaved: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [value, setValue] = useState(meeting.title);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -266,12 +268,13 @@ export function RenameDialog({
 }
 
 function DeleteDialog({
-  meeting, onClose, onDeleted,
+  meeting, onClose, onDeleted, onRestored,
 }: {
   meeting: { id: string; title: string };
   onClose: () => void;
   onDeleted: () => void;
-}): JSX.Element {
+  onRestored: () => void;
+}): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const toast = useToast();
@@ -279,6 +282,7 @@ function DeleteDialog({
   async function confirm(): Promise<void> {
     setBusy(true); setErr(null);
     try {
+      if (hasMeetingDraft(meeting.id)) throw new Error('Save or discard your edits before deleting this meeting.');
       await api.meetings.delete(meeting.id);
       // Offer a quick undo toast (10s) for the "oops, wrong row" case.
       // After the toast is gone, the meeting stays restorable from the
@@ -297,7 +301,7 @@ function DeleteDialog({
             } catch (e) {
               toast.show({ message: `Undo failed: ${(e as Error).message}`, variant: 'error' });
             } finally {
-              onDeleted(); // refresh the list either way
+              onRestored();
             }
           },
         },

@@ -29,7 +29,7 @@ interface NarrativeCardProps {
  */
 export function NarrativeCard({
   meetingCount, narrative, narrState, narrStartedAt, narrError, inProgress, hasFreshCache, onRegenerate,
-}: NarrativeCardProps): JSX.Element {
+}: NarrativeCardProps): React.JSX.Element {
   // Ticks only while the narrative is loading, and only re-renders this card.
   const [elapsedSec, setElapsedSec] = useState(0);
   useEffect(() => {

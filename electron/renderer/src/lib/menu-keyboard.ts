@@ -29,8 +29,8 @@ export function nextMenuIndex(key: string, index: number, count: number): number
  *  focus, Tab moves through the panel normally, the arrow keys step through
  *  its buttons, and arrows inside a field are left to the field. */
 export function useMenuKeyboard(
-  menu: RefObject<HTMLElement>,
-  trigger: RefObject<HTMLElement>,
+  menu: RefObject<HTMLElement | null>,
+  trigger: RefObject<HTMLElement | null>,
   open: boolean,
   close: () => void,
   options: { mixed?: boolean } = {},

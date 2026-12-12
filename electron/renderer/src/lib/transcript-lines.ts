@@ -208,26 +208,32 @@ export function groupConsecutiveBySpeaker(
 ): TranscriptGroup[] {
   const gap = opts.gapSeconds ?? 90;
   const groups: TranscriptGroup[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    const last = groups[groups.length - 1];
-    const continuesLast =
-      last != null
-      && last.speaker === line.speaker
-      && line.seconds - last.endSeconds <= gap;
-    if (continuesLast) {
-      last.text = line.text ? `${last.text} ${line.text}`.trim() : last.text;
-      last.endSeconds = line.seconds;
-      last.lineIndices.push(i);
-    } else {
-      groups.push({
-        speaker: line.speaker,
-        startSeconds: line.seconds,
-        endSeconds: line.seconds,
-        text: line.text,
-        lineIndices: [i],
-      });
+  for (let start = 0; start < lines.length;) {
+    const first = lines[start]!;
+    const lineIndices = [start];
+    const fragments = [first.text];
+    let end = start + 1;
+    while (end < lines.length) {
+      const line = lines[end]!;
+      if (line.speaker !== first.speaker || line.seconds - lines[end - 1]!.seconds > gap) break;
+      lineIndices.push(end++);
+      if (!line.text) continue;
+      if (fragments.length === 1 && !line.text.trim()) {
+        fragments[0] = fragments[0]!.trim();
+      } else if (line.text.trim()) {
+        fragments.push(line.text.trimEnd());
+      }
     }
+    // Trim the growing paragraph only once. Earlier joins trim trailing
+    // space before the following fragment is appended.
+    groups.push({
+      speaker: first.speaker,
+      startSeconds: first.seconds,
+      endSeconds: lines[end - 1]!.seconds,
+      text: fragments.length === 1 ? fragments[0]! : fragments.join(' ').trim(),
+      lineIndices,
+    });
+    start = end;
   }
   return groups;
 }

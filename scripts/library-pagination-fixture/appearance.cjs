@@ -38,11 +38,26 @@ app.whenReady().then(async () => {
       if (view === 'detail') {
         await until('document.body.innerText.includes("Overview")');
         await until('document.body.innerText.includes("Auto-matched · similarity 1.00")');
+        await click('My notes');
+        const note = 'Confirm the revised date on Friday.';
+        const editor = 'document.getElementById("personal-notes")';
+        if (dark) {
+          assert.equal(await run(`${editor}.value`), note, 'Saved personal notes reopen with the meeting');
+        } else {
+          await run(`Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(${editor}, ${JSON.stringify(note)});
+            ${editor}.dispatchEvent(new Event('input', { bubbles: true }));`);
+        }
         await run(`Array.from(document.querySelectorAll('.detail-inspector button[aria-expanded]')).find(b=>b.textContent.includes('Alice')).click()`);
         await click('Confirm this voice');
         await until('!document.body.innerText.includes("Auto-matched") && document.body.innerText.includes("Confirmed")');
         await run(`document.getElementById('detail-tab-transcript').click()`); await settle(); await until('document.body.innerText.includes("prototype is ready")');
         await run(`document.getElementById('detail-tab-actions').click()`); await settle(); await until('document.body.innerText.includes("Share the revised design")');
+        await click('My notes');
+        assert.equal(await run(`${editor}.value`), note, 'Draft survives a shell refresh and tab switches');
+        if (!dark) {
+          await click('Save notes');
+          await until('document.getElementById("personal-notes").form.querySelector("[role=status]").textContent === "Saved"');
+        }
         await run(`document.getElementById('detail-tab-summary').click()`); await settle();
       }
       if (view === 'settings') { await click('Processing'); await until(`!!document.querySelector('[aria-label="Speech engine"]')`); }
@@ -98,6 +113,155 @@ app.whenReady().then(async () => {
   assert.notEqual(await run('getComputedStyle(document.querySelector(".library-search")).outlineStyle'), 'none');
   await screenshot('reduced-effects-dark');
   win.webContents.debugger.detach();
+  await run('localStorage.clear(); window.showView("workspace")');
+  await until('!!document.querySelector(".library-workspace .reader-heading")');
+  await until('document.body.innerText.includes("Overview")');
+  for (const dark of [false, true]) {
+    await run(`document.documentElement.classList.toggle('dark',${dark})`);
+    await settle();
+    await screenshot(dark ? 'workspace-dark' : 'workspace-light');
+    assert(await run(`['.browser-main','.meeting-reader','.library-sidebar'].every(sel => {
+      const el = document.querySelector(sel); return el.scrollWidth <= el.clientWidth + 1;
+    })`), 'All three panes fit');
+  }
+  for (const page of ['Actions','Weekly','Settings','Library']) {
+    await run(`[...document.querySelectorAll(".library-sidebar button")].find(b=>b.textContent.trim()==="${page}").click()`);
+    await until(`document.querySelector('.library-sidebar [aria-current=page]')?.textContent.trim()==="${page}"`);
+    await settle();
+    if (page!=='Library') {
+      assert(await run(`!!document.querySelector(".library-workspace[data-layout=section]") &&
+        ![...document.querySelectorAll(".primary-nav,.browser-main")].some(el=>el.getClientRects().length)`));
+      await screenshot('workspace-'+page.toLowerCase());
+    }
+  }
+  await run('document.querySelector(".meeting-row").click()');
+  await until('!!document.querySelector(".library-workspace .reader-heading")');
+  for (const pane of ['Sidebar','Meeting list']) {
+    const divider = `document.querySelector('[role=separator][aria-label="${pane} width"]')`;
+    const width = `Number(${divider}.getAttribute("aria-valuenow"))`;
+    const before = await run(width);
+    await run(`${divider}.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))`);
+    await until(`${width} > ${before}`);
+    await run(`${divider}.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))`);
+    await until(`${width} === ${before}`);
+  }
+  const toggleFocus = () => run('document.querySelector(".focus-toggle").click()');
+  await toggleFocus();
+  await until('!!document.querySelector(".library-workspace[data-layout=focus]") && !document.querySelector(".library-sidebar").getClientRects().length');
+  const closeFind = async () => {
+    await run('document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape",bubbles:true}))');
+    await until('!document.querySelector(".correction-dialog")');
+  };
+  const setField = async (selector, value) => {
+    await run(`(() => {
+      const field = document.querySelector('${selector}');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '${value}');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await settle();
+  };
+  const draft = "document.querySelector('#detail-tabpanel textarea:not(#personal-notes)')";
+  const find = "document.querySelector('.correction-fields input')";
+  const replaceField = '.correction-fields label:last-child input';
+  const primary = "document.querySelector('.correction-dialog footer .btn-primary')";
+  await run(`document.querySelector('[aria-label="Notes mode"] button:nth-child(2)').click()`);
+  await until('!!document.querySelector(".rich-editor .ProseMirror p")');
+  await run(`(() => {
+    const p=document.querySelector('.rich-editor .ProseMirror p');
+    p.parentElement.focus();
+    const range=document.createRange();
+    range.selectNodeContents(p);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  })()`);
+  await settle();
+  await run('document.querySelector("[data-format=bold]").click()');
+  await until('!!document.querySelector(".rich-editor p strong")');
+  await settle();
+  await screenshot('rich-focus');
+  await run(`document.querySelector('[aria-label="Editing format"] button:nth-child(2)').click()`);
+  await until(`!!${draft}?.value.includes("**The team reviewed")`);
+  await click('Revert');
+  await until(`!${draft}.value.includes("**The team reviewed")`);
+  const table = '| Name | Task |\\n| --- | --- |\\n| Ada | Review |';
+  await run(`(() => {
+    const area=${draft};
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(area,"${table}");
+    area.dispatchEvent(new Event("input",{bubbles:true}));
+  })()`);
+  await settle();
+  await run(`document.querySelector('[aria-label="Editing format"] button').click()`);
+  await until('document.body.innerText.includes("best preserved in Markdown")');
+  assert(await run(`${draft}.value.includes("| Ada | Review |")`));
+  await click('Revert');
+  await toggleFocus();
+  await until('!!document.querySelector(".library-workspace[data-layout=browse]")');
+  await run(`(() => {
+    const area = ${draft}, at = area.value.lastIndexOf('design');
+    area.focus();
+    area.setSelectionRange(at,at+6);
+    area.dispatchEvent(new KeyboardEvent('keydown',{key:'f',code:'KeyF',metaKey:true,bubbles:true}));
+  })()`);
+  await until(`${find}?.value === 'design'`);
+  assert(await run(`document.activeElement === document.querySelector('${replaceField}')`));
+  await setField(replaceField,'layout');
+  await until(`${primary}?.disabled === false`);
+  await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',metaKey:true,bubbles:true}))`);
+  await until(`${draft}.value.includes("revised layout for feedback")`);
+  assert(await run(`${draft}.value.includes("revised design on Friday")`));
+  await until(`document.querySelector('.correction-notice button')?.disabled === false`);
+  await run(`document.querySelector('.correction-notice button').click()`);
+  await until(`${draft}.value.includes("revised design for feedback")`);
+  await closeFind();
+  await run(`document.querySelector('[aria-label="Notes mode"] button').click()`);
+  await settle();
+  await run(`document.querySelector('#detail-tab-actions').click()`);await settle();
+  await click('Review tasks from notes…');
+  await until('!!document.querySelector("[role=dialog] input[type=checkbox]")');
+  await screenshot('action-review');
+  await click('Apply selected (1)');
+  await until('window.reviewApplied && !document.querySelector("[role=dialog]")');
+  await run(`document.querySelector('#detail-tab-transcript').click()`);
+  await until(`!!document.querySelector('[aria-label="Find in full transcript"]')`);
+  await setField('[aria-label="Find in full transcript"]','autumn');
+  await run("document.querySelector('#detail-tabpanel .find-replace-trigger').click()");
+  await until(`${find}?.value === 'autumn'`);
+  assert(await run(`document.activeElement === document.querySelector('${replaceField}')`));
+  await setField(replaceField,'fall');
+  await until('document.querySelectorAll(".correction-row ins").length === 2');
+  assert(await run(`![...document.querySelectorAll('.correction-context')].some(row => row.textContent.includes('##'))`));
+  await screenshot('find-replace-dark');
+  await run('document.documentElement.classList.remove("dark")');
+  await settle();
+  await screenshot('find-replace');
+  await closeFind();
+  await run(`document.querySelector('#detail-tab-summary').click();document.documentElement.classList.add('dark')`);
+  await settle();
+  await run(`document.querySelector('.meeting-row').focus();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
+  await until(`document.querySelector('.reader-heading h1')?.textContent.includes('Weekly product sync')`);
+  await run(`document.querySelector('.sidebar-groups button').click()`);
+  await until('document.querySelectorAll(".meeting-row").length === 6');
+  await click('Filter');
+  await until(`!!document.querySelector('select[aria-label="Sort meetings"]')`);
+  await screenshot('workspace-filters');
+  await run(`document.querySelector('#detail-tab-personal').click()`);
+  await settle();
+  await run(`const editor = document.querySelector('#personal-notes');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(editor, 'A draft');
+    editor.dispatchEvent(new Event('input', { bubbles: true }));`);
+  await until(`document.body.innerText.includes('Unsaved edits')`);
+  assert.equal(await run("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))"), false);
+  await run('document.querySelector(".meeting-row").click()');
+  await until(`document.body.innerText.includes('Discard unsaved notes?')`);
+  await run(`Array.from(document.querySelectorAll('[role=dialog] button')).find(b=>b.textContent==='Cancel').click()`);
+  await settle();
+  win.setContentSize(900, 710); await settle();
+  assert(await run('!document.querySelector(".library-workspace") && !!document.querySelector("#personal-notes")'));
+  win.setContentSize(1280, 900); await settle();
+  assert(await run('!!document.querySelector(".library-workspace #personal-notes")'));
+  assert.equal(await run('document.querySelector("#personal-notes").value'), 'A draft');
   assert.deepEqual(await run('window.fixture'), { captures: 0, preparations: 0, confirmations: 2 });
   assert.deepEqual(errors, []);
   console.log('APPEARANCE PASS: six real screens, light/dark, desktop/narrow, Actions completion, group pin/preparation, detail tabs, navigation/disclosure/dialog/source picker, focus and opaque/reduced-effects fallback; no capture or setup.');

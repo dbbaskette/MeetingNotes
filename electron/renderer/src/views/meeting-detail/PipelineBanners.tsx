@@ -39,7 +39,7 @@ export function SpeakerIdControls({
   meeting: MeetingDetail;
   onReload: () => Promise<void>;
   placement: 'above-timeline' | 'below-timeline';
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   const stage = meeting.pipelineStage;
   const parked = meeting.status === 'awaiting_user' && stage === 'awaiting_speaker_id';
   const preGate =
@@ -140,7 +140,7 @@ export function FailureBanner({
 }: {
   meeting: MeetingDetail;
   onReload: () => Promise<void>;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
   if (meeting.status !== 'failed') return null;
@@ -213,7 +213,7 @@ export function FailureBanner({
  *  global settings Settings would — this is a shortcut to that existing
  *  state, not a new per-run override concept — so the change also applies
  *  to future meetings until changed again. */
-function ReasoningRecoveryControls(): JSX.Element {
+function ReasoningRecoveryControls(): React.JSX.Element {
   const [models, setModels] = useState<string[]>([]);
   const [llmModel, setLlmModel] = useState('');
   const [reasoningEffort, setReasoningEffort] = useState<'none' | 'minimal' | 'low' | 'default'>('none');

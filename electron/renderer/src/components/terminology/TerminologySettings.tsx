@@ -5,7 +5,7 @@ import type { TermInput, TermRule } from '../../../../shared/terminology';
 import { filterDictionaryRules } from '../../lib/dictionary';
 import { button, defaults, field, Scope } from './shared';
 
-export function TerminologySettings(): JSX.Element {
+export function TerminologySettings(): React.JSX.Element {
   const [managerOpen, setManagerOpen] = useState(false);
   const [scope, setScope] = useState('*');
   const [discarding, setDiscarding] = useState(false);

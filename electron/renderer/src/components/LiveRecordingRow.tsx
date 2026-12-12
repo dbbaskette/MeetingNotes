@@ -22,11 +22,11 @@ const CONFIRM_STOP_MS = 3000;
 // component (#297, #301). The row mounts in the Library and, inside the
 // compact pill, on every other view; holding that history here reset it on
 // each view switch and raised a false "no audio" warning mid-call.
-function LiveVuMeter(): JSX.Element {
+function LiveVuMeter(): React.JSX.Element {
   return <VuMeter peakDb={useCapturePeaks().mixed} />;
 }
 
-function PeakReadout({ source }: { source: CaptureLevelSource }): JSX.Element {
+function PeakReadout({ source }: { source: CaptureLevelSource }): React.JSX.Element {
   return <>{useCapturePeaks()[source].toFixed(1)} dBFS</>;
 }
 
@@ -42,7 +42,7 @@ export function LiveRecordingRow({
   onStopped: (summary: string) => void;
   onRestarted: (recording: { sessionId: string; label: string; startedAt: string;
     startInput?: { targetPid: number | 'system'; targetLabel: string; mic: boolean; groupId?: string | null; title?: string } }) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const { received, lastAudibleAt } = useCaptureSignals();
   const [nowMs, setNowMs] = useState(Date.now());
   const [stopping, setStopping] = useState(false);
@@ -247,7 +247,7 @@ export function LiveRecordingRow({
   );
 }
 
-function StreamIndicator({ label, active, checking }: { label: string; active: boolean; checking: boolean }): JSX.Element {
+function StreamIndicator({ label, active, checking }: { label: string; active: boolean; checking: boolean }): React.JSX.Element {
   // State is carried by shape and text as well as color: a filled dot is
   // audible, a hollow ring is silent, and the state is spoken and in the tooltip.
   const state = checking ? 'checking' : active ? 'audio detected' : 'no audio detected';

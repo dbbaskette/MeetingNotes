@@ -74,11 +74,11 @@ export function parseSchemeUrl(input: string): ParseResult {
     case 'record': {
       const sourceResult = SourceSchema.safeParse(parsed.searchParams.get('source') ?? undefined);
       if (!sourceResult.success) {
-        return { kind: 'error', reason: `invalid source: ${sourceResult.error.errors[0]?.message ?? 'malformed'}` };
+        return { kind: 'error', reason: `invalid source: ${sourceResult.error.issues[0]?.message ?? 'malformed'}` };
       }
       const titleResult = TitleSchema.safeParse(parsed.searchParams.get('title') ?? undefined);
       if (!titleResult.success) {
-        return { kind: 'error', reason: `invalid title: ${titleResult.error.errors[0]?.message ?? 'malformed'}` };
+        return { kind: 'error', reason: `invalid title: ${titleResult.error.issues[0]?.message ?? 'malformed'}` };
       }
       return {
         kind: 'record',
@@ -91,7 +91,7 @@ export function parseSchemeUrl(input: string): ParseResult {
     case 'open': {
       const idResult = MeetingIdSchema.safeParse(parsed.searchParams.get('id') ?? undefined);
       if (!idResult.success) {
-        return { kind: 'error', reason: `invalid id: ${idResult.error.errors[0]?.message ?? 'missing'}` };
+        return { kind: 'error', reason: `invalid id: ${idResult.error.issues[0]?.message ?? 'missing'}` };
       }
       return { kind: 'open', meetingId: idResult.data };
     }

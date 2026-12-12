@@ -5,7 +5,7 @@ import { api } from '../ipc/client';
 
 type State = 'granted' | 'denied' | 'not-determined' | 'unknown';
 
-export function PermissionsModal({ onAllGranted }: { onAllGranted: () => void }): JSX.Element {
+export function PermissionsModal({ onAllGranted }: { onAllGranted: () => void }): React.JSX.Element {
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogSurface(dialogRef, { busy: true, onClose: () => {} });
   const [mic, setMic] = useState<State>('unknown');

@@ -13,7 +13,7 @@ import {
 } from '../../../../shared/split-suggestions';
 import { splitSuggestionLabel as suggestionLabel } from './split-banner';
 
-function ContextLines({ lines }: { lines: SplitContextLine[] }): JSX.Element {
+function ContextLines({ lines }: { lines: SplitContextLine[] }): React.JSX.Element {
   return (
     <>
       {lines.map((l, i) => (
@@ -30,7 +30,7 @@ export function SplitRecordingDialog({ meetingId, onClose, onSplit }: {
   meetingId: string;
   onClose: () => void;
   onSplit: (result: SplitResult) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const headingId = useId();
   const timeId = useId();
   const [preview, setPreview] = useState<SplitPreview | null>(null);

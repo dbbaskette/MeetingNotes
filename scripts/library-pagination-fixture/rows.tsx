@@ -61,7 +61,7 @@ function Fixture() {
   const renderRow = (meeting: MeetingSummary) => <div data-meeting-id={meeting.id}><LibraryRow meeting={meeting}
     onOpen={(id) => { fixture.opened.push(id); }} onChanged={() => { void store.getState().refresh(); }}
     checked={selected.has(meeting.id)} selectionActive={selected.size > 0}
-    onToggle={(id) => setSelected((previous) => { const next = new Set(previous); next.has(id) ? next.delete(id) : next.add(id); return next; })} /></div>;
+    onToggle={(id) => setSelected((previous) => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; })} /></div>;
   return <ToastHost><div style={{ maxWidth: 960, margin: '0 auto', padding: 32 }}>
     <h1 style={{ marginBottom: 12 }}>Isolated fixture • 1,000 fake rows • 700px viewport</h1>
     <button id="outside" onClick={() => setSelected(new Set())}>Clear selection / focus outside</button>

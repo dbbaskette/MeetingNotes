@@ -40,11 +40,14 @@ export interface TermTarget {
   artifact: TermScope;
 }
 export interface TermPreviewInput extends TermTarget {
+  caseSensitive?: boolean;
+  wholeWords?: boolean;
   source?: string;
   replacement?: string;
 }
 export interface TermCommitInput extends TermPreviewInput {
   revision: string;
   keys: string[];
+  deleteMatches?:boolean;
   dismiss?: boolean;
 }

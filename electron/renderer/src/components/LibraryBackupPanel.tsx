@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../ipc/client';
 import type { BackupPreview, BackupStatus } from '../../../shared/backup';
 import { ConfirmDialog } from './ConfirmDialog';
-export function LibraryBackupPanel(): JSX.Element {
+export function LibraryBackupPanel(): React.JSX.Element {
   const [preview, setPreview] = useState<BackupPreview | null>(null),
     [status, setStatus] = useState<BackupStatus>({ state: 'idle', completed: 0, total: 0 }),
     [busy, setBusy] = useState(false),

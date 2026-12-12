@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { findTerms } from '../../shared/terminology-matcher.js';
+import { findManualTerms, findTerms } from '../../shared/terminology-matcher.js';
 import type {
   TermArtifact,
   TermCommitInput,
@@ -14,7 +14,7 @@ import type {
   TermReview,
   TermRule,
 } from '../../shared/terminology.js';
-import { type TerminologyRepo, TermInputSchema } from '../storage/terminology-repo.js';
+import type { TerminologyRepo } from '../storage/terminology-repo.js';
 import type { MeetingsRepo } from '../storage/meetings-repo.js';
 import type { SpeakersRepo } from '../storage/speakers-repo.js';
 import type { ArtifactCache } from '../library/artifact-cache.js';
@@ -345,22 +345,14 @@ export class TerminologyService {
     );
   }
   private candidates(id: string, doc: Document, input: TermPreviewInput): TermMatch[] {
-    let rules = this.repo.applicable(this.meeting(id).groupId);
-    if (input.source !== undefined || input.replacement !== undefined) {
-      const rule = TermInputSchema.parse({
-        source: input.source,
-        replacement: input.replacement,
-        groupId: null,
-        mode: 'suggest',
-        caseSensitive: false,
-        enabled: true,
-      });
-      if (rule.source === rule.replacement) throw new Error('Choose a different replacement');
-      rules = [{ ...rule, id: 'manual', revision: 1 }];
-    }
-    return findTerms(doc.units, rules).filter(
-      (m) => !doc.dismissed.includes(`${hash(JSON.stringify(doc.units))}:${m.key}`),
-    );
+    if (input.source !== undefined)
+      return findManualTerms(doc.units, { ...input, source: input.source, replacement: input.replacement === '' ? undefined : input.replacement });
+    if (input.replacement !== undefined) throw new Error('Enter text to find.');
+    const matches = findTerms(doc.units, this.repo.applicable(this.meeting(id).groupId));
+    if (!doc.dismissed.length || !matches.length) return matches;
+    const revision = hash(JSON.stringify(doc.units));
+    const dismissed = new Set(doc.dismissed);
+    return matches.filter(m => !dismissed.has(`${revision}:${m.key}`));
   }
   preview(input: TermPreviewInput): TermReview {
     this.recover();
@@ -404,6 +396,7 @@ export class TerminologyService {
       }
       parts.push(original.slice(at));
       doc.units[unit] = parts.join('');
+      if(!doc.units[unit]!.trim() && !doc.rawRevision)throw new Error('Keep some text in Notes so this change can be undone.');
       const unitRevision = hash(doc.units[unit]!);
       // Contexts reflect the complete batch, including neighboring replacements.
       for (const h of added) {
@@ -417,6 +410,9 @@ export class TerminologyService {
   commit(input: TermCommitInput): TermReview {
     this.recover();
     this.ensureEditable(input.meetingId);
+    if(input.deleteMatches && (!input.source || input.replacement!=='' || input.dismiss))throw new Error('Choose text to delete.');
+    if (input.source !== undefined && !input.deleteMatches && !input.replacement?.trim())
+      throw new Error('Enter replacement text before applying.');
     if (input.artifact === 'meeting') return this.commitMeeting(input);
     const doc = this.document(input.meetingId, input.artifact);
     if (input.revision !== this.revision(input.meetingId, input.artifact, doc))
@@ -626,7 +622,7 @@ export class TerminologyService {
       .applicable(this.meeting(id).groupId)
       .filter((r) => r.mode === 'automatic');
     const accepted =
-      this.repo.read<Document>(id, 'transcript')?.history.filter((h) => !h.undone) ?? [];
+      this.repo.read<Document>(id, 'transcript')?.history.filter((h) => !h.undone && h.after) ?? [];
     const entries = [
       ...rules.map((r) => ({ source: r.source, replacement: r.replacement })),
       ...accepted.map((h) => ({ source: h.before, replacement: h.after })),

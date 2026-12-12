@@ -5,7 +5,7 @@ import { api } from '../ipc/client';
 import type { NotesVersion, NotesComparison } from '../../../shared/notes-history';
 const button = 'rounded-md border border-surface-border px-3 py-1.5 text-xs font-semibold hover:bg-surface-sunken disabled:opacity-40';
 
-export function NotesHistory({ meetingId, disabled, onRestored }: {meetingId: string; disabled: boolean; onRestored: (summary: string) => Promise<void>}): JSX.Element {
+export function NotesHistory({ meetingId, disabled, onRestored, compact }: {compact?: boolean; meetingId: string; disabled: boolean; onRestored: (summary: string) => Promise<void>}): React.JSX.Element {
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [versions, setVersions] = useState<Omit<NotesVersion, 'summary' | 'items'>[]>([]);
   const [comparison, setComparison] = useState<NotesComparison | null>(null);
@@ -18,7 +18,7 @@ export function NotesHistory({ meetingId, disabled, onRestored }: {meetingId: st
   }
   function close(): void { if (busy) return; setOpen(false); setComparison(null); trigger.current?.focus(); }
   return <>
-    <button ref={trigger} className={`${button} self-start`} disabled={disabled} onClick={() => { setOpen(true); void perform(async () => setVersions(await api.notesHistory.list(meetingId))); }}>Notes &amp; action-item history…</button>
+    <button ref={trigger} title="Previous notes and action items" className={compact ? 'btn-secondary' : `${button} self-start`} disabled={disabled} onClick={() => { setOpen(true); void perform(async () => setVersions(await api.notesHistory.list(meetingId))); }}>{compact ? 'History' : 'Notes & action-item history…'}</button>
     {open && <ModalShell size="xl" labelledBy="notes-history-title" busy={busy} onClose={close} className="p-6 overflow-y-auto">
       <div className="flex justify-between items-center gap-4 mb-4"><h2 id="notes-history-title" className="text-lg font-semibold">Previous notes &amp; action items</h2><button className={button} disabled={busy} onClick={close}>Close</button></div>
       <p className="text-xs text-ink-muted mb-4">The latest 20 versions are kept automatically before edits, regeneration, re-extraction, and restore. Restoring also preserves the current version.</p>

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
-import { contentSecurityPolicy } from './electron/renderer/csp';
+import { contentSecurityPolicy } from './electron/renderer/csp.ts';
 
 export default defineConfig({
   root: 'electron/renderer',
@@ -21,12 +21,12 @@ export default defineConfig({
     },
   ],
   resolve: {
-    alias: { '@renderer': path.resolve(__dirname, 'electron/renderer/src') },
+    alias: { '@renderer': path.resolve(import.meta.dirname, 'electron/renderer/src') },
   },
   server: { port: 5174, strictPort: true },
   build: {
-    rollupOptions: { input: { main: path.resolve(__dirname, 'electron/renderer/index.html'), beta: path.resolve(__dirname, 'electron/renderer/beta.html') } },
-    outDir: path.resolve(__dirname, 'dist/renderer'),
+    rollupOptions: { input: { main: path.resolve(import.meta.dirname, 'electron/renderer/index.html'), beta: path.resolve(import.meta.dirname, 'electron/renderer/beta.html') } },
+    outDir: path.resolve(import.meta.dirname, 'dist/renderer'),
     emptyOutDir: true,
   },
 });

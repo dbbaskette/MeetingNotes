@@ -9,7 +9,7 @@ import { dismissSplitBanner, splitBannerApplies, splitBannerDismissed } from './
 export function SplitBanner({ meeting, onReview }: {
   meeting: { id: string; status: string };
   onReview: () => void;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   const applies = splitBannerApplies(meeting);
   const [dismissed, setDismissed] = useState(() => splitBannerDismissed(meeting.id));
   const [looksLikeTwo, setLooksLikeTwo] = useState(false);

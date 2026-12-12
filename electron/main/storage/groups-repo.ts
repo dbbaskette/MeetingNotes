@@ -114,7 +114,7 @@ export class GroupsRepo {
       this.db.prepare('INSERT INTO groups (id, name, name_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
         .run(id, name, key, now, now);
     } catch (error) {
-      if (String(error).includes('UNIQUE')) throw new Error('A group with this name already exists');
+      if (String(error).includes('UNIQUE')) throw new Error('A group with this name already exists', { cause: error });
       throw error;
     }
     return { id, name, count: 0, createdAt: now, updatedAt: now };
@@ -127,7 +127,7 @@ export class GroupsRepo {
         .run(name, key, new Date().toISOString(), id);
       if (result.changes === 0) throw new Error('Group no longer exists');
     } catch (error) {
-      if (String(error).includes('UNIQUE')) throw new Error('A group with this name already exists');
+      if (String(error).includes('UNIQUE')) throw new Error('A group with this name already exists', { cause: error });
       throw error;
     }
   }

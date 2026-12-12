@@ -9,7 +9,7 @@ const cleanError = (e: unknown): string =>
 /** Per-meeting template choice for the meeting page's Processing menu (#254).
  *  Choosing a template never rewrites existing notes; it applies the next time
  *  notes are generated. */
-export function MeetingTemplatePicker({ meetingId, disabled }: { meetingId: string; disabled?: boolean }): JSX.Element | null {
+export function MeetingTemplatePicker({ meetingId, disabled }: { meetingId: string; disabled?: boolean }): React.JSX.Element | null {
   const [templates, setTemplates] = useState<TemplateOption[]>([]);
   const [choice, setChoice] = useState<{ own: string | null; group: string | null; effective: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +57,7 @@ export function MeetingTemplatePicker({ meetingId, disabled }: { meetingId: stri
 }
 
 /** Default template per group, for Settings → Processing (#254). */
-export function GroupTemplateDefaults(): JSX.Element {
+export function GroupTemplateDefaults(): React.JSX.Element {
   const [templates, setTemplates] = useState<TemplateOption[]>([]);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
   const [defaults, setDefaults] = useState<Record<string, string>>({});

@@ -89,10 +89,12 @@ app.whenReady().then(async () => {
   setTimeout(handoff, 5000);
 
   let shuttingDown = false;
-  app.on('before-quit', (e) => {
+  // Wait for the windows' draft guards before draining services. A cancelled
+  // close must leave recording, processing and sync available.
+  app.on('will-quit', (e) => {
+    e.preventDefault();
     if (shuttingDown) return;
     shuttingDown = true;
-    e.preventDefault();
     // First: no meeting-boundary split may start a recording from here on,
     // and start() refuses, so nothing can begin after the scan below.
     const recordingsSettled = recordingManager.beginShutdown();

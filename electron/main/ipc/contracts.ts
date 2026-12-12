@@ -214,17 +214,6 @@ export const MeetingDetailSchema = MeetingSummarySchema.extend({
 });
 export type MeetingDetail = z.infer<typeof MeetingDetailSchema>;
 
-export const MeetingTranscriptSchema = z.object({
-  transcriptMd: z.string().nullable(),
-  rawTranscriptText: z.string().nullable(),
-});
-export type MeetingTranscript = z.infer<typeof MeetingTranscriptSchema>;
-
-export const MeetingSpeakerReviewSchema = z.object({
-  speakers: z.array(ReviewedSpeakerSchema),
-});
-export type MeetingSpeakerReview = z.infer<typeof MeetingSpeakerReviewSchema>;
-
 export const IPC_CHANNELS = {
   obsidianStatus: 'obsidian:status',
   obsidianChoose: 'obsidian:choose',
@@ -278,6 +267,8 @@ export const IPC_CHANNELS = {
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
   meetingsContinueFromSpeakerId: 'meetings:continue-from-speaker-id',
+  meetingsSaveDraft: 'meetings:save-draft',
+  meetingsSavePersonalNotes: 'meetings:save-personal-notes',
   meetingsSaveSummary: 'meetings:save-summary',
   groupsList: 'groups:list',
   groupsPin: 'groups:pin',
@@ -376,6 +367,7 @@ export const IPC_CHANNELS = {
    *  'done' meeting stays 'done'. Used by the Action Items panel's Re-extract
    *  button after the user edits + saves the summary. Returns { count }. */
   actionItemsReextract: 'action-items:reextract',
+  actionItemsApplyReview: 'action-items:apply-review',
   exportRun: 'export:run',
   dialogSave: 'dialog:save',
   settingsGet: 'settings:get',

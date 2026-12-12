@@ -18,9 +18,15 @@
 type Guard = () => boolean | Promise<boolean>;
 
 let current: Guard | null = null;
+let dirtyMeeting: string | undefined;
+
+export function hasMeetingDraft(id: string): boolean {
+  return dirtyMeeting === id;
+}
 
 /** Register (or clear, with null) the active unsaved-edits guard. */
-export function setUnsavedGuard(g: Guard | null): void {
+export function setUnsavedGuard(g: Guard | null, meetingId?: string): void {
+  dirtyMeeting = g ? meetingId : undefined;
   current = g;
 }
 

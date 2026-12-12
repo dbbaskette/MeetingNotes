@@ -1,3 +1,5 @@
+import { hasMeetingDraft } from '../../lib/unsaved-guard';
+import { libraryChanged } from '../../lib/library-changes';
 // electron/renderer/src/views/library/useLibrarySelection.ts
 //
 // Selection status hydration and the bulk Process / Delete / Select-matching
@@ -128,7 +130,12 @@ export function useBulkSelectionActions({
     const { ids } = confirmation;
     setConfirmation(null);
     try {
+      if (ids.some(hasMeetingDraft)) {
+        toast.show({ message: 'Save or discard your edits before deleting the open meeting.', variant: 'error' });
+        return;
+      }
       const result = await runBulkDelete(ids, api.meetings.delete);
+      libraryChanged({ ids: result.succeededIds, deleted: true });
       librarySelection.getState().removeSucceeded(result.succeededIds);
       const n = result.succeededIds.length;
       const failed = result.failedIds.length;

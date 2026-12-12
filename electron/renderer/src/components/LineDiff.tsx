@@ -11,7 +11,7 @@ export function LineDiff({ before, after, beforeLabel, afterLabel, className = '
   /** What the removed side is, for the summary line: "Current notes". */
   beforeLabel: string; afterLabel: string;
   className?: string;
-}): JSX.Element {
+}): React.JSX.Element {
   const [showAll, setShowAll] = useState(false);
   const lines = useMemo(() => diffLines(before, after), [before, after]);
   const stats = useMemo(() => diffStats(lines), [lines]);

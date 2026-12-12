@@ -19,7 +19,7 @@ import { parseActionItemsLoose } from '../lib/action-item-schema.js';
 import { matchSourceQuotes } from '../lib/action-item-source.js';
 import type { LMStudioClient } from '../lm-studio/client.js';
 import type { SettingsRepo } from '../storage/settings-repo.js';
-import type { ActionItemsRepo } from '../storage/action-items-repo.js';
+import type { ActionItemsRepo, ActionItemWithSource } from '../storage/action-items-repo.js';
 
 /** Output cap for the extraction call. The JSON answer is tiny, but Gemma 4
  *  ignores thinking suppression and deliberates heavily on the action-item
@@ -69,12 +69,12 @@ export function summaryClaimsActionItems(summary: string): boolean {
  *  `missingSummaryHint` finishes the error when summary.md is absent/empty —
  *  the right next step differs by caller (pipeline: re-run processing;
  *  re-extract button: save a summary first). */
-export async function extractActionItemsFromSummary(
+export async function proposeActionItems(
   deps: ExtractActionItemsDeps,
   meetingId: string,
   folder: string,
   missingSummaryHint: string,
-): Promise<{ count: number }> {
+): Promise<ActionItemWithSource[]> {
   const summaryPath = path.join(folder, 'summary.md');
   const summary = fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, 'utf8').trim() : '';
   if (!summary) {
@@ -114,6 +114,12 @@ export async function extractActionItemsFromSummary(
   if (items.length === 0 && summaryClaimsActionItems(summary)) {
     throw new Error('Action items could not be extracted after retry. Existing items were kept. Try Re-extract or a stronger model.');
   }
+  deps.signal?.throwIfAborted();
+  return items;
+}
+
+export async function extractActionItemsFromSummary(deps: ExtractActionItemsDeps,meetingId:string,folder:string,missingSummaryHint:string): Promise<{count:number}>{
+  const items=await proposeActionItems(deps,meetingId,folder,missingSummaryHint);
   deps.signal?.throwIfAborted();
   deps.beforeReplace?.();
   fs.writeFileSync(path.join(folder, 'action-items.json'), JSON.stringify(items, null, 2));

@@ -13,7 +13,7 @@ export function RememberTerms({
   groupId: string | null;
   groupName: string | null;
   onClose: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [selected, setSelected] = useState(new Set(candidates.map((_, i) => i)));
   const [scope, setScope] = useState(groupId);
   const [automatic, setAutomatic] = useState(false);

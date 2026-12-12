@@ -24,6 +24,30 @@ beforeEach(() => {
 });
 
 describe('ActionItemsRepo', () => {
+  it('rolls back review changes when publishing the extraction fails', () => {
+    const manual = repo.create(meetingId, {text:'Call Pat'});
+    expect(() => repo.applyReview(meetingId, [{kind:'remove', previous:manual}], () => {
+      throw new Error('Snapshot unavailable');
+    })).toThrow('Snapshot unavailable');
+    expect(repo.listByMeeting(meetingId)).toEqual([manual]);
+  });
+
+  it('retains completed, exported, edited and manual tasks across reprocessing',()=>{
+    const row={text:'Send slides',owner:'Alice',due_date:null};
+    repo.replaceForMeeting(meetingId,[row]);
+    const task=repo.listByMeeting(meetingId)[0]!;
+    repo.setStatus(task.id,'done');
+    repo.markExported(task.id,'sample');
+    repo.update(task.id,{dueDate:'2027-01-01'});
+    const manual=repo.create(meetingId,{text:'Call Pat'});
+    const before=repo.listByMeeting(meetingId);
+    repo.replaceForMeeting(meetingId,[row,{...row,text:'Send announcement'}]);
+    expect(repo.listByMeeting(meetingId)).toHaveLength(3);
+    expect(repo.listByMeeting(meetingId)).toEqual(expect.arrayContaining(before));
+    repo.applyReview(meetingId,[{kind:'remove',previous:manual},{kind:'update',previous:task,proposed:row}]);
+    expect(repo.findById(manual.id)).toBeNull();
+    expect(repo.findById(task.id)).toMatchObject({status:'done',exportedTo:['sample'],dueDate:null});
+  });
   it('counts only requested meetings across batches without duplicate counts', () => {
     for (const id of ['last', 'outside']) meetings.insert({ id, slug: id, title: id, startedAt: null,
       durationS: null, audioPath: `/${id}`, status: 'done', pipelineStage: 'done' });

@@ -1,6 +1,8 @@
 # Working with meetings
 
-Speaker review, notes and action items, the Actions and Weekly views, and search and playback. The app has four top-level views: **Library**, **Actions**, **Weekly** and **Settings**. A meeting page has three tabs: **Notes**, **Transcript** and **Actions**.
+Speaker review, notes and action items, the Actions and Weekly views, and search and playback. The app has four top-level views: **Library**, **Actions**, **Weekly** and **Settings**. A meeting page has four tabs, **Notes**, **Transcript**, **Actions** and **My notes**.
+
+Open a meeting from the Library and choose **My notes** to jot down a reminder while processing runs. Click **Save notes** to keep it with that meeting. You can return to edit it after processing finishes. Regenerating the summary preserves your personal notes.
 
 ## The speaker-ID gate
 
@@ -72,13 +74,31 @@ Merging two people keeps their native profiles.
 
 Notes are structured into **Overview · Key Discussion Points · Decisions · Action Items · Follow-ups · Open Questions**, skipping empty sections. Opening/closing small talk is moved (not duplicated) into an **Off-topic Conversation** section at the end. Verbosity is a one-time **detail level** (concise / standard / detailed) that pins the target length in the prompt so different models don't drift.
 
-The **Notes** tab has **View** and **Edit** modes, with a live preview while editing — fix a hallucination or redact in place and Save (writes to `summary.md`).
+On a wide window the sidebar stays visible across Library, Actions, Weekly and Settings. Drag either divider in the Library to adjust the panes. MeetingNotes remembers the widths on this Mac. You can also tab to a divider and use the arrow keys. Double-click or press Enter to reset it.
+
+Open a meeting and choose **Focus** for more writing space. **Show Library** brings back both panes without closing your draft.
+
+In **Notes → Edit**, choose **Formatted** to add headings, lists, checkboxes, emphasis or quotes. **Markdown** shows the source and a live preview. Switch between them while editing the same draft. For documents that cannot be converted faithfully, the editor opens the Markdown source. Save with ⌘S to write `summary.md`.
 
 **Remembered terminology:** after a short correction such as **Salsa → SLSA**, an inline offer lets you remember the preferred spelling for the current group or all meetings. Rules suggest changes by default; automatic replacement in future generated text is opt-in. **Settings → Organization → Dictionary** shows a compact count and learning-offers toggle. Choose **Manage dictionary…** to search, filter by group, and add/edit/disable/delete rules in a dedicated scrollable dialog. The dictionary no longer pushes other settings down as it grows. This local dictionary and its correction history live in the library's existing `db.sqlite`; include that database with the meeting files when backing up the library.
 
-Use **Correct terminology…** above either the transcript or summary. Define a replacement once, preview labeled matches and separate counts for both documents, then **Apply to both** in one operation. You can deselect individual occurrences; the Apply label reflects the selected document(s). **Review terminology** uses the same shared dictionary. One **Undo** reverses a combined correction while preserving unrelated edits. Existing notes are corrected directly, not regenerated; action items are unchanged. Raw transcription, speaker labels, and audio timing are preserved, and corrections survive speaker renaming. Unsaved summary edits block corrections in either tab. Overlapping later edits make Undo refuse rather than overwrite them. Updating all matching wording in both documents does not introduce a refresh warning; an existing warning remains, and leaving summary matches unchanged marks notes as potentially stale. Saving or changing a dictionary rule does not rewrite historical meetings.
+The app keeps recovery drafts for both editors in the local library database. After an interruption, reopen the meeting to continue editing. Save or revert to clear the draft. If the saved summary changed in the meantime, compare the two versions before deciding which to keep.
 
-**Action items** are extracted from the notes and carry **provenance**: click one to jump to the exact line it came from. Edited the notes? Use **Re-extract from summary** on the meeting's **Actions** tab to regenerate the items without re-running the whole pipeline. It reads the saved notes, so save your edits first.
+### Find and replace
+
+1. Select the text you want to fix, then click **Find & Replace** in Notes or Transcript (⌥⌘F). In Notes, ⌘F also opens the dialog. In Transcript, ⌘F finds a place in the recording. Find & Replace picks up that search when no text is selected.
+2. Type the corrected wording in **Replace with**. Each field accepts a single line of up to 240 characters. You can search without entering a replacement. Check **Delete matches** to explicitly remove text. History can search past corrections and **Use again** reopens one. Use **Match case** for exact capitalization or turn off **Whole words** to match part of a word.
+3. Choose **Both**, **Notes**, or **Transcript**. The counts reflect matches that would change. Check the highlighted words in context. Enter and Shift+Enter move between matches while typing.
+4. Choose **Replace this** (⌘Enter) for the highlighted match or **Replace all** for the entire scope. Uncheck any occurrences to skip them and choose **Replace selected**. For a single match, choose **Replace**.
+5. Saved changes take effect immediately. Choose **Undo** right away or use **History** later. One Undo reverses the whole operation, including changes across both documents. Later overlapping edits can prevent Undo.
+
+In **Edit** mode or with unsaved Notes changes, Find & Replace works on the draft alone. Use **Undo** inside the dialog to reverse the last replacement, then **Save** in the editor to keep your draft. Save or revert before correcting the transcript.
+
+**Suggestions** lets you review corrections from your dictionary. A one-time replacement only changes this meeting. Use **Remember…** to save an eligible correction for future use. Editing a dictionary rule leaves past meetings intact.
+
+Corrections preserve raw transcription, speaker labels and audio timing, and survive speaker renaming. Links and code are protected from replacement. Existing notes change in place. Action items stay unchanged. Leaving matches in Notes after changing the transcript can trigger a refresh warning. Updating all matching wording in both documents preserves any existing warning.
+
+**Action items** are extracted from the notes and carry **provenance**: click one to jump to the exact line it came from. Edited the notes? Save edits, then choose **Review tasks from notes…** on the meeting’s Actions tab. Only additions start checked. Select any updates or removals you want, then apply. Matching tasks keep their completion and export history. Automatic processing adds new tasks and retains existing ones.
 
 Deleting an individual task offers immediate **Undo**, preserving its identity, source, owner, due date, completion, and export metadata. Undo refuses to overwrite newer task changes.
 

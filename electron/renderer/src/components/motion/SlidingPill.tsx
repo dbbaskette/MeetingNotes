@@ -12,7 +12,7 @@ const lastBox = new Map<string, DOMRect>();
 // can never strand the pill between two items.
 const GLIDE: KeyframeAnimationOptions = { duration: 320, easing: 'cubic-bezier(0.3, 1.25, 0.6, 1)' };
 
-export function SlidingPill({ group, className = '' }: { group: string; className?: string }): JSX.Element {
+export function SlidingPill({ group, className = '' }: { group: string; className?: string }): React.JSX.Element {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;

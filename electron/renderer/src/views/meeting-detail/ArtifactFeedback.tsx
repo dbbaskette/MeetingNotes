@@ -7,7 +7,7 @@ export function ArtifactFeedback({ label, state, onRetry }: {
   label: string;
   state: DetailArtifactState<unknown>;
   onRetry: () => void;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   if (state.error) return (
     <div role="alert" className="mb-2 flex items-center gap-2 text-xs text-danger">
       <span className="min-w-0">Could not load {label}: {state.error}</span>

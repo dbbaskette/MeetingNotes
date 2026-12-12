@@ -85,7 +85,9 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.meetingsStartManyDetailed]: z.tuple([handlerValidated]),
   [C.meetingsSetSkipSpeakerId]: z.tuple([Id, z.boolean()]),
   [C.meetingsContinueFromSpeakerId]: z.tuple([Id]),
-  [C.meetingsSaveSummary]: z.tuple([Id, Document]),
+  [C.meetingsSavePersonalNotes]: z.tuple([Id, Text, Text]),
+  [C.meetingsSaveSummary]: z.tuple([Id, Document,Document]),
+  [C.meetingsSaveDraft]: z.tuple([Id,z.enum(['summary','personal']),z.object({baseline:Document,body:Document}).nullable()]),
   [C.meetingsImportDropped]: z.tuple([handlerValidated]),
   [C.transcriptExport]: z.tuple([TranscriptExportInput]),
   [C.trashList]: none,
@@ -147,6 +149,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.actionItemsUndoDelete]: z.tuple([z.string().min(1).max(100)]),
   [C.actionItemsCreate]: z.tuple([Id, handlerValidated]),
   [C.actionItemsReextract]: z.tuple([Id]),
+  [C.actionItemsApplyReview]: z.tuple([Id, z.string().uuid(), z.array(z.number().int().nonnegative()).max(10000)]),
 
   // Search, pipeline, models
   [C.searchQuery]: z.tuple([Text, z.number().optional(), Id.nullable().optional(), handlerValidated]),
@@ -217,7 +220,7 @@ export function checkIpcArgs(channel: string, args: unknown[]): string | null {
   const schema = IPC_ARG_SCHEMAS[channel];
   if (!schema) return `No argument schema for ${channel}`;
   // A trailing optional argument may be omitted entirely by the caller.
-  const expected = schema.items.length;
+  const expected = schema.def.items.length;
   const padded = args.length < expected ? [...args, ...new Array<undefined>(expected - args.length).fill(undefined)] : args;
   const result = schema.safeParse(padded);
   if (result.success) return null;

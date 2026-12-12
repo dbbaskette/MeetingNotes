@@ -15,7 +15,7 @@ export function NativeSpeechPanel({ language, onReady, engine = 'apple', onEngin
   engine?: TranscriptionEngine;
   /** Shows the engine choice when given (Settings); setup keeps the built-in default. */
   onEngineChange?: (engine: TranscriptionEngine) => void | Promise<void>;
-}): JSX.Element {
+}): React.JSX.Element {
   const [status, setStatus] = useState<NativeSpeechStatus | null>(null);
   const [error, setError] = useState('');
   const [changing, setChanging] = useState(false);

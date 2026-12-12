@@ -16,7 +16,7 @@ export function GroupNameDialog({ mode, name, error, busy, onClose, onSave }: {
   busy: boolean;
   onClose: () => void;
   onSave: (name: string) => Promise<void>;
-}): JSX.Element {
+}): React.JSX.Element {
   const [value, setValue] = useState(name);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
@@ -41,7 +41,7 @@ export function GroupNameDialog({ mode, name, error, busy, onClose, onSave }: {
   </ModalShell>;
 }
 
-export function LibraryRetryRow({ message, onRetry }: { message: string; onRetry: () => void }): JSX.Element {
+export function LibraryRetryRow({ message, onRetry }: { message: string; onRetry: () => void }): React.JSX.Element {
   return (
     <div role="alert" className="py-4 text-center text-sm text-ink-muted">
       <span>{message}</span>{' '}
@@ -59,7 +59,7 @@ export function TrashSection({
 }: {
   trash: TrashedMeeting[];
   onRestore: (m: TrashedMeeting) => Promise<void>;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   if (trash.length === 0) return null;
@@ -67,6 +67,7 @@ export function TrashSection({
     <div className="shrink-0 border-t border-surface-border pt-2 pb-3">
       <button
         type="button"
+        data-trash-toggle
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-1.5 text-[11px] text-ink-muted hover:text-ink transition px-1 py-1"
@@ -120,7 +121,7 @@ export function SearchSectionHeader({
   /** Optional — only the Content section gets a sort toggle. */
   sort?: 'recent' | 'count';
   onSortChange?: (s: 'recent' | 'count') => void;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <div className="flex items-center gap-3 pt-2 first:pt-0 pb-1">
       <h3 className="font-mono text-[10px] tracking-[0.2em] uppercase text-ink-muted">
@@ -151,15 +152,16 @@ export function SearchSectionHeader({
 }
 
 export function FilterChip({
-  active, onClick, label, n, dotClass,
+  active, onClick, label, n, dotClass, scoped,
 }: {
   active: boolean;
   onClick: () => void;
   label: string;
   n: number;
   dotClass?: string;
-}): JSX.Element {
-  const disabled = n === 0 && !active;
+  scoped?: boolean;
+}): React.JSX.Element {
+  const disabled = n === 0 && !active && !scoped;
   return (
     <button
       type="button"
@@ -178,7 +180,7 @@ export function FilterChip({
     >
       {dotClass && <span className={`w-1.5 h-1.5 rounded-full ${dotClass} ${disabled ? 'opacity-50' : ''}`} />}
       <span>{label}</span>
-      <span className={`tabular-nums ${active ? 'opacity-80' : 'opacity-60'}`}>{n}</span>
+      {(!scoped || active) && <span className={`tabular-nums ${active ? 'opacity-80' : 'opacity-60'}`}>{n}</span>}
     </button>
   );
 }
@@ -193,7 +195,7 @@ export function LibraryEmpty({
   onShowAll: () => void;
   onClearSearch: () => void;
   onClearFilter: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   if (query.trim().length >= 2) {
     return (
       <div className="text-center py-10 text-sm text-ink-muted">

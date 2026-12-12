@@ -1,7 +1,7 @@
 // electron/renderer/src/views/settings/Field.tsx
 import type { ReactNode } from 'react';
 
-export function Field({ label, children }: { label: string; children: ReactNode }): JSX.Element {
+export function Field({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
   // Per-field labels use a plain sans-serif treatment so they don't
   // compete with section headers (Permissions, Recording quality,
   // Meeting auto-detect) which keep the tracked-monospace style. The

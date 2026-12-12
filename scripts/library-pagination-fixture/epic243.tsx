@@ -106,7 +106,7 @@ const {WeeklyTaskRow}=await import('../../electron/renderer/src/components/Weekl
 const {WeeklyView}=await import('../../electron/renderer/src/views/WeeklyView');
 const {LibraryBackupPanel}=await import('../../electron/renderer/src/components/LibraryBackupPanel');
 const Baseline=baseline?((await import(/* @vite-ignore */ baselineModulePath)) as {TranscriptPanel:typeof TranscriptPanel}).TranscriptPanel:TranscriptPanel;
-function Fixture(): JSX.Element {
+function Fixture(): React.JSX.Element {
   const [task, setTask] = useState<WeeklyActionItem>({
     id: 'task',
     meetingId: 'fixture',
@@ -179,8 +179,6 @@ function Fixture(): JSX.Element {
             status: 'done',
             stageStartedAt: null,
             unidentifiedCount: 0,
-            actionItemsCount: 0,
-            speakers: [],
           }}
           onOpen={() => {
             fixture.opened++;

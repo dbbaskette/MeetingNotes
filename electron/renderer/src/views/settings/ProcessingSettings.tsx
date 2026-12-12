@@ -12,7 +12,7 @@ export function TranscriptionEngineSettings({ s, setS, update }: {
   s: Settings;
   setS: Dispatch<SetStateAction<Settings | null>>;
   update: UpdateSetting;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
         <NativeSpeechPanel language={s.sttLanguage} engine={s.transcriptionEngine ?? 'apple'}
           onEngineChange={async engine => {
@@ -24,7 +24,7 @@ export function TranscriptionEngineSettings({ s, setS, update }: {
   );
 }
 
-export function SpeakerMatchingSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
+export function SpeakerMatchingSettings({ s, update }: { s: Settings; update: UpdateSetting }): React.JSX.Element {
   return (
         <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" checked={s.autoMatchSpeakers ?? false}
@@ -37,7 +37,7 @@ export function SpeakerMatchingSettings({ s, update }: { s: Settings; update: Up
   );
 }
 
-export function AutoProcessingSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
+export function AutoProcessingSettings({ s, update }: { s: Settings; update: UpdateSetting }): React.JSX.Element {
   return (
     <>
         <label className="flex items-start gap-3 text-sm mb-4">
@@ -56,11 +56,11 @@ export function AutoProcessingSettings({ s, update }: { s: Settings; update: Upd
   );
 }
 
-export function SummaryTemplateSettings(): JSX.Element {
+export function SummaryTemplateSettings(): React.JSX.Element {
   return <section className="border-t border-surface-border pt-5"><GroupTemplateDefaults /></section>;
 }
 
-export function SummaryStyleSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
+export function SummaryStyleSettings({ s, update }: { s: Settings; update: UpdateSetting }): React.JSX.Element {
   return (
     <>
       <Field label="Summary detail level">
@@ -110,7 +110,7 @@ export function SummaryStyleSettings({ s, update }: { s: Settings; update: Updat
   );
 }
 
-export function TranscriptionLanguageSettings({ s, edit, update }: { s: Settings; edit: EditSetting; update: UpdateSetting }): JSX.Element {
+export function TranscriptionLanguageSettings({ s, edit, update }: { s: Settings; edit: EditSetting; update: UpdateSetting }): React.JSX.Element {
   return (
       <Field label="STT Language">
         <input

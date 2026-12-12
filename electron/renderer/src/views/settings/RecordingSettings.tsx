@@ -10,7 +10,7 @@ import { Field } from './Field';
 import { GOOGLE_AUTH_CHANGED, useRefreshOnGoogleChange } from './IntegrationsSettings';
 import type { AudioPerms, PermState, Settings, UpdateSetting } from './types';
 
-export function MeetingDetectionSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
+export function MeetingDetectionSettings({ s, update }: { s: Settings; update: UpdateSetting }): React.JSX.Element {
   const calendar = useCalendarStatus(s.calendarAware ?? false);
   return (
     <>
@@ -123,7 +123,7 @@ export function MeetingDetectionSettings({ s, update }: { s: Settings; update: U
  *  calendar event starts, or remind after a set time. */
 function NextMeetingSettings({ s, update, googleMissing }: { s: Settings; update: UpdateSetting;
   /** Google is the calendar source but its calendar cannot be read. */
-  googleMissing: boolean }): JSX.Element {
+  googleMissing: boolean }): React.JSX.Element {
   const calendarOn = (s.calendarAware ?? false) && !googleMissing;
   const autoSplit = s.autoSplitOnNextMeeting ?? true;
   const countdown = s.boundaryCountdownS ?? 90;
@@ -211,7 +211,7 @@ function googleNotReady(s: Settings, status: CalendarStatus | null): boolean {
  *  source, turning it on is the only thing that asks macOS for calendar
  *  access; with Google, "Connect Google Calendar" asks Google. */
 function CalendarAwareSettings({ s, update, status, refresh }: { s: Settings; update: UpdateSetting;
-  status: CalendarStatus | null; refresh: () => Promise<void> }): JSX.Element {
+  status: CalendarStatus | null; refresh: () => Promise<void> }): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
@@ -323,7 +323,7 @@ function eventTimes(e: CalendarCheckEvent): string {
   return `${day}${time(start)}–${time(end)}`;
 }
 
-function CheckedEvent({ label, event }: { label: string; event: CalendarCheckEvent }): JSX.Element {
+function CheckedEvent({ label, event }: { label: string; event: CalendarCheckEvent }): React.JSX.Element {
   const shown = event.attendees.slice(0, 6);
   const more = event.attendees.length - shown.length;
   return (
@@ -341,7 +341,7 @@ function CheckedEvent({ label, event }: { label: string; event: CalendarCheckEve
 
 /** "Check calendar now": reads the calendar once, the way a recording
  *  would, so you can see it works without recording during a meeting. */
-function CalendarCheck({ source }: { source: 'mac' | 'google' }): JSX.Element {
+function CalendarCheck({ source }: { source: 'mac' | 'google' }): React.JSX.Element {
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<CalendarCheckResult | null>(null);
   useEffect(() => { setResult(null); }, [source]);
@@ -370,7 +370,7 @@ function CalendarCheck({ source }: { source: 'mac' | 'google' }): JSX.Element {
   );
 }
 
-export function MenuBarShortcutSettings({ s, update }: { s: Settings; update: UpdateSetting }): JSX.Element {
+export function MenuBarShortcutSettings({ s, update }: { s: Settings; update: UpdateSetting }): React.JSX.Element {
   return (
       <section className="border-t border-surface-border pt-5 space-y-3">
         <div className="settings-section-title text-ink-muted font-semibold">Menu bar and shortcut</div>
@@ -390,7 +390,7 @@ export function MenuBarShortcutSettings({ s, update }: { s: Settings; update: Up
   );
 }
 
-export function PermissionsSettings({ perms, recheckPerms }: { perms: AudioPerms | null; recheckPerms: () => Promise<void> }): JSX.Element {
+export function PermissionsSettings({ perms, recheckPerms }: { perms: AudioPerms | null; recheckPerms: () => Promise<void> }): React.JSX.Element {
   return (
       <section className="border-t border-surface-border pt-5">
         <div className="flex items-center gap-2 mb-2">
@@ -420,7 +420,7 @@ export function PermissionsSettings({ perms, recheckPerms }: { perms: AudioPerms
   );
 }
 
-function PermRow({ label, state, action }: { label: string; state: PermState; action?: ReactNode }): JSX.Element {
+function PermRow({ label, state, action }: { label: string; state: PermState; action?: ReactNode }): React.JSX.Element {
   const cls = state === 'granted'
     ? 'text-status-ok'
     : state === 'denied'
@@ -442,7 +442,7 @@ function PermRow({ label, state, action }: { label: string; state: PermState; ac
 /** Records a global shortcut by pressing it, instead of hand-typing an
  *  Electron accelerator string (#299). Click Record, press the combination;
  *  Escape cancels. Clear removes the shortcut. */
-function ShortcutRecorder({ value, onChange }: { value: string; onChange: (accelerator: string) => void }): JSX.Element {
+function ShortcutRecorder({ value, onChange }: { value: string; onChange: (accelerator: string) => void }): React.JSX.Element {
   const [recording, setRecording] = useState(false);
   const [hint, setHint] = useState('');
   return (

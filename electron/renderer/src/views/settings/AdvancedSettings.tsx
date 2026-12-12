@@ -25,7 +25,7 @@ export function SummaryProviderSettings({
   changeLlmModel: (modelId: string) => Promise<void>;
   effectiveLlmUrl: string;
   providerLabel: string;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <>
       <Field label="Summary provider (LLM lifecycle)">
@@ -157,7 +157,7 @@ type LogFilter = 'all' | 'warn' | 'error';
 // the most recent entries newest-first so the latest failure is at the top.
 // This is the surface that turns "a meeting failed, no idea why" into a
 // readable answer without hunting through ~/Library/Logs.
-export function DiagnosticsSection(): JSX.Element {
+export function DiagnosticsSection(): React.JSX.Element {
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [logPath, setLogPath] = useState<string>('');
   const [filter, setFilter] = useState<LogFilter>('warn');
@@ -269,7 +269,7 @@ export function DiagnosticsSection(): JSX.Element {
   );
 }
 
-function LogRow({ entry }: { entry: LogEntry }): JSX.Element {
+function LogRow({ entry }: { entry: LogEntry }): React.JSX.Element {
   const levelCls =
     entry.level === 'error'
       ? 'text-danger'
@@ -309,7 +309,7 @@ function LogRow({ entry }: { entry: LogEntry }): JSX.Element {
  *  so the row doesn't accumulate stale state as the user keeps editing. */
 function TestButton({ url, lazySpawn = false, onReachable }: { kind: 'llm'; url: string; lazySpawn?: boolean;
   /** The server answered: the caller refreshes whatever depends on it (the model list). */
-  onReachable?: () => void }): JSX.Element {
+  onReachable?: () => void }): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<
     | { ok: true; detail?: string }
