@@ -82,6 +82,7 @@
       "postcss-selector-parser": "^6.1.6"
     },
     "tar": "8.1.7",
+    "node-gyp": "13.2.0",
     "@electron/universal": "3.0.6",
     "@electron/asar": "4.3.4",
     "glob": "15.0.3",

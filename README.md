@@ -130,7 +130,7 @@ brew install ffmpeg
 npm start                    # launch the built source app, or npm run dev
 ```
 
-Installed apps need no Xcode, Node, Python or Whisper server. Source builds need Node 22 and Xcode 26+ with the macOS 26 SDK. See [Development and packaging](docs/guide/development.md).
+Installed apps need no Xcode, Node, Python or Whisper server. Source builds need Node 22.22.2 or newer in the 22.x line and Xcode 26+ with the macOS 26 SDK. See [Development and packaging](docs/guide/development.md).
 
 On first launch, the three-step setup wizard covers capture permissions, **Prepare native speech**, and the LLM runtime. Speech setup downloads Apple-managed language assets and about **11 MB** of pinned, integrity-verified public SpeakerKit models, without a token. Downloads can be cancelled and retried in **Settings → Processing**. macOS asks for **Microphone** and **Screen & System Audio Recording** the first time you record. Missing speech assets do not prevent recording; prepare them before processing.
 
