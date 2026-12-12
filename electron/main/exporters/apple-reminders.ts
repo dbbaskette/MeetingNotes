@@ -34,7 +34,7 @@ export class AppleRemindersExporter implements Exporter {
     } catch (e) {
       throw new Error(
         `Could not create Reminders list "${this.listName}". ` +
-        `Open Reminders.app once and grant access, then retry. (${String(e)})`,
+        `Open Reminders.app once and grant access, then retry. (${String(e)})`, { cause: e },
       );
     }
 

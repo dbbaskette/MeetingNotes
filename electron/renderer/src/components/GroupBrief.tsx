@@ -12,7 +12,7 @@ export function GroupBrief({ id, name, onClose, onOpen, onRecord }: {
   id: string; name: string; onClose: () => void; onOpen: (id: string) => void;
   /** Start a recording that will be saved to this group. */
   onRecord?: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [data, setData] = useState<Brief | null>(null), [error, setError] = useState(''), [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const toast = useToast();

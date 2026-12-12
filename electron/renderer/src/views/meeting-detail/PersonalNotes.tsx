@@ -6,7 +6,7 @@ export function PersonalNotes({ meetingId, initialText, active, onDirty }: {
   initialText: string;
   active: boolean;
   onDirty: (dirty: boolean) => void;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   const [saved, setSaved] = useState(initialText);
   const [draft, setDraft] = useState(initialText);
   const [saving, setSaving] = useState(false);

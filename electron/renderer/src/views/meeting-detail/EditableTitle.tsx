@@ -17,7 +17,7 @@ export function EditableTitle({
   id: string;
   title: string;
   onRenamed: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(title);
   const [busy, setBusy] = useState(false);

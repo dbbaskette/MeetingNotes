@@ -8,7 +8,7 @@ const visibility = createContext<{ section: Section; query: string }>({ section:
 
 export function SettingsNavigation({ children, initialSection }: { children: ReactNode;
   /** Section to open on, and to switch to when it changes (deep links into Settings). */
-  initialSection?: Section }): JSX.Element {
+  initialSection?: Section }): React.JSX.Element {
   const [section, setSection] = useState<Section>(initialSection ?? 'Recording');
   useEffect(() => { if (initialSection) { setSection(initialSection); setQuery(''); } }, [initialSection]);
   const [query, setQuery] = useState('');
@@ -49,7 +49,7 @@ export function SettingsNavigation({ children, initialSection }: { children: Rea
 const sectionShown = createContext(true);
 export function useSettingsSectionShown(): boolean { return useContext(sectionShown); }
 
-export function SettingsSection({ section, keywords, children }: { section: Section; keywords: string; children: ReactNode }): JSX.Element {
+export function SettingsSection({ section, keywords, children }: { section: Section; keywords: string; children: ReactNode }): React.JSX.Element {
   const current = useContext(visibility);
   const shown = current.query ? `${section} ${keywords}`.toLowerCase().includes(current.query) : current.section === section;
   // Mount a section's children the first time it is shown, then keep them
@@ -65,7 +65,7 @@ export function SettingsSection({ section, keywords, children }: { section: Sect
   </div>;
 }
 
-export function PathSetting({ label, value, onApply }: { label: string; value: string; onApply: (value: string) => Promise<boolean> }): JSX.Element {
+export function PathSetting({ label, value, onApply }: { label: string; value: string; onApply: (value: string) => Promise<boolean> }): React.JSX.Element {
   const [draft, setDraft] = useState(value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -20,7 +20,7 @@ const defaults: ObsidianOptions = {
   actionItems: true,
   transcript: false,
 };
-export function ObsidianSettings(): JSX.Element {
+export function ObsidianSettings(): React.JSX.Element {
   const [status, setStatus] = useState<ObsidianStatus | null>(null);
   const shown = useSettingsSectionShown();
   const [open, setOpen] = useState(false);

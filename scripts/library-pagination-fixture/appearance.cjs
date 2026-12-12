@@ -113,6 +113,42 @@ app.whenReady().then(async () => {
   assert.notEqual(await run('getComputedStyle(document.querySelector(".library-search")).outlineStyle'), 'none');
   await screenshot('reduced-effects-dark');
   win.webContents.debugger.detach();
+  await run('localStorage.clear(); window.showView("workspace")');
+  await until('!!document.querySelector(".library-workspace .reader-heading")');
+  await until('document.body.innerText.includes("Overview")');
+  for (const dark of [false, true]) {
+    await run(`document.documentElement.classList.toggle('dark',${dark})`);
+    await settle();
+    await screenshot(dark ? 'workspace-dark' : 'workspace-light');
+    assert(await run(`['.browser-main','.meeting-reader','.library-sidebar'].every(sel => {
+      const el = document.querySelector(sel); return el.scrollWidth <= el.clientWidth + 1;
+    })`), 'All three panes fit');
+  }
+  await run(`document.querySelector('.meeting-row').focus();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);
+  await until(`document.querySelector('.reader-heading h1')?.textContent.includes('Weekly product sync')`);
+  await run(`document.querySelector('.sidebar-groups button').click()`);
+  await until('document.querySelectorAll(".meeting-row").length === 6');
+  await click('Filter');
+  await until(`!!document.querySelector('select[aria-label="Sort meetings"]')`);
+  await screenshot('workspace-filters');
+  await run(`document.querySelector('#detail-tab-personal').click()`);
+  await settle();
+  await run(`const editor = document.querySelector('#personal-notes');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(editor, 'A draft');
+    editor.dispatchEvent(new Event('input', { bubbles: true }));`);
+  await until(`document.body.innerText.includes('Unsaved edits')`);
+  assert.equal(await run("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))"), false);
+  await run('document.querySelector(".meeting-row").click()');
+  await until(`document.body.innerText.includes('Discard unsaved notes?')`);
+  await run(`Array.from(document.querySelectorAll('[role=dialog] button')).find(b=>b.textContent==='Cancel').click()`);
+  await settle();
+  win.setContentSize(900, 710); await settle();
+  assert(await run('!document.querySelector(".library-workspace") && !!document.querySelector("#personal-notes")'));
+  win.setContentSize(1280, 900); await settle();
+  assert(await run('!!document.querySelector(".library-workspace #personal-notes")'));
+  assert.equal(await run('document.querySelector("#personal-notes").value'), 'A draft');
   assert.deepEqual(await run('window.fixture'), { captures: 0, preparations: 0, confirmations: 2 });
   assert.deepEqual(errors, []);
   console.log('APPEARANCE PASS: six real screens, light/dark, desktop/narrow, Actions completion, group pin/preparation, detail tabs, navigation/disclosure/dialog/source picker, focus and opaque/reduced-effects fallback; no capture or setup.');

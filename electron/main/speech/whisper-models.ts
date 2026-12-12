@@ -9,7 +9,6 @@ import { createHash } from 'node:crypto';
 // by size and hash. LFS files use SHA-256; regular Git files use Git's blob
 // hash (header + bytes).
 export const WHISPER_MODEL = 'openai_whisper-large-v3-v20240930_626MB';
-export const WHISPER_MODEL_LABEL = 'WhisperKit large-v3-turbo';
 export const WHISPER_REVISION = '0f63a7800b00dd0226abd051b906c246e1907482';
 export const WHISPER_TOKENIZER_REVISION = '06f233fe06e710322aca913c1bc4249a0d71fce1';
 type Source = 'model' | 'tokenizer';

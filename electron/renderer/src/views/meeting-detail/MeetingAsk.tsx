@@ -16,7 +16,7 @@ export function MeetingAsk({ meetingId, onSeek, onTab }: {
   /** The page's player seek (usePlayback's seekTo). */
   onSeek: (seconds: number) => void;
   onTab: (tab: Tab) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);

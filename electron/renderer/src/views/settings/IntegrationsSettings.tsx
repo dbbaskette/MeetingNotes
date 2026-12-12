@@ -42,7 +42,7 @@ export function GoogleAccountCard({
   settings: Settings;
   onUpdate: (patch: Partial<Settings>) => void;
   onPersist: <K extends keyof Settings>(key: K, value: Settings[K]) => Promise<boolean>;
-}): JSX.Element {
+}): React.JSX.Element {
   const [status, setStatus] = useState<Awaited<ReturnType<typeof api.google.authStatus>> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -187,7 +187,7 @@ export function WebhookExporterCard({
   settings: Settings;
   onUpdate: (patch: Partial<Settings>) => void;
   onPersist: <K extends keyof Settings>(key: K, value: Settings[K]) => Promise<boolean>;
-}): JSX.Element {
+}): React.JSX.Element {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<Settings['webhookLastResult'] | null>(null);
 

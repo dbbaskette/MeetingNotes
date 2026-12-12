@@ -8,7 +8,7 @@ const button = 'px-2.5 py-1.5 rounded-md border border-surface-border bg-surface
 
 export function RecoveryRow({ item, detail, onChanged, onOpen }: {
   item: RecoveryInboxItem; detail: string; onChanged: () => void | Promise<void>; onOpen: (id: string) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const panelId = useId();
   const audio = useRef<HTMLAudioElement>(null);
   const lock = useRef(false);

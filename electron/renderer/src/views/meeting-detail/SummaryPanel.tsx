@@ -38,8 +38,9 @@ import type { MeetingDetail, SummaryMode } from './types';
 // happen via the meetings:save-summary IPC, NOT via re-running the pipeline.
 
 export function SummaryPanel({
-  meeting, onReload, provenance, mode, onMode, draft, onDraft, savedValue, onBaseline,
+  embedded, meeting, onReload, provenance, mode, onMode, draft, onDraft, savedValue, onBaseline,
 }: {
+  embedded?: boolean;
   meeting: MeetingDetail;
   onReload: () => Promise<void>;
   provenance: { quote: string; nonce: number } | null;
@@ -52,7 +53,7 @@ export function SummaryPanel({
    *  reload — so dirty (and the view) reflect the just-saved content. */
   savedValue: string;
   onBaseline: (v: string) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const original = meeting.summaryMd ?? '';
   const toast = useToast();
   // Transient save-cycle state can stay local: losing "Saving…" / the
@@ -109,9 +110,14 @@ export function SummaryPanel({
     return <><NotesHistory meetingId={meeting.id} disabled={meeting.status === 'processing'} onRestored={async summary => {onBaseline(summary); onDraft(summary); await onReload();}}/><Placeholder text="Summary will appear after the summarize stage." /></>;
   }
 
-  return (
-    <div className="flex flex-col gap-3">
+  const tools = <>
       <NotesHistory meetingId={meeting.id} disabled={dirty || saving || mode === 'edit' || meeting.status === 'processing'} onRestored={async summary => {onBaseline(summary); onDraft(summary); await onReload();}}/>
+      <TerminologyPanel key={`summary-terms-${meeting.id}`} meetingId={meeting.id} artifact="meeting" version={contentVersion}
+        groupId={meeting.groupId} groupName={meeting.groupName} disabled={dirty || mode === 'edit' || meeting.status === 'processing'} onReload={onReload}/>
+  </>;
+  return (
+    <div className="summary-content flex flex-col gap-3">
+
       {meeting.summaryStale && <details className="text-xs text-ink-muted">
         <summary className="cursor-pointer">Notes may need refreshing</summary>
         The transcript was corrected after these notes were generated. Regenerating replaces the notes and action items.
@@ -127,8 +133,10 @@ export function SummaryPanel({
       }}/>
       {termCandidates.length > 0 && <RememberTerms key={termCandidates.map(c => c.source+c.replacement).join('|')} candidates={termCandidates}
         groupId={meeting.groupId} groupName={meeting.groupName} onClose={() => {for (const c of termCandidates) dismissedTerms.current.add(`${c.source}\0${c.replacement}`); setTermCandidates([]);}}/>}
-      <TerminologyPanel key={`summary-terms-${meeting.id}`} meetingId={meeting.id} artifact="meeting" version={contentVersion}
-        groupId={meeting.groupId} groupName={meeting.groupName} disabled={dirty || mode === 'edit' || meeting.status === 'processing'} onReload={onReload}/>
+      {embedded ? <details className="note-tools">
+        <summary>Note tools</summary>
+        {tools}
+      </details> : tools}
       <SummaryToolbar
         mode={mode}
         onMode={onMode}
@@ -170,9 +178,9 @@ function SummaryToolbar({
   error: string | null;
   onSave: () => Promise<void> | void;
   onRevert: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
-    <div className="flex items-center gap-2">
+    <div className="summary-toolbar flex flex-wrap items-center gap-2">
       <SegmentedControl label="Notes mode" value={mode} onChange={onMode}
         options={[{ value: 'view', label: 'View' }, { value: 'edit', label: 'Edit' }]} />
       <div className="flex-1 min-w-0">
@@ -197,6 +205,7 @@ function SummaryToolbar({
       </button>
       <button
         type="button"
+        hidden={!dirty && mode === 'view'}
         onClick={() => void onSave()}
         disabled={!dirty || saving}
         title={`Save (${shortcutMod()}S)`}
@@ -214,7 +223,7 @@ function MarkdownPreview({
 }: {
   source: string;
   highlight?: { quote: string; nonce: number } | null;
-}): JSX.Element {
+}): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   // Normalize the way we compare item-source text to rendered markdown text:
@@ -262,7 +271,7 @@ function MarkdownPreview({
 
 function MarkdownEditor({
   value, onChange, onSave,
-}: { value: string; onChange: (v: string) => void; onSave?: () => void }): JSX.Element {
+}: { value: string; onChange: (v: string) => void; onSave?: () => void }): React.JSX.Element {
   // Simple textarea — no codemirror / monaco. Keeps the bundle slim and the
   // editing experience predictable. Tab key inserts two spaces (otherwise
   // it'd shift focus away, which is awful in a long edit).

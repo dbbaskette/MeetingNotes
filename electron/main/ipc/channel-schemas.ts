@@ -218,7 +218,7 @@ export function checkIpcArgs(channel: string, args: unknown[]): string | null {
   const schema = IPC_ARG_SCHEMAS[channel];
   if (!schema) return `No argument schema for ${channel}`;
   // A trailing optional argument may be omitted entirely by the caller.
-  const expected = schema.items.length;
+  const expected = schema.def.items.length;
   const padded = args.length < expected ? [...args, ...new Array<undefined>(expected - args.length).fill(undefined)] : args;
   const result = schema.safeParse(padded);
   if (result.success) return null;

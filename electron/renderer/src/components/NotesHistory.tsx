@@ -5,7 +5,7 @@ import { api } from '../ipc/client';
 import type { NotesVersion, NotesComparison } from '../../../shared/notes-history';
 const button = 'rounded-md border border-surface-border px-3 py-1.5 text-xs font-semibold hover:bg-surface-sunken disabled:opacity-40';
 
-export function NotesHistory({ meetingId, disabled, onRestored }: {meetingId: string; disabled: boolean; onRestored: (summary: string) => Promise<void>}): JSX.Element {
+export function NotesHistory({ meetingId, disabled, onRestored }: {meetingId: string; disabled: boolean; onRestored: (summary: string) => Promise<void>}): React.JSX.Element {
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [versions, setVersions] = useState<Omit<NotesVersion, 'summary' | 'items'>[]>([]);
   const [comparison, setComparison] = useState<NotesComparison | null>(null);

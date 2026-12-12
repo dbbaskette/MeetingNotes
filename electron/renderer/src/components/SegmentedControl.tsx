@@ -26,7 +26,7 @@ export function SegmentedControl<T extends string>({ label, value, onChange, opt
   size?: 'sm' | 'md';
   disabled?: boolean;
   className?: string;
-}): JSX.Element {
+}): React.JSX.Element {
   const padding = size === 'md' ? 'px-4 py-1.5 text-sm' : 'px-2.5 py-1 text-xs';
   return (
     <div role="group" aria-label={label}

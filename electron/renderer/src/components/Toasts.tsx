@@ -55,7 +55,7 @@ export function useToast(): ToastContextValue {
   return ctx;
 }
 
-export function ToastHost({ children }: { children: React.ReactNode }): JSX.Element {
+export function ToastHost({ children }: { children: React.ReactNode }): React.JSX.Element {
   const [toasts, setToasts] = useState<ToastState[]>([]);
   const timersRef = useRef<Record<string, PausableTimer>>({});
 
@@ -106,7 +106,7 @@ const ToastItem = forwardRef<HTMLDivElement, {
   onDismiss: () => void;
   /** Pauses (true) or resumes (false) the auto-dismiss countdown. */
   onHold: (held: boolean) => void;
-}>(function ToastItem({ toast, onDismiss, onHold }, ref): JSX.Element {
+}>(function ToastItem({ toast, onDismiss, onHold }, ref): React.JSX.Element {
   const variantClass =
     toast.variant === 'error'
       ? 'bg-danger-solid text-white border-danger-border'

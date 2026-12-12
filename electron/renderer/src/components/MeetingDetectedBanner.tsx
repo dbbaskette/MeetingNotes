@@ -21,7 +21,7 @@ export function MeetingDetectedBanner({
   onStartRecording: (info: { sessionId: string; label: string; startInput: RecordingStartInput }) => void;
   groupId?: string | null;
   className?: string;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   // Shared with every other mounted banner: the Library shows it inline, and
   // App shows it above the other views, so detection is visible everywhere.
   const detected = useDetectedMeeting();

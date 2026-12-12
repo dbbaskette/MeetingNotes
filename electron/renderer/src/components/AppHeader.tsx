@@ -24,7 +24,7 @@ export function AppHeader({ active, onNav, navKey, pageTitle, className = 'mb-8'
   className?: string;
   /** View-specific controls, placed after the navigation. */
   children?: ReactNode;
-}): JSX.Element {
+}): React.JSX.Element {
   return (
     <header className={`app-chrome shrink-0 flex flex-wrap items-center gap-4 ${className}`}>
       {/* min-h matches the tallest control any view adds (the Record button),

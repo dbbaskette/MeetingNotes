@@ -6,8 +6,8 @@ import { RowDialogRetention } from './RowDialogRetention';
 /** Fixed browse rows reuse the organized library's single scroll surface.
  * Search snippets remain variable-height. Focus/dialog owners stay mounted. */
 export function VirtualGroupRows({items, scrollRef, renderRow}: {
-  items: MeetingSummary[]; scrollRef: RefObject<HTMLDivElement>; renderRow: (meeting: MeetingSummary) => ReactNode;
-}): JSX.Element {
+  items: MeetingSummary[]; scrollRef: RefObject<HTMLDivElement | null>; renderRow: (meeting: MeetingSummary) => ReactNode;
+}): React.JSX.Element {
   const listRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({scrollTop: 0, height: 0});
   const [focused, setFocused] = useState<string | null>(null);

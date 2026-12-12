@@ -13,7 +13,7 @@ export const RightRail = memo(function RightRail({ meeting, onReload, speakerRev
   onReload: () => Promise<void>;
   speakerReviewState: DetailArtifactState<unknown>;
   onRetrySpeakerReview: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   return <div id="meeting-speakers" tabIndex={-1} className="border-l border-surface-border p-4 space-y-3">
     <ArtifactFeedback label="speaker review" state={speakerReviewState} onRetry={onRetrySpeakerReview} />
     <ErrorBoundary scope="detail:speakers" label="Speakers" variant="panel" resetKey={meeting.id}><SpeakersPanel meeting={meeting} onReload={onReload} /></ErrorBoundary>

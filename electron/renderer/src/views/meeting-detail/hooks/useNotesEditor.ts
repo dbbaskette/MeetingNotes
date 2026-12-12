@@ -44,23 +44,28 @@ export function useNotesEditor(m: MeetingDetail | null) {
   // The guard is asynchronous: it opens a styled ConfirmDialog and resolves
   // with the user's answer, replacing the old window.confirm (#192).
   const [personalDirty, setPersonalDirty] = useState(false);
+  const meetingId = m?.id;
   const hasUnsavedEdits = summaryDirty || personalDirty;
   const [discardOpen, setDiscardOpen] = useState(false);
   const discardResolveRef = useRef<((ok: boolean) => void) | null>(null);
   useEffect(() => {
     if (!hasUnsavedEdits) return;
+    const preventUnload = (event: BeforeUnloadEvent): void => event.preventDefault();
+    window.addEventListener('beforeunload', preventUnload);
     setUnsavedGuard(() => new Promise<boolean>((resolve) => {
       // A second navigation attempt while the dialog is open resolves the
       // first (denied) so it can't dangle.
       discardResolveRef.current?.(false);
       discardResolveRef.current = resolve;
       setDiscardOpen(true);
-    }));
+    }), meetingId);
     return () => {
+      window.removeEventListener('beforeunload', preventUnload);
+      discardResolveRef.current?.(false);
       discardResolveRef.current = null;
       setUnsavedGuard(null);
     };
-  }, [hasUnsavedEdits]);
+  }, [hasUnsavedEdits, meetingId]);
 
   function settleDiscard(ok: boolean): void {
     setDiscardOpen(false);

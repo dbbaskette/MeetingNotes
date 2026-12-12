@@ -14,7 +14,7 @@ const EXPANDED_STORAGE_KEY = 'libraryExpandedGroups';
 const EMPTY_ROWS: MeetingSummary[] = [];
 
 interface Props {
-  scrollRef?: RefObject<HTMLDivElement>;
+  scrollRef?: RefObject<HTMLDivElement | null>;
   sections: OrganizedSection[];
   filter: MeetingFilter;
   sort: LibrarySortKey;
@@ -41,7 +41,7 @@ export function OrganizedLibrary({
   refreshRevision, revealGroupId, renderRow, onLoadedChange, onFocusGroup,
   onRenameGroup, onDeleteGroup, onFilterGroup, onPinGroup, onPrepareGroup,
   scrollRef: parentScrollRef,
-}: Props): JSX.Element {
+}: Props): React.JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     try { return readExpandedSections(window.localStorage.getItem(EXPANDED_STORAGE_KEY)); }
     catch { return readExpandedSections(null); }
@@ -121,7 +121,7 @@ export function OrganizedLibrary({
 function GroupSection({ section, filter, sort, searching, searchRows, expanded, refreshRevision, scrollRef,
   renderRow, onToggle, onRows, onFocus, onFilter, onRename, onDelete, onPin, onPrepare }: {
   section: OrganizedSection;
-  scrollRef: RefObject<HTMLDivElement>;
+  scrollRef: RefObject<HTMLDivElement | null>;
   filter: MeetingFilter;
   sort: LibrarySortKey;
   searching: boolean;
@@ -137,7 +137,7 @@ function GroupSection({ section, filter, sort, searching, searchRows, expanded, 
   onDelete?: () => void;
   onPin?: () => void;
   onPrepare?: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [pageStore] = useState(() => createPagedMeetings(api.meetings.listPage));
   const { items, total, hasMore, loadingInitial, loadingMore, refreshing, error } = useStore(pageStore);
   const [menuOpen, setMenuOpen] = useState(false);

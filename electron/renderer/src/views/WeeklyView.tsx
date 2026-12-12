@@ -25,7 +25,7 @@ interface Props {
   onNav: (target: NavTarget) => void;
 }
 
-export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): JSX.Element {
+export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.JSX.Element {
   const [week, setWeek] = useState(() => currentIsoWeek());
   const [structured, setStructured] = useState<WeeklyStructured | null>(null);
   const [narrative, setNarrative] = useState<WeeklyNarrativeResult | null>(null);

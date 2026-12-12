@@ -5,7 +5,7 @@ import { fmtEta, isRunningLong } from '../../lib/fmtEta';
 import { USER_STEPS, stepIndexFor } from '../../lib/pipeline-steps';
 import type { MeetingDetail } from './types';
 
-export function StageTimeline({ meeting }: { meeting: MeetingDetail }): JSX.Element {
+export function StageTimeline({ meeting }: { meeting: MeetingDetail }): React.JSX.Element {
   // Three visual states per step: done (check), current (spinner or X), pending.
   // - pipelineStage='done' => every step is done (full row of checkmarks,
   //   so you can see "yes, it ran the whole pipeline").
@@ -78,7 +78,7 @@ export function StageTimeline({ meeting }: { meeting: MeetingDetail }): JSX.Elem
 // chip's color (red/green color-blindness, sun glare, etc.). At 14px
 // the icon shape (✓ / ✕ / ⏸ / spinner) is identifiable at a meter's
 // distance from the screen, regardless of color.
-function XMark(): JSX.Element {
+function XMark(): React.JSX.Element {
   return (
     <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 4l8 8M12 4l-8 8" />
@@ -86,7 +86,7 @@ function XMark(): JSX.Element {
   );
 }
 
-function CheckMark(): JSX.Element {
+function CheckMark(): React.JSX.Element {
   return (
     <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
       <path d="M3 8l3.5 3.5L13 5" />
@@ -94,7 +94,7 @@ function CheckMark(): JSX.Element {
   );
 }
 
-export function MiniSpinner(): JSX.Element {
+export function MiniSpinner(): React.JSX.Element {
   return (
     <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 animate-spin" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
       <path d="M8 2a6 6 0 1 1-6 6" opacity="0.9" />
@@ -102,11 +102,11 @@ export function MiniSpinner(): JSX.Element {
   );
 }
 
-function EmptyDot(): JSX.Element {
+function EmptyDot(): React.JSX.Element {
   return <span className="w-1.5 h-1.5 rounded-full bg-ink-muted/40" />;
 }
 
-function PauseMark(): JSX.Element {
+function PauseMark(): React.JSX.Element {
   return (
     <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="currentColor">
       <rect x="4" y="3" width="2.5" height="10" rx="0.5" />

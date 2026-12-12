@@ -20,10 +20,11 @@ const DETAIL_TABS = ['summary', 'transcript', 'actions', 'personal'] as const;
 const TAB_LABELS: Record<typeof DETAIL_TABS[number], string> = { summary: 'Notes', transcript: 'Transcript', actions: 'Actions', personal: 'My notes' };
 
 export function CenterPane({
-  meeting, onPersonalDirty, tab, onTab, playbackClock, seekRevision, onSeek, onReload, onShowSource, provenance,
+  embedded, meeting, onPersonalDirty, tab, onTab, playbackClock, seekRevision, onSeek, onReload, onShowSource, provenance,
   summaryMode, onSummaryMode, summaryDraft, onSummaryDraft, summarySaved, onSummaryBaseline,
   transcriptState, onRetryTranscript,
 }: {
+  embedded?: boolean;
   meeting: MeetingDetail;
   onPersonalDirty: (dirty: boolean) => void;
   tab: Tab;
@@ -44,7 +45,7 @@ export function CenterPane({
   onSummaryBaseline: (v: string) => void;
   transcriptState: DetailArtifactState<unknown>;
   onRetryTranscript: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const showRaw = meeting.transcriptMd === null && meeting.rawTranscriptText !== null;
   const contentVersion = useContentVersion(meeting.transcriptMd, meeting.summaryMd);
   const openActionCount = meeting.actionItems.filter((item) => item.status !== 'done').length;
@@ -96,7 +97,7 @@ export function CenterPane({
           active={tab === 'personal'} onDirty={onPersonalDirty} />
         {tab === 'summary' && (
           <ErrorBoundary scope="detail:notes" label="Notes" variant="panel" resetKey={meeting.id}>
-          <SummaryPanel
+          <SummaryPanel embedded={embedded}
             key={meeting.id}
             meeting={meeting}
             onReload={onReload}
@@ -132,7 +133,7 @@ export function CenterPane({
 
 /** The one subscriber to the playback clock: a tick re-renders this wrapper
  *  and the transcript, nothing above them. */
-function PlaybackTranscriptPanel({ clock, ...rest }: Omit<Parameters<typeof TranscriptPanel>[0], 'currentTime'> & { clock: PlaybackClock }): JSX.Element {
+function PlaybackTranscriptPanel({ clock, ...rest }: Omit<Parameters<typeof TranscriptPanel>[0], 'currentTime'> & { clock: PlaybackClock }): React.JSX.Element {
   return <TranscriptPanel {...rest} currentTime={usePlaybackTime(clock)} />;
 }
 

@@ -43,7 +43,7 @@ export function NeedsAttentionPanel({
   onRetry?: () => void;
   onOpen: (id: string) => void;
   onChanged: () => void | Promise<void>;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   const [expanded, setExpanded] = useState(false);
   const [collapsedChoice, setCollapsedChoice] = useState(() => readAttentionCollapsed());
   const [limits, setLimits] = useState<Record<string, number>>({});

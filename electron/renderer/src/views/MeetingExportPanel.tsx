@@ -10,7 +10,7 @@ import type { MeetingDetail } from './MeetingDetailView';
 export function MeetingExportPanel({ meeting, onReload }: {
   meeting: MeetingDetail;
   onReload: () => Promise<void>;
-}): JSX.Element {
+}): React.JSX.Element {
   const toast = useToast();
   // Two-step export: clicking a destination opens a modal listing every action
   // item with a checkbox, so the user can opt out of the ones that aren't
@@ -223,7 +223,7 @@ export function MeetingExportPanel({ meeting, onReload }: {
  *  never see. */
 /** Why a control is disabled. When the fix is in Settings, `settings` makes
  *  the hint a link to the right section instead of plain text (#298). */
-function DisabledHint({ text, settings }: { text: string; settings?: SettingsSectionName }): JSX.Element {
+function DisabledHint({ text, settings }: { text: string; settings?: SettingsSectionName }): React.JSX.Element {
   if (settings) return (
     <button type="button" onClick={() => requestNavigation({ kind: 'settings', section: settings })}
       className="block text-left text-[11px] text-brand-indigo underline leading-snug -mt-1 hover:no-underline">{text}</button>
@@ -240,7 +240,7 @@ function ExportPickerModal({
   exporter: { id: string; label: string };
   onClose: () => void;
   onReload: () => Promise<void>;
-}): JSX.Element {
+}): React.JSX.Element {
   // Task-app exporters only send the user's own items, so the picker lists
   // only those (the rest of the meeting's items aren't relevant to a personal
   // to-do list). Document exporters list everything.

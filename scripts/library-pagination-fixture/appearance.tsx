@@ -34,6 +34,7 @@ const meeting: MeetingDetail = {
 const rows = Array.from({ length: 8 }, (_, i) => ({ ...meeting, id: `design-${i}`, slug: `design-${i}`,
   title: i === 0 ? meeting.title : ['Customer feedback', 'Weekly product sync', 'Release readiness'][i % 3],
   groupId: i < 2 ? null : groupId, groupName: i < 2 ? null : meeting.groupName,
+  startedAt: new Date(2026, 9, 15 - Math.floor(i / 3), 15 - (i % 3) * 2).toISOString(),
   actionItemsCount: 1, unidentifiedCount: 0,
 }));
 const counts = { all: 8, pending: 0, processing: 0, done: 8, failed: 0 };
@@ -51,7 +52,7 @@ window.api.meetings.listPage = async query => {
 };
 window.api.meetings.listIds = async filter => filter === 'all' || filter === 'done' ? rows.map(row => row.id) : [];
 window.api.meetings.getMany = async ids => rows.filter(row => ids.includes(row.id)) as any;
-window.api.meetings.get = async id => ({ ...meeting, id, transcriptMd: undefined, rawTranscriptText: undefined }) as any;
+window.api.meetings.get = async id => ({ ...meeting, ...rows.find(row => row.id === id), id, transcriptMd: undefined, rawTranscriptText: undefined }) as any;
 window.api.meetings.savePersonalNotes = async (id, expected, text) => {
   if (id !== meeting.id || expected !== (meeting.personalNotes ?? '')) throw Error('Unexpected notes update');
   meeting.personalNotes = text;
@@ -87,15 +88,17 @@ window.api.weekly.getNarrative = async () => ({
 window.localStorage.setItem('libraryViewMode', 'organized');
 window.localStorage.setItem('libraryExpandedGroups', JSON.stringify(['ungrouped', groupId]));
 const { LibraryView } = await import('../../electron/renderer/src/views/LibraryView');
+const { App } = await import('../../electron/renderer/src/App');
 const { WeeklyView } = await import('../../electron/renderer/src/views/WeeklyView');
 const { ActionsView } = await import('../../electron/renderer/src/views/ActionsView');
 const { SettingsView } = await import('../../electron/renderer/src/views/SettingsView');
 const { MeetingDetailView } = await import('../../electron/renderer/src/views/MeetingDetailView');
 const { OnboardingView } = await import('../../electron/renderer/src/views/OnboardingView');
 const { ToastHost } = await import('../../electron/renderer/src/components/Toasts');
-function Fixture(): JSX.Element {
-  const [view, setView] = useState<NavTarget | 'detail' | 'onboarding'>('library');
+function Fixture(): React.JSX.Element {
+  const [view, setView] = useState<NavTarget | 'workspace' | 'detail' | 'onboarding'>('library');
   (window as any).showView = setView;
+  if (view === 'workspace') return <App />;
   return <ToastHost><div className="window-drag-strip" /><div className="h-full flex flex-col">
     {view === 'library' ? <LibraryView onOpen={() => setView('detail')} onNav={setView}
       onOpenSearch={() => {}} liveRecording={null} onStartRecording={() => {}} onRecordingStopped={() => {}} />

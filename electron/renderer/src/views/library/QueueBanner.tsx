@@ -29,7 +29,7 @@ export function QueueBanner({
   meetings: { id: string; title: string }[];
   onChanged: () => void;
   toast: ReturnType<typeof useToast>;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   const titleById = useMemo(() => {
     const m = new Map<string, string>();
     for (const x of meetings) m.set(x.id, x.title);

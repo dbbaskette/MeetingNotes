@@ -1,3 +1,4 @@
+import { onLibraryChange } from './lib/library-changes';
 // electron/renderer/src/App.tsx
 //
 // Kept as one file on purpose (#256): AppInner is the renderer root that
@@ -77,7 +78,7 @@ export interface LiveRecording {
 
 /** Outer wrapper just mounts ToastHost — the rest of the app lives in
  *  AppInner so it can call useToast for drag-drop import feedback. */
-export function App(): JSX.Element {
+export function App(): React.JSX.Element {
   return (
     <ErrorBoundary scope="app" label="MeetingNotes" variant="root">
       {/* Springs follow the macOS Reduce Motion setting. */}
@@ -94,7 +95,14 @@ export function App(): JSX.Element {
   );
 }
 
-function AppInner(): JSX.Element {
+function AppInner(): React.JSX.Element {
+  const [desktop] = useState(() => window.matchMedia('(min-width: 1080px)'));
+  const [wide, setWide] = useState(desktop.matches);
+  useEffect(() => {
+    const resize = () => setWide(desktop.matches);
+    desktop.addEventListener('change', resize);
+    return () => desktop.removeEventListener('change', resize);
+  }, [desktop]);
   const [view, setView] = useState<View>({ kind: 'library' });
 
   // Navigation history (#190). Semantics live in lib/nav-history (unit-
@@ -151,7 +159,7 @@ function AppInner(): JSX.Element {
   const showToast = toast.show;
   const toggleRecord = useCallback((): void => {
     const fire = (): void => { window.dispatchEvent(new CustomEvent('mn:toggle-record')); };
-    if (viewRef.current.kind === 'library') { fire(); return; }
+    if (viewRef.current.kind === 'library' || (desktop.matches && viewRef.current.kind === 'detail')) { fire(); return; }
     if (liveRecordingRef.current) { showToast({ message: RECORDING_ACTIVE_MESSAGE, durationMs: 5000 }); return; }
     void Promise.resolve(navigate({ kind: 'library' })).then(() => {
       // Two frames: the Library must be the active view (its Record button
@@ -159,7 +167,7 @@ function AppInner(): JSX.Element {
       // view unchanged and nothing fires.
       requestAnimationFrame(() => requestAnimationFrame(() => { if (viewRef.current.kind === 'library') fire(); }));
     });
-  }, [navigate, showToast]);
+  }, [navigate, showToast, desktop]);
 
   // One settings read at launch, shared by the theme and first-run effects
   // below (#301) — each used to issue its own `settings:getAll`.
@@ -522,15 +530,23 @@ function AppInner(): JSX.Element {
     (id, hint, opts) => void navigate({ kind: 'detail', id, hint, seekSeconds: opts?.seekSeconds }), [navigate]);
   const navFromLibrary = useCallback<LibraryViewProps['onNav']>(
     (target) => { if (target !== 'library') void navigate({ kind: target }); }, [navigate]);
+  useEffect(() => onLibraryChange(({ ids, deleted }) => {
+    const current = viewRef.current;
+    if (deleted && current.kind === 'detail' && ids.includes(current.id)) void navigate({ kind: 'library' });
+  }), [navigate]);
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const visitedWeekly = useRef(false);
   if (view.kind === 'weekly') visitedWeekly.current = true;
   const readyForViews = onboardStatus === 'done' && permsOk;
+  const workspace = readyForViews && wide && (view.kind === 'library' || view.kind === 'detail');
+  const libraryVisible = view.kind === 'library' || workspace;
   const libraryView = (
-    <div className="h-full" hidden={view.kind !== 'library'}>
+    <div className="h-full min-w-0" hidden={!libraryVisible}>
     <ErrorBoundary scope="library" label="The Library">
     <LibraryView
-      active={view.kind === 'library'}
+      active={libraryVisible}
+      wide={wide}
+      currentId={view.kind === 'detail' ? view.id : undefined}
       onOpen={openFromLibrary}
       onNav={navFromLibrary}
       onOpenSearch={openSearch} liveRecording={liveRecording}
@@ -552,10 +568,16 @@ function AppInner(): JSX.Element {
     <OnboardingView onFinished={() => { setForceOpenSetup(false); setOnboardStatus('done'); }} />
   ) : !permsOk ? (
     <PermissionsModal onAllGranted={() => setPermsOk(true)} />
+  ) : workspace && view.kind === 'library' ? (
+    <div className="flex items-center justify-center flex-col gap-2 bg-surface text-ink-muted">
+      <h2 className="font-serif text-3xl text-ink">Select a meeting</h2>
+      <p className="text-sm">Choose a recording to read its notes or transcript.</p>
+      <button className="btn-secondary mt-3" onClick={openSearch}>Search meetings ⌘K</button>
+    </div>
   ) : view.kind === 'library' || view.kind === 'weekly' ? null : view.kind === 'actions' ? (
     <ActionsView key={view.groupId ?? 'all'} initialGroupId={view.groupId} onNav={target => void navigate({ kind: target })} onOpen={id => void navigate({ kind: 'detail', id })} />
   ) : view.kind === 'detail' ? (
-    <MeetingDetailView
+    <MeetingDetailView key={view.id} embedded={workspace}
       id={view.id}
       seekSeconds={view.seekSeconds}
       hint={view.hint}
@@ -580,7 +602,7 @@ function AppInner(): JSX.Element {
   // Compact recording pill on views that don't show the LibraryView's inline
   // live row. Keeps the user aware that capture is still going even when
   // they've drilled into a meeting or wandered into settings.
-  const showTopBanner = liveRecording && view.kind !== 'library';
+  const showTopBanner = liveRecording && !libraryVisible;
 
   return (
     <>
@@ -595,7 +617,7 @@ function AppInner(): JSX.Element {
       <div className="h-full flex flex-col">
         {/* Meeting detection on every view (#297). The Library shows the same
             banner inline; elsewhere it floats under the title bar. */}
-        {readyForViews && !liveRecording && view.kind !== 'library' && (
+        {readyForViews && !liveRecording && !libraryVisible && (
           <div className="fixed left-1/2 top-9 z-[940] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2">
             <MeetingDetectedBanner className="material-dialog bg-surface shadow-pop" onStartRecording={({ sessionId, label, startInput }) => setLiveRecording({
               sessionId, label, startInput, startedAt: new Date().toISOString(),
@@ -614,7 +636,7 @@ function AppInner(): JSX.Element {
             onRestarted={setLiveRecording}
           />
         )}
-        <div className="flex-1 min-h-0">
+        <div className={`flex-1 min-h-0 ${workspace ? 'library-workspace' : ''}`}>
           {body}
         </div>
         {onboardStatus === 'done' && (
@@ -635,7 +657,7 @@ function AppInner(): JSX.Element {
 /** Full-window translucent overlay shown while files are being dragged
  *  in. Pure visual feedback — the actual drop is handled by the
  *  document-level listener in AppInner. */
-function DropOverlay(): JSX.Element {
+function DropOverlay(): React.JSX.Element {
   return (
     <div className="fixed inset-0 z-[2000] pointer-events-none flex items-center justify-center bg-brand-indigo/15 backdrop-blur-[2px]">
       <div className="bg-surface rounded-2xl shadow-pop border-2 border-dashed border-brand-indigo px-10 py-8 flex flex-col items-center gap-3 max-w-md text-center">

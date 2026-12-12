@@ -19,7 +19,7 @@ export function ModalShell({ children, onClose, title = 'Meeting action', busy =
   labelledBy?: string;
   /** Card padding/layout. Defaults to `p-5`; pass your own for a header + scrolling body. */
   className?: string;
-}): JSX.Element {
+}): React.JSX.Element {
   const root = useRef<HTMLDivElement>(null);
   const depth=useContext(DialogDepth);
   useDialogSurface(root, { onClose, busy, depth });

@@ -152,7 +152,7 @@ const { ToastHost } = await import('../../electron/renderer/src/components/Toast
 };
 const DetailView = rename ? (await import('../../electron/renderer/src/views/MeetingDetailView')).MeetingDetailView : null;
 // Match App's retained Library: navigation hides it instead of remounting it.
-function Fixture(): JSX.Element {
+function Fixture(): React.JSX.Element {
   const [id, setId] = React.useState<string | null>(null);
   return <>
     <div hidden={id !== null} style={{ height: '100vh' }}><LibraryView

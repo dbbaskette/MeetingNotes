@@ -21,6 +21,8 @@ import type { GroupDialogMode, LibFilter, LibraryOpen } from './types';
 type SearchGroups = ReturnType<typeof groupLibrarySearch>;
 
 export interface LibraryResultsProps {
+  currentId?: string;
+  byDay?: boolean;
   // Scope + filters
   libFilter: LibFilter;
   setLibFilter: Dispatch<SetStateAction<LibFilter>>;
@@ -30,7 +32,7 @@ export interface LibraryResultsProps {
   scopeToken: string;
   changeGroup: (next: string | null | undefined) => void;
   organizedFull: boolean;
-  listRef: RefObject<HTMLDivElement>;
+  listRef: RefObject<HTMLDivElement | null>;
   // Browse pages
   meetings: MeetingSummary[];
   browseList: MeetingSummary[];
@@ -78,14 +80,14 @@ export interface LibraryResultsProps {
 }
 
 export function LibraryResults({
-  libFilter, setLibFilter, sortKey, groupId, scopeName, scopeToken, changeGroup, organizedFull, listRef,
+  currentId, byDay, libFilter, setLibFilter, sortKey, groupId, scopeName, scopeToken, changeGroup, organizedFull, listRef,
   meetings, browseList, total, hasMore, loadingInitial, loadingMore, error, loadMore, retry,
   sections, groupsLoaded, groupsError, refreshGroups, revealGroupId, onOrganizedLoadedChange,
   setTargetGroupId, setGroupDialog, setGroupError, setPrepareGroupId,
   query, setQuery, isSearching, searchPending, searchError, searchCompletion, searchRevision, setSearchRevision,
   titleMatches, contentMatches, hitsByMeeting, organizedSearchResults, contentSort, setContentSort,
   selected, newBaseline, onOpen, moveUngrouped, rowChanged, toggleSelect, toast,
-}: LibraryResultsProps): JSX.Element {
+}: LibraryResultsProps): React.JSX.Element {
   const totalShown = isSearching
     ? titleMatches.length + contentMatches.length
     : organizedFull ? (groupsLoaded ? sections.length : 0) : browseList.length;
@@ -113,7 +115,7 @@ export function LibraryResults({
       />
     );
   }
-  const renderRow = (m: typeof meetings[number], withMatches: boolean): JSX.Element => {
+  const renderRow = (m: typeof meetings[number], withMatches: boolean): React.JSX.Element => {
     const hint = {
       title: m.title,
       pipelineStage: m.pipelineStage,
@@ -122,7 +124,7 @@ export function LibraryResults({
     const meetingHits = withMatches ? hitsByMeeting.get(m.id) ?? [] : [];
     return (
       <div key={m.id}>
-        <LibraryRow
+        <LibraryRow timeOnly={byDay} current={currentId === m.id}
           meeting={m}
           isNew={m.groupId === null && !!m.createdAt && m.createdAt > newBaseline}
           onMove={m.groupId === null ? moveUngrouped : undefined}
@@ -160,7 +162,7 @@ export function LibraryResults({
     onDeleteGroup={(id) => { setTargetGroupId(id); setGroupDialog('delete'); setGroupError(null); }}
   />;
   if (!isSearching) return (
-    <FlatMeetingList
+    <FlatMeetingList byDay={byDay}
       scrollRef={listRef}
       key={`${scopeToken}:${libFilter}:${sortKey}`}
       items={browseList}

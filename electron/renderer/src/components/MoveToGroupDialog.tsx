@@ -23,7 +23,7 @@ export function MoveToGroupDialog({ ids, meeting, hiddenCount = 0, onClose, onCh
   hiddenCount?: number;
   onClose: () => void;
   onChanged: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   // Freeze the operation when the dialog opens. A background refresh or a
   // selection change must not silently change what the confirmation moves.
   const [moveIds] = useState(() => [...new Set(ids)]);

@@ -41,8 +41,9 @@ function meetingWhen(m: { startedAt: string | null; durationS: number | null }):
 }
 
 export function MeetingDetailView({
-  id, onBack, seekSeconds, hint,
+  id, onBack, seekSeconds, hint, embedded = false,
 }: {
+  embedded?: boolean;
   id: string;
   onBack: () => void;
   /** When set (e.g. coming from the search palette), seek the audio to
@@ -53,11 +54,11 @@ export function MeetingDetailView({
    *  paint with real values (title, current pipeline stage) instead
    *  of "Loading…" placeholders while the lightweight shell resolves. */
   hint?: { title?: string; pipelineStage?: string; status?: string };
-}): JSX.Element {
+}): React.JSX.Element {
   const {
     m, problem, setProblem, moveGroupOpen, setMoveGroupOpen, artifacts, transcript, speakerReview,
     tab, setTab, railOpen, toggleRail, provenance, showSource, playback, notes, reload, retrySpeakerReview,
-  } = useMeetingDetail({ id, seekSeconds });
+  } = useMeetingDetail({ id, seekSeconds, embedded });
   const { audioRef, playbackClock, onTimeUpdate, seekRevision, seekTo, rate, cycleRate, applyRate, skipBy } = playback;
   const {
     summaryMode, setSummaryMode, summaryDraft, setSummaryDraft, summarySaved, setSummarySaved,
@@ -67,6 +68,7 @@ export function MeetingDetailView({
   const toast = useToast();
   const onSplit = (result: SplitResult): void => {
     setSplitOpen(false);
+    if (embedded) window.dispatchEvent(new Event('mn:detail-changed'));
     requestNavigation({ kind: 'detail', id: result.firstId });
     toast.show({
       message: 'Split into two meetings. Both are being processed; the original is in Recently deleted.',
@@ -85,12 +87,13 @@ export function MeetingDetailView({
     // then internally splits into [pinned header] / [scrollable grid] /
     // [pinned audio]. Title bar, stage timeline, and parked-banner stay
     // on screen while the user reads a long summary or transcript.
-    <div className="detail-view max-w-6xl mx-auto my-6 h-[calc(100%-3rem)] bg-surface rounded-xl shadow-pop border border-surface-border overflow-hidden flex flex-col">
+    <div data-embedded={embedded} className="detail-view max-w-6xl mx-auto my-6 h-[calc(100%-3rem)] bg-surface rounded-xl shadow-pop border border-surface-border overflow-hidden flex flex-col">
       <div className="app-chrome detail-chrome shrink-0 flex items-center gap-3 px-5 py-3 border-b border-surface-border">
         {/* onBack (App's history goBack) consults the unsaved-edits guard
             itself — do NOT guard again here, or a dirty summary would
             prompt the discard dialog twice. */}
         <button
+          hidden={embedded}
           onClick={onBack}
           className="text-ink-muted hover:text-ink text-sm shrink-0"
         >
@@ -101,7 +104,7 @@ export function MeetingDetailView({
             push the actions menu off the right edge. Click-to-edit (#A5):
             the same rename IPC the ⋯ menu uses, without the modal. */}
         <div className="flex-1 min-w-0 text-center px-2">
-          <EditableTitle id={m.id} title={m.title} onRenamed={() => void reload()} />
+          {!embedded && <EditableTitle id={m.id} title={m.title} onRenamed={() => void reload()} />}
           <button type="button" title={`Change group (currently ${m.groupName ?? 'Ungrouped'})`}
             aria-label={`Change group for ${m.title} (currently ${m.groupName ?? 'Ungrouped'})`}
             onClick={() => setMoveGroupOpen(true)}
@@ -109,7 +112,7 @@ export function MeetingDetailView({
             <svg viewBox="0 0 20 20" className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M2 5h6l2 2h8v9H2z" /></svg>
             <span className="truncate">{m.groupName ?? 'Add to group'}</span>
           </button>
-          {meetingWhen(m) && <span className="ml-2 text-[11px] text-ink-muted">{meetingWhen(m)}</span>}
+          {!embedded && meetingWhen(m) && <span className="ml-2 text-[11px] text-ink-muted">{meetingWhen(m)}</span>}
         </div>
         {/* Actions menu: rename/delete from the detail view. When the user
             deletes from here, route back to Library since the detail we're
@@ -128,6 +131,7 @@ export function MeetingDetailView({
               <rect x="2.5" y="3.5" width="15" height="13" rx="2" /><path d="M12.5 3.5v13" />
               {railOpen && <path d="M14.5 7h1M14.5 10h1" strokeLinecap="round" />}
             </svg>
+            {embedded && <span className="ml-2 text-xs">Speakers &amp; export</span>}
           </button>
           <MeetingRowMenu
             meeting={{ id: m.id, title: m.title, groupId: m.groupId, groupName: m.groupName }}
@@ -164,15 +168,9 @@ export function MeetingDetailView({
         <SplitBanner meeting={m} onReview={() => setSplitOpen(true)} />
       </div>
 
-      {/* The timeline is the canonical "where is this meeting in the pipeline"
-          display. Always rendered — for never-processed meetings every stage
-          is pending, while processing the current stage spins, after
-          completion it's a persistent point-in-time record, and after a
-          rerun kick the stages downstream of the rerun point flip back to
-          pending so the progress is visible as it happens again. */}
-      <div className="shrink-0">
+      {(!embedded || m.status !== 'done') && <div className="shrink-0">
         <StageTimeline meeting={m} />
-      </div>
+      </div>}
 
       {/* Quiet pre-gate skip-toggle row. Returns null when parked — the
           parked banner above already exposes the same control. */}
@@ -196,13 +194,24 @@ export function MeetingDetailView({
             • Below lg (stacked): the grid itself scrolls as one column
               because per-section overflow would create awkward nested
               scrollbars on narrow widths. */}
-      <div className={`grid grid-cols-1 ${railOpen ? 'lg:grid-cols-[minmax(0,1fr)_260px]' : ''} flex-1 min-h-0 overflow-y-auto lg:overflow-hidden`}>
-        <div className="order-1 lg:order-none min-w-0 lg:overflow-y-auto">
+      <div className={`relative grid grid-cols-1 ${railOpen && !embedded ? 'lg:grid-cols-[minmax(0,1fr)_260px]' : ''} flex-1 min-h-0 overflow-y-auto lg:overflow-hidden`}>
+        <div className="meeting-reader order-1 lg:order-none min-w-0 lg:overflow-y-auto">
+          {embedded && <header className="reader-heading">
+            <div className="text-xs text-ink-muted">{meetingWhen(m)}</div>
+            <h1><EditableTitle id={m.id} title={m.title} onRenamed={() => void reload()} /></h1>
+            {m.speakers.length > 0 && <button className="reader-voices" onClick={toggleRail} title="Review speakers">
+              {m.speakers.slice(0, 4).map(sp => <span aria-hidden key={sp.localLabel}>{(sp.displayName || sp.localLabel).slice(0, 1).toUpperCase()}</span>)}
+              <span className="truncate">{m.speakers.map(sp => sp.displayName || sp.localLabel).join(', ')}</span>
+            </button>}
+          </header>}
           {/* Ask about this meeting (#254): above the tabs, in the notes
               column, so it scrolls away with the content instead of taking
               pinned height; a transcript source seeks the footer player. */}
-          {canAskMeeting(m) && <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />}
-          <CenterPane
+          {canAskMeeting(m) && (embedded ?
+            <details className="reader-ask"><summary>Ask about this meeting</summary>
+              <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />
+            </details> : <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />)}
+          <CenterPane embedded={embedded}
             meeting={m}
             onPersonalDirty={notes.setPersonalDirty}
             tab={tab}

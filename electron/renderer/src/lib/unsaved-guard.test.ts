@@ -1,3 +1,4 @@
+import { hasMeetingDraft } from './unsaved-guard';
 import { describe, it, expect, afterEach } from 'vitest';
 import { setUnsavedGuard, requestLeave } from './unsaved-guard';
 
@@ -39,4 +40,12 @@ describe('unsaved-guard', () => {
     setUnsavedGuard(null);
     expect(await requestLeave()).toBe(true);
   });
+});
+
+it('protects only the open draft during a library deletion', () => {
+  setUnsavedGuard(() => false, 'first');
+  expect(hasMeetingDraft('first')).toBe(true);
+  expect(hasMeetingDraft('second')).toBe(false);
+  setUnsavedGuard(null);
+  expect(hasMeetingDraft('first')).toBe(false);
 });

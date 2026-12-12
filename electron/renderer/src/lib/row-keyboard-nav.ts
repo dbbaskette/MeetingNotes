@@ -18,7 +18,7 @@ export function nextRowId(orderedIds: readonly string[], currentId: string | nul
 
 const INTERACTIVE = 'input, textarea, select, [contenteditable="true"]';
 
-export function useRowKeyboardNav(scroll: RefObject<HTMLElement>, enabled: boolean): void {
+export function useRowKeyboardNav(scroll: RefObject<HTMLElement | null>, enabled: boolean): void {
   useEffect(() => {
     if (!enabled) return;
     const onKey = (event: KeyboardEvent): void => {

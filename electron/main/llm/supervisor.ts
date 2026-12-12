@@ -249,7 +249,7 @@ export class LLMSupervisor {
       // but model load (when an auto-load default is set) can take
       // 10–30s on bigger models.
       startupTimeoutMs: 60_000,
-      resolveLaunch: (host, port) => {
+      resolveLaunch: (_host, port) => {
         const cmd = findLms();
         return {
           cmd,
@@ -411,7 +411,7 @@ export class LLMSupervisor {
   ): Promise<boolean> {
     if (!(wantedCtx > 0)) return false;
     const probe = this.opts.lmsLoadedContextLength ?? defaultLmsLoadedContextLength;
-    let loadedCtx: number | null = null;
+    let loadedCtx: number | null;
     try {
       loadedCtx = await probe(host, port, modelId);
     } catch (e) {

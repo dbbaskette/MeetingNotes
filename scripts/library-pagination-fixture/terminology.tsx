@@ -75,7 +75,7 @@ Object.assign(window, {
   },
 });
 const { TerminologyPanel } = await import('../../electron/renderer/src/components/Terminology');
-function Fixture(): JSX.Element {
+function Fixture(): React.JSX.Element {
   const [disabled, setDisabled] = useState(false);
   return (
     <main className="mx-auto max-w-3xl p-6">

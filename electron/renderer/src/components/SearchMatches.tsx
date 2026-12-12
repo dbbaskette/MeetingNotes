@@ -33,7 +33,7 @@ interface Props {
 
 const MAX_VISIBLE = 3;
 
-export function SearchMatches({ hits, query, onJump, onOpen }: Props): JSX.Element | null {
+export function SearchMatches({ hits, query, onJump, onOpen }: Props): React.JSX.Element | null {
   const nonTitle = hits.filter((h) => h.source !== 'title');
   if (nonTitle.length === 0) return null;
 
@@ -72,7 +72,7 @@ function MatchLine({
   hit: SearchHit;
   query: string;
   onClick: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const highlighted = useMemo(() => highlight(hit.snippet, query), [hit.snippet, query]);
   const isTranscript = hit.source === 'transcript';
   const hasSeek = isTranscript && hit.seconds !== undefined;

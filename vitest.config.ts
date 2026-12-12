@@ -10,8 +10,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@main': path.resolve(__dirname, 'electron/main'),
-      '@renderer': path.resolve(__dirname, 'electron/renderer/src'),
+      '@main': path.resolve(import.meta.dirname, 'electron/main'),
+      '@renderer': path.resolve(import.meta.dirname, 'electron/renderer/src'),
     },
   },
 });

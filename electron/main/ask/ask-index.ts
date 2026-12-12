@@ -43,7 +43,7 @@ export class AskIndex {
       for (const p of passages) insert.run(p.text, id, p.kind, p.startS, p.heading);
       remember.run(id, stamp);
     });
-    let updated = 0, removed = 0;
+    let updated = 0;
     for (const meeting of meetings) {
       const stamp = this.stamp(meeting.slug);
       const previous = known.get(meeting.id);
@@ -58,7 +58,7 @@ export class AskIndex {
     }
     // Whatever is left was deleted, trashed or belongs to another library.
     const drop = this.db.transaction((ids: string[]) => { for (const id of ids) { remove.run(id); forget.run(id); } });
-    drop([...known.keys()]); removed = known.size;
+    drop([...known.keys()]); const removed = known.size;
     return { updated, removed };
   }
 

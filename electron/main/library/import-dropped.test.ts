@@ -24,6 +24,17 @@ describe('importAudioFiles', () => {
     expect(result.skipped.map((s) => s.reason)).toEqual(['unsupported format .wav', 'not a file', 'not a file', 'unsupported format (none)']);
     expect(fs.readdirSync(dest)).toEqual([]);
   });
+  it('keeps all same-name drops in one second', async () => {
+    const dest = path.join(tmp, 'dest');
+    const sources = ['one', 'two', 'three'].map((name) => {
+      fs.mkdirSync(path.join(tmp, name));
+      return file(path.join(name, 'meeting.m4a'), name);
+    });
+    const result = await importAudioFiles(sources, dest, () => new Date(0));
+    expect(result).toEqual({ imported: 3, skipped: [] });
+    expect(fs.readdirSync(dest).map(name => fs.readFileSync(path.join(dest, name), 'utf8')).sort())
+      .toEqual(['one', 'three', 'two']);
+  });
   it('never overwrites an existing recording with the same name', async () => {
     const dest = path.join(tmp, 'dest');
     fs.mkdirSync(dest); fs.writeFileSync(path.join(dest, 'a.m4a'), 'original');

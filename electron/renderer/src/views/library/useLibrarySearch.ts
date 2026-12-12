@@ -39,7 +39,7 @@ export function useLibrarySearch({
   const [searchError, setSearchError] = useState<string | null>(null);
   const previousSearchQuery = useRef('');
   useEffect(() => {
-    const searchKey = `${groupId ?? (groupId === null ? 'ungrouped' : 'all')}:${query.trim()}`;
+    const searchKey = `search:${groupId ?? (groupId === null ? 'ungrouped' : 'all')}:${query.trim()}:${libFilter}:${JSON.stringify(facets)}`;
     if (!isSearching || previousSearchQuery.current !== searchKey) {
       setHits([]);
       setSearchMeetings([]);
@@ -55,6 +55,7 @@ export function useLibrarySearch({
       try {
         dispatched=true;
         const response=await api.search.run(query,100,groupId,{clientId:searchClientId.current,requestId,facets:{...facets,...!facets.status&&libFilter!=='all'?{status:libFilter}:{}}});
+        if (cancelled) return;
         if(response.status==='failed')throw new Error(response.message??'Search failed');
         const result = await hydrateLibrarySearch(query, { query: async()=>response.hits, getMany: api.meetings.getMany }, groupId);
         if(!cancelled)setSearchCompletion(response.status==='complete'?null:response.message??response.status);

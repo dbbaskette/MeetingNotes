@@ -26,7 +26,7 @@ export function TerminologyPanel({
   groupName: string | null;
   disabled?: boolean;
   onReload: () => Promise<void>;
-}): JSX.Element {
+}): React.JSX.Element {
   const [review, setReview] = useState<TermReview | null>(null);
   const [open, setOpen] = useState(false),
     [manual, setManual] = useState(false);

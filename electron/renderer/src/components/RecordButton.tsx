@@ -13,7 +13,7 @@ export function RecordButton({
   groupId?: string | null;
   active?: boolean;
   recordingActive?: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [feedback, setFeedback] = useState<RecordingStartFeedback | null>(null);
   const [busy, setBusy] = useState(false);

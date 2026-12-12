@@ -29,7 +29,7 @@ export function ConfirmDialog({
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   // Esc cancels — matches DeleteDialog and the other modals. Focus the
   // cancel button on open so Enter doesn't immediately fire the
   // destructive action on an impatient second keypress.

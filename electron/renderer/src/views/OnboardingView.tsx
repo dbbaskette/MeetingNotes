@@ -18,7 +18,7 @@ const STEP_LABELS: Record<StepKey, string> = { permissions: 'Permissions', nativ
 
 /** Small colored pip a step reports up so the stepper bar reflects
  *  pending / checking / ok / warn without each step owning its own chrome. */
-function StatusPip({ status, step }: { status: StepStatus; step?: string }): JSX.Element {
+function StatusPip({ status, step }: { status: StepStatus; step?: string }): React.JSX.Element {
   const cls =
     status === 'ok' ? 'bg-status-ok'
       : status === 'warn' ? 'bg-status-warn'
@@ -28,7 +28,7 @@ function StatusPip({ status, step }: { status: StepStatus; step?: string }): JSX
   return <span role="img" className={`inline-block w-2 h-2 rounded-full ${cls}`} aria-label={step ? `${step}: ${label}` : label} />;
 }
 
-export function OnboardingView({ onFinished }: Props): JSX.Element {
+export function OnboardingView({ onFinished }: Props): React.JSX.Element {
   const [idx, setIdx] = useState(0);
   const [language, setLanguage] = useState('en');
   // Setup keeps the built-in engine by default; someone who already chose
@@ -126,7 +126,7 @@ export function OnboardingView({ onFinished }: Props): JSX.Element {
 
 type PermState = 'granted' | 'denied' | 'not-determined' | 'unknown';
 
-function PermissionsStep({ onStatus }: { onStatus: (s: StepStatus) => void }): JSX.Element {
+function PermissionsStep({ onStatus }: { onStatus: (s: StepStatus) => void }): React.JSX.Element {
   const [mic, setMic] = useState<PermState>('unknown');
   const [audioCapture, setAudioCapture] = useState<PermState>('unknown');
 
@@ -210,7 +210,7 @@ function PermRow({
   action?: React.ReactNode;
   /** The probe cannot confirm a grant for this permission; only a denial is reliable. */
   unverified?: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   const cls = state === 'granted' && !unverified ? 'text-status-ok'
     : state === 'denied' ? 'text-danger'
       : 'text-ink-muted';
@@ -233,7 +233,7 @@ function PermRow({
 type SummaryProvider = 'external' | 'lm-studio' | 'ollama';
 const PROVIDER_NAMES: Record<SummaryProvider, string> = { 'external': 'a server I run myself', 'lm-studio': 'LM Studio', 'ollama': 'Ollama' };
 
-function LlmStep({ onStatus }: { onStatus: (s: StepStatus) => void }): JSX.Element {
+function LlmStep({ onStatus }: { onStatus: (s: StepStatus) => void }): React.JSX.Element {
   const [providers, setProviders] = useState<
     { lmStudio: { binary: boolean; running: boolean }; ollama: { binary: boolean; running: boolean } } | null
   >(null);
@@ -399,6 +399,6 @@ function LlmStep({ onStatus }: { onStatus: (s: StepStatus) => void }): JSX.Eleme
   );
 }
 
-function StepHeader({ title }: { title: string }): JSX.Element {
+function StepHeader({ title }: { title: string }): React.JSX.Element {
   return <h2 className="text-base font-semibold mb-3">{title}</h2>;
 }

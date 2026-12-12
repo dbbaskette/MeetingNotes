@@ -18,7 +18,7 @@ export function ProcessingMenu({
 }: {
   meeting: MeetingDetail;
   onReload: () => Promise<void>;
-}): JSX.Element {
+}): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

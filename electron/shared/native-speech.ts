@@ -1,5 +1,4 @@
 export type TranscriptionEngine = 'apple' | 'whisperkit';
-export const TRANSCRIPTION_ENGINES: readonly TranscriptionEngine[] = ['apple', 'whisperkit'];
 /** What the meeting's Processing details show for each engine. */
 export const TRANSCRIPTION_ENGINE_LABELS: Record<TranscriptionEngine, string> = {
   apple: 'Apple SpeechTranscriber',

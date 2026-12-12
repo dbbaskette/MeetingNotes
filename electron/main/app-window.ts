@@ -86,6 +86,17 @@ export async function createWindow(backgroundColor = '#fafaf9'): Promise<Browser
       saveBounds();
     });
   }
+  win.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      message: 'Discard unsaved notes?',
+      detail: 'Closing this meeting will discard your unsaved edits.',
+      buttons: ['Keep editing', 'Discard'],
+      defaultId: 0, cancelId: 0,
+    });
+    // In Electron preventing the veto allows the original close or reload.
+    if (choice === 1) event.preventDefault();
+  });
   installRendererRecovery(win, {
     log: (msg, data) => windowLog?.(msg, data),
     askReload: async (message, detail) => {

@@ -18,7 +18,7 @@ export function WeeklyTaskRow({
   onSaved: () => Promise<void>;
   /** Saved report actions are historical, not live task controls. */
   savedAt?: string;
-}): JSX.Element {
+}): React.JSX.Element {
   const [owner, setOwner] = useState(item.ownerName ?? ''),
     [due, setDue] = useState(item.dueDate ?? ''),
     [busy, setBusy] = useState(false),

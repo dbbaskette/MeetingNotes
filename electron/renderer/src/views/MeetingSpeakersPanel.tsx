@@ -7,7 +7,7 @@ import { partitionSpeakerReview, speakerReviewLayout } from '../lib/speaker-revi
 import { SPEAKER_AUTO_MATCH, suggestedMatch } from '../../../shared/speaker-matching';
 import type { MeetingDetail } from './MeetingDetailView';
 
-function MiniSpinner(): JSX.Element {
+function MiniSpinner(): React.JSX.Element {
   return <svg viewBox="0 0 16 16" className="w-3.5 h-3.5 animate-spin" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
     <path d="M8 2a6 6 0 1 1-6 6" opacity="0.9" />
   </svg>;
@@ -25,7 +25,7 @@ export function SpeakersPanel({
   meeting: MeetingDetail;
   onReload: () => Promise<void>;
   compact?: boolean;
-}): JSX.Element {
+}): React.JSX.Element {
   const [roster, setRoster] = useState<RosterEntry[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   // Bump on every assign/unlink so the roster dropdown re-fetches (newly-
@@ -77,7 +77,7 @@ export function SpeakersPanel({
     () => new Set(meeting.speakers.flatMap((speaker) => (speaker.rosterId ? [speaker.rosterId] : []))),
     [meeting.speakers],
   );
-  const renderRow = (sp: (typeof groupedSpeakers.rest)[number]): JSX.Element => (
+  const renderRow = (sp: (typeof groupedSpeakers.rest)[number]): React.JSX.Element => (
     <SpeakerRow
       key={sp.localLabel}
       meetingId={meeting.id}
@@ -251,7 +251,7 @@ function SpeakerRow({
   selectable: boolean;
   selected: boolean;
   onSelect: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const named = rosterId !== null;
   const color = speakerFill(colorIdx);
   const layout = speakerReviewLayout();
@@ -364,7 +364,7 @@ function SpeakerEditor({
   roster: RosterEntry[];
   lineCount?: number;
   onChanged: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [sample, setSample] = useState<{ dataUri: string; startS: number; endS: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [newName, setNewName] = useState('');

@@ -34,7 +34,7 @@ if [[ "$test_mode" != renderer ]]; then
 run_check native-electron npm run rebuild:electron
 # SQLite/native-addon suites run in isolated processes. Serialize VM workers
 # so concurrent filesystem/SQLite stress fixtures do not starve watcher polls.
-run_check tests env ELECTRON_RUN_AS_NODE=1 npx electron node_modules/vitest/vitest.mjs run --pool=forks --maxWorkers=1 --minWorkers=1
+run_check tests env ELECTRON_RUN_AS_NODE=1 npx electron node_modules/vitest/vitest.mjs run --pool=forks --maxWorkers=1
 fi
 if [[ "$test_mode" == full ]]; then
 run_check audio-helper bash scripts/ci/audio-helper-smoke.sh "$task_root/native-build"

@@ -1,3 +1,4 @@
+import { onLibraryChange } from '../../../lib/library-changes';
 // electron/renderer/src/views/meeting-detail/hooks/useMeetingDetail.ts
 // All state and effects of the meeting page, moved out of
 // MeetingDetailView.tsx (#256). The hooks run in exactly the order they had
@@ -15,7 +16,7 @@ import { useNotesEditor } from './useNotesEditor';
 
 const RAIL_PREFERENCE_KEY = 'mn-detail-rail';
 
-export function useMeetingDetail({ id, seekSeconds }: { id: string; seekSeconds?: number }) {
+export function useMeetingDetail({ id, seekSeconds, embedded }: { id: string; seekSeconds?: number; embedded: boolean }) {
   const [shell, setShell] = useState<MeetingShell | null>(null);
   // Why there is nothing to show for `id`: the meeting is gone (stale search
   // hit, old link, purged while open) or the read failed. Without this the
@@ -51,16 +52,19 @@ export function useMeetingDetail({ id, seekSeconds }: { id: string; seekSeconds?
   const [tab, setTab] = useState<Tab>('summary');
   // The speakers/export rail can be hidden so notes use the full width; the
   // choice is a per-device reading preference, so it lives in localStorage.
-  const [railOpen, setRailOpen] = useState<boolean>(() => {
+  const [railPreferred, setRailOpen] = useState<boolean>(() => {
     try { return localStorage.getItem(RAIL_PREFERENCE_KEY) !== 'closed'; } catch { return true; }
   });
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const railOpen = embedded ? inspectorOpen : railPreferred;
   // "Open full speaker review" (compact speakers panel) opens the rail if
   // it is collapsed, then moves to it. The link used to point at a hidden
   // element and do nothing (#298).
   useEffect(() => {
     const open = (): void => {
-      setRailOpen(true);
-      try { localStorage.setItem(RAIL_PREFERENCE_KEY, 'open'); } catch { /* preference only */ }
+      if (embedded) setInspectorOpen(true);
+      else setRailOpen(true);
+      if (!embedded) try { localStorage.setItem(RAIL_PREFERENCE_KEY, 'open'); } catch { /* preference only */ }
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const rail = document.getElementById('meeting-speakers');
         rail?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -69,13 +73,14 @@ export function useMeetingDetail({ id, seekSeconds }: { id: string; seekSeconds?
     };
     window.addEventListener('mn:open-speaker-review', open);
     return () => window.removeEventListener('mn:open-speaker-review', open);
-  }, []);
+  }, [embedded]);
   const toggleRail = useCallback(() => {
+    if (embedded) { setInspectorOpen(v => !v); return; }
     setRailOpen((open) => {
       try { localStorage.setItem(RAIL_PREFERENCE_KEY, open ? 'closed' : 'open'); } catch { /* preference only */ }
       return !open;
     });
-  }, []);
+  }, [embedded]);
   useEffect(() => {
     if (shell?.id === id && (tab === 'transcript' || seekSeconds !== undefined)) {
       void artifacts.request(id, 'transcript');
@@ -116,7 +121,11 @@ export function useMeetingDetail({ id, seekSeconds }: { id: string; seekSeconds?
   // Stable identity: the memoized RightRail and panels receive it as a prop.
   const reload = useCallback(async (): Promise<void> => {
     setKick((k) => k + 1);
-  }, []);
+    if (embedded) window.dispatchEvent(new Event('mn:detail-changed'));
+  }, [embedded]);
+  useEffect(() => onLibraryChange(({ ids, deleted }) => {
+    if (!deleted && ids.includes(id)) setKick(k => k + 1);
+  }), [id]);
   const retrySpeakerReview = useCallback(() => { void artifacts.request(id, 'speakerReview'); }, [artifacts, id]);
 
   // Stage events refresh the shell immediately. A slower DB-only poll covers

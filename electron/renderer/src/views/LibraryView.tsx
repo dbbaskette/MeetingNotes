@@ -1,3 +1,4 @@
+import { libraryChanged } from '../lib/library-changes';
 // electron/renderer/src/views/LibraryView.tsx
 //
 // Single unified list. Previously the view was split into an Inbox zone
@@ -55,7 +56,12 @@ import { useLibrarySearch } from './library/useLibrarySearch';
 import { useBulkSelectionActions, useSelectionPending } from './library/useLibrarySelection';
 import { splitRestoreNotice } from './meeting-detail/split-banner';
 
+import { Icon } from '../components/icons';
+import logoUrl from '../assets/logo.png';
+
 interface Props {
+  wide?: boolean;
+  currentId?: string;
   active?: boolean;
   /** When opening a meeting, pass through hint data so the detail
    *  view's skeleton can paint with the right title + stage instantly,
@@ -78,8 +84,8 @@ interface Props {
 }
 
 export function LibraryView({
-  active = true, onOpen, onNav, onOpenSearch, liveRecording, onStartRecording, onRecordingStopped,
-}: Props): JSX.Element {
+  active = true, wide = false, currentId, onOpen, onNav, onOpenSearch, liveRecording, onStartRecording, onRecordingStopped,
+}: Props): React.JSX.Element {
   // Shallow-selected, and deliberately without `refreshing`: that flag flips
   // twice on every 3 s poll, and subscribing to it here re-rendered the whole
   // Library even when the poll changed nothing (#301). FlatMeetingList below
@@ -88,6 +94,8 @@ export function LibraryView({
     items: meetings, counts, total, hasMore, loadingInitial, loadingMore,
     error, query: pageQuery, setQuery: setPageQuery, refresh: refreshPages, invalidate: invalidatePages, loadMore, retry,
   } = useMeetingsStore(useShallow(selectLibraryPage));
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const showTools = !wide || filtersOpen;
   const [facets,setFacets]=useState<SearchFacets>({});
   const [prepareGroupId, setPrepareGroupId] = useState<string | null>(null);
   const searchClientId=useRef(`library-${crypto.randomUUID()}`),searchRequestId=useRef(0);
@@ -102,7 +110,10 @@ export function LibraryView({
   const [groupId, setGroupId] = useState<string | null | undefined>(browsePreferences.groupId);
   useEffect(()=>saveBrowsePreferences(libFilter,groupId),[libFilter,groupId]);
   const [viewMode, setViewMode] = useState<'organized' | 'flat'>(() => {
-    try { return window.localStorage.getItem(VIEW_STORAGE_KEY) === 'flat' ? 'flat' : 'organized'; }
+    try {
+      const saved = window.localStorage.getItem(VIEW_STORAGE_KEY);
+      return saved === 'flat' || (!saved && wide) ? 'flat' : 'organized';
+    }
     catch { return 'organized'; }
   });
   const { groups, ungroupedCount, ungroupedStatus, loaded: groupsLoaded, error: groupsError,
@@ -224,8 +235,19 @@ export function LibraryView({
     [organizedFull, organizedLoaded, meetings, newBaseline]);
   const scopeToken = groupId === undefined ? 'all' : groupId === null ? 'ungrouped' : groupId;
   const selectionUniverse = isSearching ? `search:${scopeToken}:${query.trim()}:${libFilter}:${JSON.stringify(facets)}` : `browse:${scopeToken}:${libFilter}`;
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!wide || !active || currentId || isSearching || groupId !== undefined) {
+      opened.current = true;
+      return;
+    }
+    if (opened.current || loadingInitial || organizedFull || meetings.length === 0) return;
+    opened.current = true;
+    const first = meetings.find(m => m.status !== 'pending');
+    if (first) onOpen(first.id, first);
+  }, [wide, active, currentId, isSearching, groupId, loadingInitial, organizedFull, meetings, onOpen]);
   const scopeReady = isSearching
-    ? !searchPending && previousSearchQuery.current === `${scopeToken}:${query.trim()}`
+    ? !searchPending && !searchError && previousSearchQuery.current === selectionUniverse
     : !loadingInitial && (!organizedFull || groupsLoaded) && pageQuery.filter === libFilter && pageQuery.groupId === groupId;
   useEffect(() => () => librarySelection.getState().cancelResolution(), [selectionUniverse]);
 
@@ -258,15 +280,13 @@ export function LibraryView({
     toast, invalidate, refreshTrash, scope, selectionUniverse, setPendingSnapshot, setSelectionError,
   });
 
-  return (
-    // pt-8 (32px) at every width: the frameless window's drag strip covers the
-    // top 28px, so smaller paddings put the header buttons under it and clicks
-    // near their top edge dragged the window instead.
-    <div className="app-view relative h-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col">
-      {/* ── Top bar ─────────────────────────────────────────────────────── */}
-      {/* navKey: remount on return so the selection pill glides back from the view just left. */}
-      <AppHeader active="library" onNav={onNav} navKey={active ? 'shown' : 'hidden'}>
-        <div className="flex-1" />
+  useEffect(() => {
+    if (!wide) return;
+    window.addEventListener('mn:detail-changed', rowChanged);
+    return () => window.removeEventListener('mn:detail-changed', rowChanged);
+  }, [wide, rowChanged]);
+
+  const record = (
         <RecordButton
           active={active}
           recordingActive={!!liveRecording}
@@ -275,7 +295,50 @@ export function LibraryView({
             sessionId, label, startInput, startedAt: new Date().toISOString(),
           })}
         />
-      </AppHeader>
+  );
+  const filtered = libFilter !== 'all' || Object.keys(facets).length > 0;
+  return (
+    <div className={wide ? 'library-browser relative h-full' : 'app-view relative h-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col'}>
+      {wide ? (
+        <aside className="library-sidebar">
+          <div className="library-brand"><img src={logoUrl} alt="" />MeetingNotes</div>
+          {record}
+          <nav aria-label="Workspace">
+            <button aria-current={groupId === undefined ? 'page' : undefined} onClick={() => changeGroup(undefined)}><Icon name="library" />Library</button>
+            <button onClick={() => onNav('actions')}><Icon name="tasks" />Actions</button>
+            <button onClick={() => onNav('weekly')}><Icon name="calendar" />Weekly</button>
+          </nav>
+          <div className="group-label">Groups
+            <button aria-label="New group" onClick={() => { setGroupError(null); setGroupDialog('create'); }}><Icon name="plus" /></button>
+          </div>
+          <nav className="sidebar-groups" aria-label="Meeting groups">
+            {[...groups, { id: null, name: 'Ungrouped' }].map(group =>
+              <button key={group.id ?? 'ungrouped'} title={group.name} aria-current={groupId === group.id ? 'page' : undefined}
+                onClick={() => changeGroup(group.id)}><Icon name="folder" /><span className="truncate">{group.name}</span></button>
+            )}
+          </nav>
+          <nav className="mt-auto" aria-label="Library tools">
+            {trash.length > 0 && <button onClick={() => {
+              const button = listRef.current?.querySelector<HTMLButtonElement>('[data-trash-toggle]');
+              if (button?.ariaExpanded === 'false') button.click();
+              button?.focus();
+              button?.scrollIntoView({ block: 'start' });
+            }}><Icon name="bin" />Recently deleted</button>}
+            <button onClick={() => onNav('settings')}><Icon name="sliders" />Settings</button>
+          </nav>
+        </aside>
+      ) : (
+        <AppHeader active="library" onNav={onNav} navKey={active ? 'shown' : 'hidden'}>
+          <div className="flex-1" />{record}
+        </AppHeader>
+      )}
+      <div className={wide ? 'browser-main flex flex-col min-w-0 min-h-0' : 'contents'}>
+      {wide && <header className="browser-title">
+        <h1 className="truncate">{groupId === undefined ? 'Library' : scopeName}</h1>
+        <button aria-expanded={filtersOpen} onClick={() => { setFiltersOpen(!filtersOpen); listRef.current?.scrollTo({top:0}); }}>
+          <Icon name="filters" className="w-4 h-4" />{filtered ? 'Filtered' : 'Filter'}
+        </button>
+      </header>}
 
       {!liveRecording && (
         <div className="shrink-0">
@@ -340,24 +403,30 @@ export function LibraryView({
       {/* Keep the toolbar in the same flow as the inbox and rows so even a
           short / zoomed window can reach every control without nested scrolling. */}
       <section className="library-content flex flex-col">
-        <LibraryHeaderRow
+        {showTools && <LibraryHeaderRow
           newCount={newCount} setNewBaseline={setNewBaseline} toast={toast} groupId={groupId} changeGroup={changeGroup}
           scopeName={scopeName} viewMode={viewMode} changeViewMode={changeViewMode} libCounts={libCounts}
           setGroupDialog={setGroupDialog} setGroupError={setGroupError} activeGroup={activeGroup}
           groupOptionsRef={groupOptionsRef} groupOptionsButtonRef={groupOptionsButtonRef} groupOptionsMenuRef={groupOptionsMenuRef}
           groupOptionsOpen={groupOptionsOpen} setGroupOptionsOpen={setGroupOptionsOpen} setPrepareGroupId={setPrepareGroupId}
           refreshGroups={refreshGroups} setTargetGroupId={setTargetGroupId}
-        />
+        />}
 
         {organizedFull && groupsError && <div role="alert" className="shrink-0 mb-3 rounded-lg border border-danger/20 bg-danger-bg px-3 py-2 text-xs text-danger-text">
           Could not refresh groups: {groupsError}{' '}
           <button type="button" onClick={() => void refreshGroups()} className="font-semibold underline">Retry</button>
         </div>}
 
-        <SearchFilters facets={facets} onChange={setFacets} query={query} onQuery={setQuery}/>
+        {showTools && <SearchFilters facets={facets} onChange={next => {
+          if (next.status) setLibFilter('all');
+          setFacets(next);
+        }} query={query} onQuery={setQuery}/>}
         {isSearching&&searchCompletion&&<p role="status" className="shrink-0 text-xs text-status-warnText mb-2">{searchCompletion}</p>}
-        <LibraryFilterBar
-          libFilter={libFilter} setLibFilter={setLibFilter} libCounts={libCounts} sortKey={sortKey} changeSort={changeSort}
+        <LibraryFilterBar compact={!showTools}
+          libFilter={libFilter} setLibFilter={next => {
+            if (facets.status) { const other = {...facets}; delete other.status; setFacets(other); }
+            setLibFilter(next);
+          }} libCounts={libCounts} sortKey={sortKey} changeSort={changeSort}
           isSearching={isSearching} searchPending={searchPending} groupId={groupId} scopeName={scopeName}
           query={query} setQuery={setQuery} onOpenSearch={onOpenSearch}
         />
@@ -370,7 +439,7 @@ export function LibraryView({
         {organizedFull && isSearching && searchError && organizedSearchResults.length > 0 &&
           <LibraryRetryRow message={searchError} onRetry={() => setSearchRevision((revision) => revision + 1)} />}
 
-        <div className="shrink-0 flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-xs">
+        {(showTools || selected.size > 0) && <div className="shrink-0 flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-xs">
           <button
             type="button"
             disabled={!scopeReady || scope.loadedIds.length === 0 || bulkBusy || resolvingSelection}
@@ -394,10 +463,11 @@ export function LibraryView({
               {selectionMode === 'all-matching' ? 'Matching snapshot' : 'Selection'} stays fixed across pages, filters, and search.
             </span>
           )}
-        </div>
+        </div>}
         {selected.size > 0 && selectionError && <p role="status" className="shrink-0 mb-2 text-xs text-danger-text">{selectionError}</p>}
 
-        <LibraryResults
+        <LibraryResults currentId={currentId}
+          byDay={wide && !isSearching && !organizedFull && (sortKey === 'newest' || sortKey === 'oldest')}
           libFilter={libFilter} setLibFilter={setLibFilter} sortKey={sortKey} groupId={groupId} scopeName={scopeName}
           scopeToken={scopeToken} changeGroup={changeGroup} organizedFull={organizedFull} listRef={listRef}
           meetings={meetings} browseList={browseList} total={total} hasMore={hasMore} loadingInitial={loadingInitial}
@@ -435,6 +505,7 @@ export function LibraryView({
         />
       </section>
       </div>
+      </div>
 
       {/* ── Bulk action bar (docked) ────────────────────────────────────── */}
       <SelectionBar
@@ -453,7 +524,10 @@ export function LibraryView({
       />
 
       {moveSelection && <MoveToGroupDialog ids={moveSelection.ids} hiddenCount={moveSelection.hiddenCount} meeting={moveSelection.meeting}
-        onClose={() => setMoveSelection(null)} onChanged={() => void invalidate()} />}
+        onClose={() => setMoveSelection(null)} onChanged={() => {
+          libraryChanged({ ids: moveSelection.ids });
+          void invalidate();
+        }} />}
       {prepareGroupId && <GroupBrief id={prepareGroupId} name={groups.find(group => group.id === prepareGroupId)?.name ?? 'this group'} onClose={() => setPrepareGroupId(null)} onOpen={id => onOpen(id, {})}
         onRecord={liveRecording ? undefined : () => {
           // Scope the Library to the group so the Record picker saves there, then open it.
@@ -468,7 +542,9 @@ export function LibraryView({
           setGroupBusy(true); setGroupError(null);
           try {
             const group = await createGroup(name);
-            setRevealGroupId(group.id); changeViewMode('organized'); setGroupDialog(null);
+            if (wide) changeGroup(group.id);
+            else { setRevealGroupId(group.id); changeViewMode('organized'); }
+            setGroupDialog(null);
             void invalidate();
           } catch (cause) { setGroupError((cause as Error).message); }
           finally { setGroupBusy(false); }

@@ -12,7 +12,7 @@ export function ActionItemsPanel({
   meeting: MeetingDetail;
   onReload: () => Promise<void>;
   onShowSource: (quote: string) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [reextracting, setReextracting] = useState(false);
@@ -158,7 +158,7 @@ function ActionItemDisplay({
   onOpen: () => void;
   onShowSource: (quote: string) => void;
   onToggleStatus: () => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const done = item.status === 'done';
   return (
     <div className="flex items-start gap-2">
@@ -237,7 +237,7 @@ function ActionItemEditor({
   onCancel: () => void;
   onSaved: () => Promise<void>;
   onDeleted?: () => Promise<void>;
-}): JSX.Element {
+}): React.JSX.Element {
   const toast=useToast();
   const [text, setText] = useState(initial?.text ?? '');
   const [owner, setOwner] = useState(initial?.ownerName ?? '');
@@ -360,6 +360,6 @@ function ActionItemEditor({
   );
 }
 
-export function Placeholder({ text }: { text: string }): JSX.Element {
+export function Placeholder({ text }: { text: string }): React.JSX.Element {
   return <div className="text-sm text-ink-muted italic">{text}</div>;
 }

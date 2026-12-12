@@ -204,3 +204,11 @@ describe('activeLineIndexAt', () => {
     expect(activeLineIndexAt(lines, 999999)).toBe(3);
   });
 });
+
+it('joins long speaker runs without changing whitespace at turn boundaries', () => {
+  const text = ['  First  ', '  second   ', '   ', '', ' third  ', ...Array(4000).fill('word')];
+  const lines = text.map((value, seconds) => ({ speaker: 'A', text: value, raw: value, seconds }));
+  const [group] = groupConsecutiveBySpeaker(lines);
+  expect(group?.text).toBe('First     second  third' + ' word'.repeat(4000));
+  expect(group?.lineIndices).toHaveLength(lines.length);
+});

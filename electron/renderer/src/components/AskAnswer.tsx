@@ -22,7 +22,7 @@ export function AskAnswer({ question, scope, onOpen, onBack, backLabel = 'Back t
   onBack: () => void;
   backLabel?: string;
   className?: string;
-}): JSX.Element {
+}): React.JSX.Element {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   // A stable key, so a new facets object with the same filters does not ask again.

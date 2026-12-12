@@ -42,12 +42,13 @@ export function SearchPalette({
   open: boolean;
   onClose: () => void;
   onOpenMeeting: (t: PaletteTarget) => void;
-}): JSX.Element | null {
+}): React.JSX.Element | null {
   const [facets,setFacets]=useState<SearchFacets>({});
   const clientId=useRef(`palette-${crypto.randomUUID()}`),requestId=useRef(0);
   const [completion,setCompletion]=useState<string|null>(null);
   const [q, setQ] = useState('');
-  const [results, setResults] = useState<SearchResult[]>([]);
+  const [response, setResponse] = useState<{ query: string; facets: SearchFacets; hits: SearchResult[] } | null>(null);
+  const results = response?.query === q && response.facets === facets ? response.hits : [];
   const [selected, setSelected] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +65,7 @@ export function SearchPalette({
   // frame so the focus trap doesn't fight the browser's default.
   useEffect(() => {
     if (!open) return;
-    setQ(''); setResults([]); setSelected(0); setError(null); setAsking(null);
+    setQ(''); setResponse(null); setSelected(0); setError(null); setAsking(null);
     const t = window.setTimeout(() => inputRef.current?.focus(), 0);
     return () => window.clearTimeout(t);
   }, [open]);
@@ -73,19 +74,19 @@ export function SearchPalette({
   // that each keystroke doesn't fire an IPC on a big library.
   useEffect(() => {
     if (!open) return;
-    if (q.trim().length < 2 && Object.keys(facets).length === 0) { setResults([]); setError(null); setLoading(false); return; }
+    setCompletion(null);
+    if (q.trim().length < 2 && Object.keys(facets).length === 0) { setResponse(null); setError(null); setLoading(false); return; }
     let cancelled = false, dispatched=false;
     const id=++requestId.current;
-    setCompletion(null);
     setLoading(true);
     const t = window.setTimeout(async () => {
       try {
         dispatched=true;
         const r = await api.search.run(q,20,undefined,{clientId:clientId.current,requestId:id,facets});
-        if (!cancelled) { setResults(r.hits); setSelected(0); setError(r.status==='failed'?r.message??'Search failed':null); setCompletion(r.status==='complete'?null:r.message??r.status); }
+        if (!cancelled) { setResponse({ query: q, facets, hits: r.hits }); setSelected(0); setError(r.status==='failed'?r.message??'Search failed':null); setCompletion(r.status==='complete'?null:r.message??r.status); }
       } catch (caught) {
         if (!cancelled) {
-          setResults([]);
+          setResponse(null);
           setError(caught instanceof Error ? caught.message : String(caught));
         }
       } finally {
@@ -234,7 +235,7 @@ function ResultRow({
   active: boolean;
   onHover: () => void;
   onClick: (e: React.MouseEvent) => void;
-}): JSX.Element {
+}): React.JSX.Element {
   const highlighted = useMemo(() => highlight(result.snippet, query), [result.snippet, query]);
   const rowRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (active) rowRef.current?.scrollIntoView({ block: 'nearest' }); }, [active]);

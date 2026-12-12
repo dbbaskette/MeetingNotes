@@ -45,7 +45,7 @@ interface BodyProps {
 
 export function WeeklyBody({
   structured, narrative, narrState, narrStartedAt, narrError, onRegenerate, onOpenMeeting, onTaskPatch, onTasksSaved,
-}: BodyProps): JSX.Element {
+}: BodyProps): React.JSX.Element {
   // Alias for the original prop name throughout the body so the
   // existing JSX further down keeps working without per-line edits.
   const data = structured;

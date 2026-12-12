@@ -23,13 +23,19 @@ export async function importAudioFiles(paths: readonly string[], destDir: string
       const stat = await fs.promises.stat(src).catch(() => null);
       if (!stat?.isFile()) { result.skipped.push({ path: src, reason: 'not a file' }); continue; }
       const base = path.basename(src);
-      let dest = path.join(destDir, base);
-      if (fs.existsSync(dest)) {
-        const stamp = now().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        dest = path.join(destDir, `${path.basename(base, path.extname(base))}-${stamp}${ext}`);
+      const stamp = now().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const stem = path.parse(base).name;
+      let name = base;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await fs.promises.copyFile(src, path.join(destDir, name), fs.constants.COPYFILE_EXCL);
+          break;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+          const suffix = attempt === 1 ? '' : '-' + attempt;
+          name = stem + '-' + stamp + suffix + ext;
+        }
       }
-      // COPYFILE_EXCL: lose a race for the name rather than replace a recording.
-      await fs.promises.copyFile(src, dest, fs.constants.COPYFILE_EXCL);
       result.imported += 1;
     } catch (error) {
       result.skipped.push({ path: src, reason: error instanceof Error ? error.message : String(error) });
