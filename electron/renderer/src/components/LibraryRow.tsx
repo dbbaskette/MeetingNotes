@@ -26,6 +26,7 @@ import { stepIndexFor, TOTAL_USER_STEPS } from '../lib/pipeline-steps';
 import { MeetingRowMenu } from './MeetingRowMenu';
 
 interface Meeting {
+  preview?: string;
   id: string;
   title: string;
   groupId?: string | null;
@@ -176,12 +177,14 @@ export const LibraryRow = memo(function LibraryRow({
       )}
       <div className="row-copy flex-1 min-w-0">
         <div className="row-time flex items-center justify-between gap-2 text-xs text-ink-muted">
+          {showGroup && meeting.preview && meeting.groupName && <span className="row-meta-group truncate">{meeting.groupName}</span>}
           <span className="truncate">{fmtDate(meeting.startedAt, timeOnly)}</span>
           {meeting.durationS !== null && <span className="shrink-0">{fmtDur(meeting.durationS)}</span>}
         </div>
         <div className="row-title font-semibold text-sm truncate" title={meeting.title}>{meeting.title}</div>
         <div className="row-caption flex items-center gap-2 text-xs text-ink-muted">
-          {showGroup && <span className="truncate">{meeting.groupName ?? 'Ungrouped'}</span>}
+          {meeting.preview && <span className="row-preview truncate" title={meeting.preview}>{meeting.preview}</span>}
+          {showGroup && <span className="row-group truncate">{meeting.groupName ?? 'Ungrouped'}</span>}
           {isNew && <span className="text-brand-indigo">New</span>}
           {status === 'done' && meeting.unidentifiedCount > 0 && (
             <span className="shrink-0 text-status-warnText">{meeting.unidentifiedCount} to identify</span>

@@ -186,12 +186,12 @@ describe('paginated meeting summaries', () => {
     expect(page.items).toEqual([reference]);
     expect(page.items[0]).toMatchObject({ unidentifiedCount: 1, actionItemsCount: 2, stageEtaMs: null, stageEtaRough: false });
     expect(scopedSpeakers).toHaveBeenLastCalledWith(['a']);
-    expect(scopedCounts).toHaveBeenLastCalledWith(['a']);
+    expect(scopedCounts).toHaveBeenLastCalledWith(['a'],new Map([['a','One']]));
     const hydrated = invoke('meetings:get-many', ['b', 'missing', 'a', 'b', 'deleted']);
     expect(hydrated.map((m: { id: string }) => m.id)).toEqual(['b', 'a']);
     expect(hydrated[1]).toEqual(page.items[0]);
     expect(scopedSpeakers).toHaveBeenLastCalledWith(['b', 'a']);
-    expect(scopedCounts).toHaveBeenLastCalledWith(['b', 'a']);
+    expect(scopedCounts).toHaveBeenLastCalledWith(['b', 'a'],expect.any(Map));
     expect(allSpeakers).not.toHaveBeenCalled();
     expect(allCounts).not.toHaveBeenCalled();
     scopedSpeakers.mockClear(); scopedCounts.mockClear();

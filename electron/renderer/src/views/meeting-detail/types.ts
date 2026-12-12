@@ -1,3 +1,4 @@
+import type { DraftKind } from '../../../../shared/meeting-insights.js';
 // electron/renderer/src/views/meeting-detail/types.ts
 // Shared meeting-page types, moved out of MeetingDetailView.tsx (#256).
 // MeetingDetailView.tsx re-exports MeetingDetail for existing importers.
@@ -28,7 +29,7 @@ export interface MeetingDetail {
   rawTranscriptText: string | null;
   summaryMd: string | null;
   personalNotes?: string;
-  drafts?: Partial<Record<'summary'|'personal',{baseline:string;body:string}>>;
+  drafts?: Partial<Record<DraftKind,{baseline:string;body:string}>>;
   summaryStale?: boolean;
   /** Voices were named after these notes were written with SPEAKER_00-style
    *  labels; the notes panel offers to regenerate them (#252). */

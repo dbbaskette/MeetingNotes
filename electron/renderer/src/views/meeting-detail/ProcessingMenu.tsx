@@ -100,6 +100,8 @@ export function ProcessingMenu({
         {/* Shown before the first run too, so a notes template can be chosen
             up front instead of processing once and re-running (#298). */}
         <button
+          title={neverProcessed?'Options':'Processing options'}
+          data-completed={meeting.status==='done'}
           ref={trigger}
           type="button"
           aria-haspopup="dialog"

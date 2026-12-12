@@ -1,3 +1,6 @@
+import { readingOrder } from './reading-order';
+import { parseTranscript } from '../../lib/transcript-lines';
+import { quoteFinder, stamp } from '../../../../shared/meeting-insights';
 // electron/renderer/src/views/meeting-detail/SummaryPanel.tsx
 // Notes (summary) panel with its toolbar, preview and editor, moved out of
 // MeetingDetailView.tsx (#256).
@@ -41,9 +44,10 @@ const RichNotesEditor=lazy(()=>import('./RichNotesEditor'));
 // happen via the meetings:save-summary IPC, NOT via re-running the pipeline.
 
 export function SummaryPanel({
-  embedded, meeting, onReload, provenance, mode, onMode, draft, onDraft, savedValue, onBaseline,
+  embedded, meeting, onReload, onSeek, provenance, mode, onMode, draft, onDraft, savedValue, onBaseline,
 }: {
   embedded?: boolean;
+  onSeek: (seconds:number)=>void;
   meeting: MeetingDetail;
   onReload: () => Promise<void>;
   provenance: { quote: string; nonce: number } | null;
@@ -168,7 +172,7 @@ export function SummaryPanel({
             .catch((cause: unknown) => toast.show({ message: `Could not copy notes: ${(cause as Error).message}`, variant: 'error' }));
         }}
       />
-      {mode === 'view' && <MarkdownPreview source={draft} highlight={provenance} />}
+      {mode === 'view' && <MarkdownPreview source={draft} highlight={provenance} meeting={meeting} onSeek={onSeek} />}
       {mode==='edit' && <>
         <div className="flex items-center flex-wrap gap-3 mb-2">
           <SegmentedControl label="Editing format" value={format} onChange={value=>{setFallback(false);setFormat(value);}} options={[{value:'formatted',label:'Formatted'},{value:'markdown',label:'Markdown'}]}/>
@@ -245,8 +249,10 @@ function SummaryToolbar({
 }
 
 function MarkdownPreview({
-  source, highlight,
+  source, highlight, meeting, onSeek,
 }: {
+  meeting?: MeetingDetail;
+  onSeek?: (seconds:number)=>void;
   source: string;
   highlight?: { quote: string; nonce: number } | null;
 }): React.JSX.Element {
@@ -279,10 +285,28 @@ function MarkdownPreview({
   // change the text — provenance-highlight clicks, the 2s meeting poll while
   // processing, any parent state churn — reuse the previous element and React
   // bails out of the subtree instead of re-parsing.
-  const rendered = useMemo(
-    () => <ReactMarkdown remarkPlugins={[remarkGfm]}>{source}</ReactMarkdown>,
-    [source],
-  );
+  const transcript=meeting?.transcriptMd;
+  const actions=meeting?.actionItems;
+  const rendered = useMemo(() => {
+    if(!actions)return <ReactMarkdown remarkPlugins={[remarkGfm]}>{source}</ReactMarkdown>;
+    const locate=transcript?quoteFinder(parseTranscript(transcript).lines):undefined;
+    const normalize=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    const byText=new Map(actions.map(item=>[normalize(item.text),item]));
+    return <ReactMarkdown remarkPlugins={[remarkGfm,readingOrder]} components={{
+      li({node,children,...props}){
+        if(!node?.properties?.dataOutcome && !node?.properties?.['data-outcome'])return <li {...props}>{children}</li>;
+        const start=node.position?.start.offset, end=node.position?.end.offset;
+        const text=source.slice(start,end).replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim();
+        const task=byText.get(normalize(text));
+        const seconds=locate?.(task?.sourceQuote || text);
+        return <li {...props}>
+          {seconds!==undefined && onSeek && <button className="quote-time" title="Play this passage" onClick={()=>onSeek(seconds)}>{stamp(seconds)}</button>}
+          {children}
+          {task && <span className="reader-assignment">{task.ownerName||'Needs owner'} · {task.dueDate||'No deadline'}</span>}
+        </li>
+      }
+    }}>{source}</ReactMarkdown>;
+  },[source,transcript,actions,onSeek]);
 
   // `prose` gives us reasonable defaults for headings, lists, code blocks,
   // tables (via remark-gfm), and links — without us having to hand-style

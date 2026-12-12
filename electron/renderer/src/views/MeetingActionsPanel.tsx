@@ -228,7 +228,7 @@ function ActionItemDisplay({
   );
 }
 
-function ActionItemEditor({
+export function ActionItemEditor({
   initial, meetingId, onCancel, onSaved, onDeleted,
 }: {
   /** When editing an existing item, `initial` carries the current values.
@@ -290,14 +290,14 @@ function ActionItemEditor({
   }
 
   return (
-    <div className="rounded-lg border border-brand-indigo/40 bg-brand-indigo/5 p-3 space-y-2">
+    <div className="action-editor rounded-lg border border-brand-indigo/40 bg-brand-indigo/5 p-3 space-y-2">
       <textarea
         ref={textareaRef}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); }
-          if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
         }}
         placeholder="What needs to happen?"
         aria-label="Action item"

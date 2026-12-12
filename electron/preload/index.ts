@@ -1,3 +1,4 @@
+import type { DraftKind } from '../shared/meeting-insights.js';
 import type {Journal, JournalEdit, Reading, PrivateMatch} from '../shared/journal.js';
 // Kept as one file on purpose (#256): the preload is compiled as an
 // isolated CommonJS bundle that cannot import sibling runtime modules, and
@@ -358,7 +359,7 @@ const api = {
     // an extra meetings.get fetch.
     savePersonalNotes: (id: string, expected: string, text: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.meetingsSavePersonalNotes, id, expected, text) as Promise<{ saved: boolean; text: string }>,
-    saveDraft:(id:string,kind:'summary'|'personal',draft:{baseline:string;body:string}|null)=>ipcRenderer.invoke(IPC_CHANNELS.meetingsSaveDraft,id,kind,draft) as Promise<number>,
+    saveDraft:(id:string,kind:DraftKind,draft:{baseline:string;body:string}|null)=>ipcRenderer.invoke(IPC_CHANNELS.meetingsSaveDraft,id,kind,draft) as Promise<number>,
     saveSummary: (id: string, markdown: string, expected:string) =>
       ipcRenderer.invoke(IPC_CHANNELS.meetingsSaveSummary, id, markdown,expected) as Promise<{saved:boolean;text:string}>,
     /** Import audio files dropped into the window. Copies them into

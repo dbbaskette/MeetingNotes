@@ -419,3 +419,22 @@ describe('MeetingsRepo', () => {
     });
   });
 });
+
+
+it('keeps local drafts separate across meetings, formats and private notes', () => {
+  insertMeeting('one');
+  insertMeeting('two');
+  const draft = { baseline: 'Generated', body: 'My own text' };
+  repo.saveDraft('one','personal',draft);
+  repo.saveDraft('one','Attendee email',draft);
+  repo.saveDraft('one','Executive recap',{...draft,body:'Brief'});
+  repo.saveDraft('one','Attendee email',{...draft,body:'Mail'});
+  const reopened = new MeetingsRepo(db);
+  expect(reopened.drafts('two')).toEqual({});
+  expect(reopened.drafts('one')['Attendee email']?.body).toBe('Mail');
+  reopened.saveDraft('one','Attendee email',null);
+  expect(Object.keys(reopened.drafts('one')).sort()).toEqual(['Executive recap','personal']);
+  db.prepare('DELETE FROM meetings WHERE id=?').run('one');
+  expect(reopened.drafts('one')).toEqual({});
+  expect(reopened.saveDraft('one','Executive recap',draft)).toBe(0);
+});

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TermHistory, TermMatch, TermScope } from '../../../../shared/terminology';
 import type { TermCandidate } from '../../../../shared/terminology-matcher';
 import { api } from '../../ipc/client';
@@ -61,6 +61,7 @@ export function FindReplaceDialog({
   initialOffset?: number;
   onClose: () => void;
 }) {
+  const [sideBySide,setSideBySide]=useState(true);
   const [page, setPage] = useState<Page>(suggestions?'suggestions':'find');
   const [find, setFind] = useState(initial);
   const [deleting, setDeleting] = useState(false);
@@ -109,6 +110,39 @@ export function FindReplaceDialog({
     [matches, excluded],
   );
   const total = matches.length;
+  // Highlight only text visible in the reader. The authoritative count and
+  // replacement ranges always come from the Markdown matcher.
+  useEffect(()=>{
+    if(!source || !matches.length || !sideBySide || !CSS.highlights)return;
+    const ranges:Range[]=[];
+    const allowed=new Set(matches.map(match=>match.artifact));
+    const terms=new Set(matches.map(m=>m.before).slice(0,32));
+    for(const el of document.querySelectorAll('.meeting-reader .summary-content .prose, .meeting-reader .ProseMirror, .meeting-reader [data-correction-line]')){
+      const kind=el.hasAttribute('data-correction-line')?'transcript':'summary';
+      if(!allowed.has(kind)&&!allowed.has(undefined))continue;
+      const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+      for(let node=walker.nextNode();node&&ranges.length<500;node=walker.nextNode()){
+        const value=node.textContent??'';
+        if(node.parentElement?.closest('code,pre,.quote-time,.reader-assignment'))continue;
+        for(const term of terms){
+          if(!term)continue;
+          let pos=value.indexOf(term);
+          while(pos>=0 && ranges.length<500){
+            const end=pos+term.length;
+            if(!wholeWords||(!/[\p{L}\p{N}_]/u.test(value[pos-1]??'')&&!/[\p{L}\p{N}_]/u.test(value[end]??''))){
+              const range=new Range();
+              range.setStart(node,pos);
+              range.setEnd(node,end);
+              ranges.push(range);
+            }
+            pos=value.indexOf(term,end);
+          }
+        }
+      }
+    }
+    CSS.highlights.set('correction-preview',new Highlight(...ranges));
+    return ()=>{CSS.highlights.delete('correction-preview')};
+  },[source,sideBySide,matches,wholeWords]);
   // Retain the selected occurrence until the user navigates or changes the query.
   const initialIndex =
     position === undefined && initialOffset !== undefined
@@ -269,10 +303,13 @@ export function FindReplaceDialog({
       size="lg"
       busy={busy}
       onClose={onClose}
-      className="correction-dialog overflow-y-auto"
+      className={'correction-dialog overflow-y-auto'+(sideBySide?' compare-source':'')}
     >
       <header className="flex flex-wrap items-center gap-3">
         <h2 className="mr-auto">Find &amp; Replace</h2>
+        <button className="correction-layout btn-secondary" type="button" aria-pressed={sideBySide} disabled={busy} onClick={()=>setSideBySide(value=>!value)}>
+          {sideBySide?'Center window':'Side by side'}
+        </button>
         {!isDraft && (
           <SegmentedControl<Page>
             label="Correction tools"

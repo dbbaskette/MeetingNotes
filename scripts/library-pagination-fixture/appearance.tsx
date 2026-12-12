@@ -22,7 +22,7 @@ const meeting: MeetingDetail = {
   startedAt: '2026-10-15T14:00:00Z', durationS: 1800, pipelineStage: 'done', status: 'done',
   errorMessage: null, stageStartedAt: null, stageEtaMs: null, stageEtaRough: false,
   skipSpeakerId: false, userIdentified: true, audioPath: '', rawTranscriptText: null,
-  transcriptMd: '[Alice 00:00] Let’s review the autumn release.\n[Bob 00:15] The prototype is ready for feedback.\n[Alice 00:32] We will share the revised design on Friday.',
+  transcriptMd: '[Alice 00:00] Let’s review the autumn release.\n[Bob 00:15] The prototype is ready for feedback.\n[Alice 00:32] We will share the revised design on Friday.\n[Bob 02:12] Keep expandable meeting groups in the Library.',
   summaryMd: '## Overview\nThe team reviewed the autumn release and agreed to share the revised design on Friday.\n\n## Key discussion points\n- **Design:** simplify navigation while keeping familiar workflows.\n- **Quality:** verify accessibility and the narrow-window layout.\n\n## Decisions\n- Keep expandable meeting groups in the Library.\n\n## Next steps\n- Share the revised design for feedback.',
   speakers: [
     { localLabel: 'SPEAKER_00', rosterId: 'alice', displayName: 'Alice', confidence: 1 },
@@ -48,6 +48,7 @@ const rows = Array.from({ length: 8 }, (_, i) => ({ ...meeting, id: `design-${i}
   title: i === 0 ? meeting.title : ['Customer feedback', 'Weekly product sync', 'Release readiness'][i % 3],
   groupId: i < 2 ? null : groupId, groupName: i < 2 ? null : meeting.groupName,
   startedAt: new Date(2026, 9, 15 - Math.floor(i / 3), 15 - (i % 3) * 2).toISOString(),
+  preview: ['Share the revised design on Friday', 'Move the beta to Wednesday', 'Check the final layout', 'Review keyboard shortcuts'][i % 4],
   actionItemsCount: 1, unidentifiedCount: 0,
 }));
 const journal: Awaited<ReturnType<typeof window.api.journal.read>>={marks:[],reviewed:false,history:[],resolved:[]};
@@ -84,6 +85,16 @@ window.api.meetings.listPage = async query => {
 };
 window.api.meetings.listIds = async filter => filter === 'all' || filter === 'done' ? rows.map(row => row.id) : [];
 window.api.meetings.getMany = async ids => rows.filter(row => ids.includes(row.id)) as any;
+window.api.actionItems.update = async (id,fields) => {
+  if(id!=='task') throw Error('Unexpected task');
+  Object.assign(meeting.actionItems[0]!,fields);
+};
+window.api.meetings.saveDraft = async (_id,kind,draft) => {
+  meeting.drafts ??= {};
+  if(draft)meeting.drafts[kind]=draft;
+  else delete meeting.drafts[kind];
+  return 1;
+};
 window.api.meetings.get = async id => ({ ...meeting, ...rows.find(row => row.id === id), id, transcriptMd: undefined, rawTranscriptText: undefined }) as any;
 window.api.meetings.savePersonalNotes = async (id, expected, text) => {
   if (id !== meeting.id || expected !== (meeting.personalNotes ?? '')) throw Error('Unexpected notes update');

@@ -1,3 +1,4 @@
+import type { DraftKind } from '../../shared/meeting-insights.js';
 import { BrowserWindow, type IpcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,8 +68,13 @@ function scopedMeetingSummaries(s: IpcServices, rows: MeetingRow[]): MeetingSumm
   if (rows.length === 0) return [];
   const ids = rows.map((m) => m.id);
   const speakers = s.speakers.listForMeetings(ids);
-  const counts = s.actionItems.countsForMeetings(ids);
-  return rows.map((m) => meetingSummary(s, m, speakers.get(m.id) ?? [], counts.get(m.id) ?? 0));
+  const previews = new Map<string, string>();
+  const counts = s.actionItems.countsForMeetings(ids, previews);
+  return rows.map((m) => {
+    const summary = meetingSummary(s, m, speakers.get(m.id) ?? [], counts.get(m.id) ?? 0);
+    const preview = previews.get(m.id) || summary.speakers.map(sp => sp.displayName).filter(Boolean).join(', ');
+    return preview && m.status === 'done' ? { ...summary, preview } : summary;
+  });
 }
 
 /** Status-list shape for Needs Attention: skip the action-item aggregate and
@@ -472,7 +478,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     s.pipeline.enqueue(id);
   });
 
-  ipc.handle(IPC_CHANNELS.meetingsSaveDraft, (_e,id:string,kind:'summary'|'personal',draft:{baseline:string;body:string}|null)=>s.meetings.saveDraft(id,kind,draft));
+  ipc.handle(IPC_CHANNELS.meetingsSaveDraft, (_e,id:string,kind:DraftKind,draft:{baseline:string;body:string}|null)=>s.meetings.saveDraft(id,kind,draft));
   ipc.handle(IPC_CHANNELS.meetingsSavePersonalNotes, (_e, id: string, expected: string, text: string) => {
     const result=s.meetings.savePersonalNotes(id,expected,text);
     if(result.saved)s.meetings.saveDraft(id,'personal',null);
