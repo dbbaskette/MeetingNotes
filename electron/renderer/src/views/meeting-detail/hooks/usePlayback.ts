@@ -72,6 +72,7 @@ export function usePlayback({ id, m, seekSeconds, setTab }: {
     const onKey = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       const t = e.target as HTMLElement | null;
+      if (document.querySelector('[aria-modal="true"]')) return;
       if (e.defaultPrevented || t?.closest('.library-browser,input,textarea,select,[contenteditable]')) return;
       // A focused <audio> handles Space and the arrows itself; acting here
       // too toggled playback twice. And while any dialog is open the keys

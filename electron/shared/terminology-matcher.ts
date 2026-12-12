@@ -35,6 +35,7 @@ export function findTerms(
   units: readonly string[],
   rules: readonly TermRule[],
   limit = 2000,
+  wholeWords = true,
 ): TermMatch[] {
   const matches: TermMatch[] = [];
   if (!rules.length) return matches;
@@ -72,14 +73,16 @@ export function findTerms(
         if (m[0] === rule.replacement) continue;
         const before = [...text.slice(Math.max(0, start - 2), start)].at(-1) ?? '';
         const after = String.fromCodePoint(text.codePointAt(end) ?? 32);
-        if (
+        if (wholeWords && (
           (word.test([...rule.source][0]!) && word.test(before)) ||
           (word.test([...rule.source].at(-1)!) && word.test(after))
-        )
+        ))
           continue;
         if (!ranges.some(([a, b]) => start >= a && end <= b)) continue;
-        if (occupied.some(([a, b]) => start < b && end > a)) continue;
-        occupied.push([start, end]);
+        if (compiled.length > 1) {
+          if (occupied.some(([a, b]) => start < b && end > a)) continue;
+          occupied.push([start, end]);
+        }
         matches.push({
           key: `${unit}:${start}:${rule.id}:${rule.revision}`,
           unit,
@@ -101,6 +104,24 @@ export function findTerms(
     }
   }
   return matches.sort((a, b) => a.unit - b.unit || a.start - b.start);
+}
+
+/** A one-off correction may include a number or a longer phrase. Dictionary
+ * rules keep their stricter validation and always use word boundaries. */
+export function findManualTerms(
+  units: readonly string[],
+  input: { source: string; replacement?: string; caseSensitive?: boolean; wholeWords?: boolean },
+): TermMatch[] {
+  const source = input.source.trim(), replacement = input.replacement?.trim();
+  for (const part of [source, replacement]) {
+    if (part !== undefined && (!part || part.length > 240 || /[\p{Cc}]/u.test(part)))
+      throw new Error('Use a single line of up to 240 characters.');
+  }
+  // An omitted replacement is a read-only search, including exact matches.
+  return findTerms(units, [{
+    source, replacement: replacement ?? '', caseSensitive: input.caseSensitive ?? false,
+    enabled: true, mode: 'suggest', groupId: null, id: 'manual', revision: 1,
+  }], 2000, input.wholeWords ?? true);
 }
 
 export interface TermCandidate {

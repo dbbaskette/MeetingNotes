@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { findManualTerms } from '../../electron/shared/terminology-matcher';
 import { createPreviewApi } from '../../electron/renderer/src/dev/preview-api';
 import type { MeetingDetail } from '../../electron/renderer/src/views/MeetingDetailView';
 import type { NavTarget } from '../../electron/renderer/src/components/AppNav';
@@ -30,6 +31,18 @@ const meeting: MeetingDetail = {
   actionItems: [{ id: 'task', text: 'Share the revised design for feedback', ownerName: 'Bob',
     dueDate: null, status: 'open', exportedTo: [], sourceQuote: null, isMine: false }],
   models: { stt: 'Apple SpeechTranscriber', llm: 'local summary model' },
+};
+window.api.terminology.preview = async input => {
+  const source = input.source;
+  return {
+    revision: 'a'.repeat(64), history: [], stale: false, previousCorrections: false,
+    matches: source ? (['transcript', 'summary'] as const).flatMap(artifact => {
+      const body = artifact === 'summary' ? meeting.summaryMd : meeting.transcriptMd;
+      return findManualTerms(artifact === 'summary' ? [body ?? ''] :
+        (body ?? '').split('\n').map(line => line.replace(/^\[.*?\] /, '')), { ...input, source })
+        .map(m => ({ ...m, key: artifact + '/' + m.key, artifact }));
+    }) : [],
+  };
 };
 const rows = Array.from({ length: 8 }, (_, i) => ({ ...meeting, id: `design-${i}`, slug: `design-${i}`,
   title: i === 0 ? meeting.title : ['Customer feedback', 'Weekly product sync', 'Release readiness'][i % 3],

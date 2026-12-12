@@ -400,14 +400,11 @@ button, a, input, select, textarea {
 .reader-voices span:nth-child(2):not(:last-child) { background: #beded6; color: #284c40; }
 .reader-voices span:nth-child(3):not(:last-child) { background: #f2d3bd; color: #673b23; }
 .reader-voices span:last-child { margin-left: 12px; }
-.reader-ask, .note-tools { font-size: 12px; color: rgb(var(--ink-muted)); }
-.reader-ask summary, .note-tools summary { cursor: pointer; padding-block: 5px; }
+.reader-ask { font-size: 12px; color: rgb(var(--ink-muted)); }
+.reader-ask summary { cursor: pointer; padding-block: 5px; }
 .library-workspace .detail-tabs { background: rgb(var(--surface)); padding: 0; gap: 22px; overflow-x: auto; }
 .library-workspace .detail-tabs button { font-size: 14px; text-transform: none; padding: 10px 0; white-space: nowrap; }
 .library-workspace #detail-tabpanel { padding: 14px 0 36px; }
-.library-workspace .summary-content { position: relative; }
-.note-tools:not([open]) { position: absolute; left: 110px; top: 2px; }
-.library-workspace .summary-content:has(.note-tools:not([open])) .summary-toolbar > div:nth-child(2) { margin-left: 92px; }
 .library-workspace .summary-toolbar .btn-secondary { border-color: transparent; background: none; box-shadow: none; color: rgb(var(--ink-muted)); }
 .library-workspace .summary-toolbar .btn-secondary:hover { background: rgb(var(--surface-sunken)); }
 .library-workspace .prose { font-size: 15.5px; line-height: 1.6; color: rgb(var(--ink-soft)); overflow-wrap: anywhere; }
@@ -419,4 +416,76 @@ button, a, input, select, textarea {
 @media (prefers-contrast: more) {
   .library-workspace .meeting-row { border: 1px solid rgb(var(--ink-muted)); }
   .library-workspace .meeting-row[aria-current=true] { outline: 2px solid rgb(var(--brand-indigo)); outline-offset: -2px; }
+}
+
+/* Find and replace uses the same ink, accent and reading rhythm as Notes.
+   The preview scrolls independently so the fields and actions stay together. */
+.library-workspace .summary-toolbar .find-replace-trigger, .find-replace-trigger {
+  color: rgb(var(--brand-indigo));
+}
+.correction-dialog {
+  height: min(620px, calc(100dvh - 2rem));
+  --accent: 86 67 182;
+  --tint: 239 236 252;
+  --highlight: 255 234 183;
+  --match-ink: 96 61 9;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 24px 0;
+  gap: 16px;
+  box-shadow: 0 20px 70px #17103830, 0 3px 8px #17103812;
+}
+.dark .correction-dialog {
+  --accent: 197 184 255;
+  --tint: 57 50 83;
+  --highlight: 96 70 33;
+  --match-ink: 255 228 169;
+}
+.correction-dialog > * { flex-shrink: 0; }
+.correction-dialog h2 { font: 400 26px/1.2 Georgia, serif; letter-spacing: -.035em; }
+.correction-dialog input[type=checkbox] { accent-color: rgb(var(--brand-solid)); width: 15px; height: 15px; cursor: pointer; }
+.correction-dialog button { cursor: pointer; }
+.correction-dialog button:disabled { cursor: default; opacity: .46; }
+.correction-fields { display: grid; grid-template-columns: 1fr 16px 1fr; gap: 12px; align-items: end; }
+.correction-fields > svg { margin-bottom: 11px; }
+.correction-fields label { font-size: 13px; font-weight: 550; min-width: 0; }
+.correction-fields input {
+  display: block; width: 100%; padding: 8px 10px; margin-top: 6px; border-radius: 7px;
+  background: rgb(var(--surface)); font-size: 15px; font-weight: 400;
+  border: 1px solid rgb(var(--ink-muted) / .36);
+}
+.correction-fields input:focus { outline: 2px solid rgb(var(--accent) / .25); border-color: rgb(var(--accent)); }
+.correction-options, .correction-selection, .correction-notice, .correction-dialog footer {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px;
+}
+.correction-options, .correction-selection { color: rgb(var(--ink-soft)); }
+.correction-options { margin-top: -4px; gap: 20px; }
+.correction-options label, .correction-selection label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.correction-selection { border-top: 1px solid rgb(var(--surface-border)); padding-top: 10px; margin-bottom: -10px; }
+.correction-icon { display: grid; place-items: center; height: 28px; width: 28px; border-radius: 6px; color: rgb(var(--ink-muted)); }
+.correction-icon:hover:not(:disabled) { background: rgb(var(--surface-sunken)); color: rgb(var(--ink)); }
+.correction-selection .correction-icon { border: 1px solid rgb(var(--surface-border)); }
+.correction-list { flex: 1 1 0; min-height: 88px; overflow-y: auto; overscroll-behavior: contain; }
+.correction-row { display: flex; align-items: center; padding: 0 12px; gap: 12px; border-radius: 7px; }
+.correction-row + .correction-row { margin-top: 3px; }
+.correction-row:hover { background: rgb(var(--surface-sunken) / .64); }
+.correction-row[aria-current] { background: rgb(var(--tint)); box-shadow: inset 3px 0 rgb(var(--accent)); }
+.correction-row input { flex: none; }
+.correction-row button { display: block; flex: 1; min-width: 0; text-align: left; padding: 10px 0; }
+.correction-location { display: block; color: rgb(var(--ink-muted)); font-size: 12px; font-weight: 550; margin-bottom: 3px; }
+.correction-context { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.correction-context mark, .correction-context ins { padding: 1px 3px; border-radius: 3px; }
+.correction-context mark { background: rgb(var(--highlight)); color: rgb(var(--match-ink)); }
+.correction-context ins { background: rgb(var(--status-ok-bg)); color: rgb(var(--status-ok)); font-weight: 600; text-decoration: none; }
+.correction-notice { padding: 10px 12px; color: rgb(var(--ink)); background: rgb(var(--tint)); border-radius: 7px; }
+.correction-notice button { font-weight: 600; color: rgb(var(--accent)); }
+.correction-empty { margin-block: auto; padding: 22px 10px; text-align: center; color: rgb(var(--ink-muted)); font-size: 14px; }
+.correction-dialog footer { margin: auto -24px 0; padding: 14px 24px; background: rgb(var(--content)); border-top: 1px solid rgb(var(--surface-border)); }
+.correction-dialog footer p { min-width: 170px; line-height: 1.5; }
+.correction-dialog footer button { min-height: 34px; padding: 7px 14px; font-size: 13px; }
+.correction-dialog footer .btn-primary { background: rgb(var(--brand-solid)); }
+@media (max-width: 540px) {
+  .correction-fields { grid-template-columns: minmax(0, 1fr); }
+  .correction-fields > svg { display: none; }
+  .correction-dialog footer p { flex-basis: 100%; }
 }

@@ -114,9 +114,13 @@ export function CenterPane({
         {tab === 'transcript' && (
           <ErrorBoundary scope="detail:transcript" label="The transcript" variant="panel" resetKey={meeting.id}>
             <ArtifactFeedback label="transcript" state={transcriptState} onRetry={onRetryTranscript} />
-            {meeting.transcriptMd && <TerminologyPanel key={`terms-${meeting.id}`} meetingId={meeting.id} artifact="meeting" version={contentVersion}
-              groupId={meeting.groupId} groupName={meeting.groupName} disabled={meeting.status === 'processing' || summaryDraft !== summarySaved || summaryMode === 'edit'} onReload={onReload}/>}
             {transcriptState.data !== undefined && <PlaybackTranscriptPanel
+              corrections={find => meeting.transcriptMd && <>
+                <TerminologyPanel meetingId={meeting.id} artifact="meeting" version={contentVersion} transcriptFind={find}
+                  groupId={meeting.groupId} groupName={meeting.groupName}
+                  disabled={meeting.status === 'processing' || summaryDraft !== summarySaved} onReload={onReload}/>
+                {summaryDraft !== summarySaved && <span className="text-xs text-ink-muted">Save or revert your Notes draft to replace transcript text.</span>}
+              </>}
               seekRevision={seekRevision}
               meeting={meeting}
               showRaw={showRaw}

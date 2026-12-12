@@ -92,6 +92,35 @@ describe('meeting-wide terminology corrections', () => {
     service.generateTranscript('m', false);
     fs.writeFileSync(file('summary.md'), '## Overview\nSalsa compliance.\n\nMy custom notes.');
   });
+  it('supports find-only previews, partial matches and selective changes with Undo', () => {
+    const query = { meetingId: 'm', artifact: 'meeting' as const, source: 'Salsa' };
+    const found = service.preview(query);
+    expect(found.matches).toHaveLength(3);
+    expect(() => service.commit({ ...query, revision: found.revision, keys: [found.matches[0]!.key] }))
+      .toThrow('Enter replacement text');
+    expect(service.preview({ ...query, source: 'salsa', caseSensitive: true }).matches).toHaveLength(0);
+    expect(service.preview({ ...query, source: 'als' }).matches).toHaveLength(0);
+    const part = { ...query, source: 'als', wholeWords: false };
+    const p = service.preview(part);
+    expect(p.matches).toHaveLength(3);
+    const summary = fs.readFileSync(file('summary.md'), 'utf8');
+    const transcript = fs.readFileSync(file('transcript.md'), 'utf8');
+    const applied = service.commit({ ...part, replacement: 'XYZ', revision: p.revision,
+      keys: p.matches.filter(m => m.artifact === 'summary').map(m => m.key) });
+    expect(fs.readFileSync(file('summary.md'), 'utf8')).toBe(summary.replace('Salsa', 'SXYZa'));
+    expect(fs.readFileSync(file('transcript.md'), 'utf8')).toBe(transcript);
+    service.undoMeeting('m', applied.history[0]!.id, applied.revision);
+    expect(fs.readFileSync(file('summary.md'), 'utf8')).toBe(summary);
+  });
+  it('can correct a number in prose while protecting links and code', () => {
+    const original = 'Plan for 2025. [Docs](https://example.com/2025) `2025`';
+    fs.writeFileSync(file('summary.md'), original);
+    const query = { ...target, source: '2025', replacement: '2026' };
+    const p = service.preview(query);
+    expect(p.matches).toHaveLength(1);
+    service.commit({ ...query, revision: p.revision, keys: [p.matches[0]!.key] });
+    expect(fs.readFileSync(file('summary.md'), 'utf8')).toBe(original.replace('2025','2026'));
+  });
   it('previews both documents, applies once and groups Undo without changing raw data', async () => {
     const rawBefore = fs.readFileSync(file('transcript.raw.json'), 'utf8');
     const diarBefore = fs.readFileSync(file('diarization.json'), 'utf8');

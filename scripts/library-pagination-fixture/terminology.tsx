@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { findManualTerms } from '../../electron/shared/terminology-matcher';
 import { createRoot } from 'react-dom/client';
 import '../../electron/renderer/src/index.css';
 import type {
@@ -8,17 +9,25 @@ import type {
   TermReview,
   TermRule,
 } from '../../electron/shared/terminology';
-const matches = ['transcript', 'transcript', 'summary'].map((artifact, i) => ({
-  artifact: artifact as 'transcript' | 'summary',
-  key: `${artifact}/${i}`,
-  unit: i,
-  start: 0,
-  before: 'Salsa',
-  after: 'SLSA',
-  context: 'We discussed Salsa compliance.',
-  ruleId: null,
-  ruleRevision: null,
-}));
+const original = {
+  transcript: [
+    'We discussed Salsa compliance for the next release.',
+    'Can we review the Salsa requirements with engineering?',
+  ],
+  summary: ['The team agreed to include Salsa in the security review.'],
+};
+let documents = structuredClone(original);
+function matches(input: TermPreviewInput) {
+  const source = input.source;
+  if (!source) return [];
+  return (['transcript', 'summary'] as const).flatMap((artifact) =>
+    findManualTerms(documents[artifact], { ...input, source }).map((m) => ({
+      ...m,
+      artifact,
+      key: artifact + '/' + m.unit,
+    })),
+  );
+}
 const fixture = {
   commits: [] as TermCommitInput[],
   remembers: [] as TermInput[],
@@ -42,16 +51,22 @@ Object.assign(window, {
         if (input.artifact !== 'meeting') throw new Error('Single-artifact request');
         return structuredClone({
           ...review,
-          matches: input.source && !review.history.length ? matches : review.matches,
+          matches: matches(input),
         });
       },
       commit: async (input: TermCommitInput) => {
         if (fixture.fail) throw new Error('Text changed. Preview again.');
         fixture.commits.push(input);
+        const changes = matches(input).filter((m) => input.keys.includes(m.key));
+        for (const m of changes) {
+          const text = documents[m.artifact][m.unit]!;
+          documents[m.artifact][m.unit] =
+            text.slice(0, m.start) + m.after + text.slice(m.start + m.before.length);
+        }
         review = {
           ...review,
           matches: [],
-          history: matches.map((m, i) => ({
+          history: changes.map((m, i) => ({
             ...m,
             id: `${m.artifact}/h${i}`,
             batchId: 'one-correction',
@@ -62,7 +77,8 @@ Object.assign(window, {
       },
       undo: async (input: unknown) => {
         fixture.undos.push(input);
-        review = { ...review, matches, history: [] };
+        documents = structuredClone(original);
+        review = { ...review, matches: [], history: [] };
         return structuredClone(review);
       },
       offers: async () => true,

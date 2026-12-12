@@ -124,6 +124,58 @@ app.whenReady().then(async () => {
       const el = document.querySelector(sel); return el.scrollWidth <= el.clientWidth + 1;
     })`), 'All three panes fit');
   }
+  const closeFind = async () => {
+    await run('document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape",bubbles:true}))');
+    await until('!document.querySelector(".correction-dialog")');
+  };
+  const setField = async (selector, value) => {
+    await run(`(() => {
+      const field = document.querySelector('${selector}');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '${value}');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await settle();
+  };
+  const draft = "document.querySelector('#detail-tabpanel textarea:not(#personal-notes)')";
+  const find = "document.querySelector('.correction-fields input')";
+  const replaceField = '.correction-fields label:last-child input';
+  const primary = "document.querySelector('.correction-dialog footer .btn-primary')";
+  await run(`document.querySelector('[aria-label="Notes mode"] button:nth-child(2)').click()`);
+  await until(`!!${draft}`);
+  await run(`(() => {
+    const area = ${draft}, at = area.value.indexOf('autumn');
+    area.focus();
+    area.setSelectionRange(at,at+6);
+    area.dispatchEvent(new KeyboardEvent('keydown',{key:'f',code:'KeyF',metaKey:true,bubbles:true}));
+  })()`);
+  await until(`${find}?.value === 'autumn'`);
+  assert(await run(`document.activeElement === document.querySelector('${replaceField}')`));
+  await setField(replaceField,'fall');
+  await until(`${primary}?.disabled === false`);
+  await run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',metaKey:true,bubbles:true}))`);
+  await until(`${draft}.value.includes("fall release")`);
+  await until(`document.querySelector('.correction-notice button')?.disabled === false`);
+  await run(`document.querySelector('.correction-notice button').click()`);
+  await until(`${draft}.value.includes("autumn release")`);
+  await closeFind();
+  await run(`document.querySelector('[aria-label="Notes mode"] button').click()`);
+  await settle();
+  await run(`document.querySelector('#detail-tab-transcript').click()`);
+  await until(`!!document.querySelector('[aria-label="Find in full transcript"]')`);
+  await setField('[aria-label="Find in full transcript"]','autumn');
+  await run("document.querySelector('#detail-tabpanel .find-replace-trigger').click()");
+  await until(`${find}?.value === 'autumn'`);
+  assert(await run(`document.activeElement === document.querySelector('${replaceField}')`));
+  await setField(replaceField,'fall');
+  await until('document.querySelectorAll(".correction-row ins").length === 2');
+  assert(await run(`![...document.querySelectorAll('.correction-context')].some(row => row.textContent.includes('##'))`));
+  await screenshot('find-replace-dark');
+  await run('document.documentElement.classList.remove("dark")');
+  await settle();
+  await screenshot('find-replace');
+  await closeFind();
+  await run(`document.querySelector('#detail-tab-summary').click();document.documentElement.classList.add('dark')`);
+  await settle();
   await run(`document.querySelector('.meeting-row').focus();
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);

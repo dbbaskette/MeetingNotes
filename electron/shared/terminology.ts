@@ -40,6 +40,8 @@ export interface TermTarget {
   artifact: TermScope;
 }
 export interface TermPreviewInput extends TermTarget {
+  caseSensitive?: boolean;
+  wholeWords?: boolean;
   source?: string;
   replacement?: string;
 }

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { findTerms } from '../../shared/terminology-matcher.js';
+import { findManualTerms, findTerms } from '../../shared/terminology-matcher.js';
 import type {
   TermArtifact,
   TermCommitInput,
@@ -14,7 +14,7 @@ import type {
   TermReview,
   TermRule,
 } from '../../shared/terminology.js';
-import { type TerminologyRepo, TermInputSchema } from '../storage/terminology-repo.js';
+import type { TerminologyRepo } from '../storage/terminology-repo.js';
 import type { MeetingsRepo } from '../storage/meetings-repo.js';
 import type { SpeakersRepo } from '../storage/speakers-repo.js';
 import type { ArtifactCache } from '../library/artifact-cache.js';
@@ -345,22 +345,14 @@ export class TerminologyService {
     );
   }
   private candidates(id: string, doc: Document, input: TermPreviewInput): TermMatch[] {
-    let rules = this.repo.applicable(this.meeting(id).groupId);
-    if (input.source !== undefined || input.replacement !== undefined) {
-      const rule = TermInputSchema.parse({
-        source: input.source,
-        replacement: input.replacement,
-        groupId: null,
-        mode: 'suggest',
-        caseSensitive: false,
-        enabled: true,
-      });
-      if (rule.source === rule.replacement) throw new Error('Choose a different replacement');
-      rules = [{ ...rule, id: 'manual', revision: 1 }];
-    }
-    return findTerms(doc.units, rules).filter(
-      (m) => !doc.dismissed.includes(`${hash(JSON.stringify(doc.units))}:${m.key}`),
-    );
+    if (input.source !== undefined)
+      return findManualTerms(doc.units, { ...input, source: input.source });
+    if (input.replacement !== undefined) throw new Error('Enter text to find.');
+    const matches = findTerms(doc.units, this.repo.applicable(this.meeting(id).groupId));
+    if (!doc.dismissed.length || !matches.length) return matches;
+    const revision = hash(JSON.stringify(doc.units));
+    const dismissed = new Set(doc.dismissed);
+    return matches.filter(m => !dismissed.has(`${revision}:${m.key}`));
   }
   preview(input: TermPreviewInput): TermReview {
     this.recover();
@@ -417,6 +409,8 @@ export class TerminologyService {
   commit(input: TermCommitInput): TermReview {
     this.recover();
     this.ensureEditable(input.meetingId);
+    if (input.source !== undefined && !input.replacement?.trim())
+      throw new Error('Enter replacement text before applying.');
     if (input.artifact === 'meeting') return this.commitMeeting(input);
     const doc = this.document(input.meetingId, input.artifact);
     if (input.revision !== this.revision(input.meetingId, input.artifact, doc))

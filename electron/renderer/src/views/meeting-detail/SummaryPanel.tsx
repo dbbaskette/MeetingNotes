@@ -111,9 +111,7 @@ export function SummaryPanel({
   }
 
   const tools = <>
-      <NotesHistory meetingId={meeting.id} disabled={dirty || saving || mode === 'edit' || meeting.status === 'processing'} onRestored={async summary => {onBaseline(summary); onDraft(summary); await onReload();}}/>
-      <TerminologyPanel key={`summary-terms-${meeting.id}`} meetingId={meeting.id} artifact="meeting" version={contentVersion}
-        groupId={meeting.groupId} groupName={meeting.groupName} disabled={dirty || mode === 'edit' || meeting.status === 'processing'} onReload={onReload}/>
+      <NotesHistory compact={embedded} meetingId={meeting.id} disabled={dirty || saving || mode === 'edit' || meeting.status === 'processing'} onRestored={async summary => {onBaseline(summary); onDraft(summary); await onReload();}}/>
   </>;
   return (
     <div className="summary-content flex flex-col gap-3">
@@ -133,11 +131,12 @@ export function SummaryPanel({
       }}/>
       {termCandidates.length > 0 && <RememberTerms key={termCandidates.map(c => c.source+c.replacement).join('|')} candidates={termCandidates}
         groupId={meeting.groupId} groupName={meeting.groupName} onClose={() => {for (const c of termCandidates) dismissedTerms.current.add(`${c.source}\0${c.replacement}`); setTermCandidates([]);}}/>}
-      {embedded ? <details className="note-tools">
-        <summary>Note tools</summary>
-        {tools}
-      </details> : tools}
+      {!embedded && tools}
       <SummaryToolbar
+        history={embedded ? tools : null}
+        corrections={<TerminologyPanel meetingId={meeting.id} artifact="meeting" version={contentVersion}
+          groupId={meeting.groupId} groupName={meeting.groupName} disabled={saving || meeting.status === 'processing'}
+          draft={dirty || mode === 'edit' ? draft : undefined} onDraft={onDraft} onReload={onReload}/>}
         mode={mode}
         onMode={onMode}
         dirty={dirty}
@@ -166,8 +165,10 @@ export function SummaryPanel({
 }
 
 function SummaryToolbar({
-  mode, onMode, dirty, saving, savedAt, error, onSave, onRevert, onCopy,
+  corrections, history, mode, onMode, dirty, saving, savedAt, error, onSave, onRevert, onCopy,
 }: {
+  corrections: React.ReactNode;
+  history: React.ReactNode;
   mode: SummaryMode;
   onMode: (m: SummaryMode) => void;
   /** Copy the notes, as they are on screen, to the clipboard as Markdown. */
@@ -183,6 +184,8 @@ function SummaryToolbar({
     <div className="summary-toolbar flex flex-wrap items-center gap-2">
       <SegmentedControl label="Notes mode" value={mode} onChange={onMode}
         options={[{ value: 'view', label: 'View' }, { value: 'edit', label: 'Edit' }]} />
+      {corrections}
+      {history}
       <div className="flex-1 min-w-0">
         {error && <span className="text-xs text-danger truncate" title={error}>{error}</span>}
         {!error && dirty && <span className="text-xs text-ink-muted">Unsaved changes</span>}
@@ -201,7 +204,7 @@ function SummaryToolbar({
         </button>
       )}
       <button type="button" onClick={onCopy} className="btn-secondary" title="Copy the notes as Markdown">
-        <IconLabel icon="copy">Copy Markdown</IconLabel>
+        <IconLabel icon="copy">Copy</IconLabel>
       </button>
       <button
         type="button"

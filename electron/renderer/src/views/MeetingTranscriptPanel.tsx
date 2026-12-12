@@ -20,8 +20,9 @@ function readStoredViewMode(): TranscriptViewMode {
 }
 
 export function TranscriptPanel({
-  meeting, showRaw, currentTime, onSeek, seekRevision,
+  meeting, showRaw, currentTime, onSeek, seekRevision, corrections,
 }: {
+  corrections?: (find: string) => React.ReactNode;
   meeting: MeetingDetail;
   showRaw: boolean;
   seekRevision?: number;
@@ -99,6 +100,7 @@ export function TranscriptPanel({
     // Raw / partial transcript — just render as prose.
     return (
       <>
+        {corrections?.(find)}
         {showRaw && (
           <div className="mb-3 text-xs text-status-warnText bg-status-warnBg border border-status-warn/40 rounded-lg px-3 py-2">
             Early preview — raw transcription output. Speaker labels and timestamps
@@ -140,6 +142,7 @@ export function TranscriptPanel({
             else if(event.key==='Escape'&&find){event.preventDefault();event.stopPropagation();setFind('');}
           }}/>
         {find&&<button type="button" className="btn-secondary !px-1.5" aria-label="Clear find" title="Clear (Esc)" onClick={()=>{setFind('');findRef.current?.focus();}}><Icon name="x" className="w-3 h-3" /></button>}
+        {corrections?.(find)}
         {find&&<><span role="status" aria-live="polite">{matchIndex !== null && matches.length > 0 && (matchIndex + 1) + ' / '}{matches.length} matches</span><button className="btn-secondary" disabled={!matches.length} onClick={()=>goMatch(-1)}>Previous</button><button className="btn-secondary" disabled={!matches.length} onClick={()=>goMatch(1)}>Next</button></>}
         <button className="btn-secondary" onClick={()=>{void navigator.clipboard.writeText(body).then(()=>toast.show({message:'Transcript copied',durationMs:3000})).catch(error=>toast.show({message:`Could not copy transcript: ${(error as Error).message}`,variant:'error'}));}}>Copy full transcript</button>
         <span className="text-ink-muted">Up / Down moves between transcript rows.</span>
