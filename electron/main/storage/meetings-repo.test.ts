@@ -71,6 +71,19 @@ function expectedIds(filter: MeetingListFilter, sort: MeetingListSort): string[]
 }
 
 describe('MeetingsRepo', () => {
+  it('recovers both kinds of draft separately after reopening the library',()=>{
+    insertMeeting('draft');insertMeeting('other-draft');
+    repo.saveDraft('draft','summary',{body:'changed',baseline:'before'});
+    repo.saveDraft('draft','personal',{body:'my text',baseline:''});
+    db.close();db=openDb(path.join(dir,'db.sqlite'));repo=new MeetingsRepo(db);
+    expect(repo.drafts('draft').summary).toMatchObject({body:'changed',baseline:'before'});
+    expect(repo.drafts('other-draft')).toEqual({});
+    repo.saveDraft('draft','summary',null);
+    expect(Object.keys(repo.drafts('draft'))).toEqual(['personal']);
+    repo.hardDelete('draft');
+    expect(repo.drafts('draft')).toEqual({});
+  });
+
   it('keeps personal notes through processing and protects against stale saves', () => {
     insertMeeting('mine', { status: 'processing', pipelineStage: 'transcribing' });
     insertMeeting('other');

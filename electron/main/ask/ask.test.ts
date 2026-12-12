@@ -68,6 +68,15 @@ describe('askMeetings', () => {
     expect(result).toMatchObject({ found: true, answer: 'Pricing stays at twenty dollars [1].' });
     expect(result.sources).toMatchObject([{ n: 1, meetingId: 'm1', title: 'Pricing review' }]);
   });
+  it('only refreshes the requested folder and retains unrelated indexed meetings', async () => {
+    await index.sync(meetings);
+    const stat = vi.spyOn(fs, 'statSync');
+    try {
+      await askMeetings(deps(async ()=>'[1]'), 'pricing?', undefined, {meetingId:'m1'});
+      expect(stat.mock.calls.filter(([name]) => String(name).startsWith(tmp))).toHaveLength(2);
+      expect(index.search('"offers"')).toMatchObject([{meetingId:'m2'}]);
+    } finally { stat.mockRestore(); }
+  });
   it('does not call the model when nothing in the library matches', async () => {
     const chat = vi.fn(async () => 'should not be asked');
     expect(await askMeetings(deps(chat), 'What about the zeppelin?')).toEqual({ answer: NOTHING_FOUND, sources: [], found: false, asked: false });

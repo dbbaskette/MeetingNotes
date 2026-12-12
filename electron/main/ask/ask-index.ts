@@ -26,14 +26,24 @@ export class AskIndex {
   private stamp(slug: string): string {
     const folder = meetingFolderPath(this.libraryRoot, slug);
     return ['summary.md', 'transcript.md'].map((name) => {
-      try { const stat = fs.statSync(path.join(folder, name)); return `${stat.size}:${Math.round(stat.mtimeMs)}`; } catch { return '-'; }
+      try { const stat = fs.statSync(path.join(folder, name)); return `${stat.size}:${stat.mtimeMs}`; } catch { return '-'; }
     }).join('|');
   }
 
   /** Bring the index in line with the library. Yields between meetings so a
    *  first build over a large library does not freeze the app. */
-  async sync(meetings: readonly IndexedMeeting[], signal?: AbortSignal): Promise<{ updated: number; removed: number }> {
-    const known = new Map((this.db.prepare('SELECT meeting_id AS id, stamp FROM ask_indexed').all() as { id: string; stamp: string }[]).map((row) => [row.id, row.stamp]));
+  async sync(meetings: readonly IndexedMeeting[], signal?: AbortSignal, scoped = false): Promise<{ updated: number; removed: number }> {
+    const known = new Map<string,string>();
+    // A partial refresh can neither scan nor prune unrelated meetings.
+    if (scoped) {
+      const lookup = this.db.prepare('SELECT stamp FROM ask_indexed WHERE meeting_id = ?');
+      for (const {id} of meetings) {
+        const row = lookup.get(id) as {stamp:string} | undefined;
+        if (row) known.set(id,row.stamp);
+      }
+    } else {
+      for (const row of this.db.prepare('SELECT meeting_id AS id, stamp FROM ask_indexed').all() as {id:string;stamp:string}[]) known.set(row.id,row.stamp);
+    }
     const remove = this.db.prepare('DELETE FROM ask_passages WHERE meeting_id = ?');
     const forget = this.db.prepare('DELETE FROM ask_indexed WHERE meeting_id = ?');
     const insert = this.db.prepare('INSERT INTO ask_passages (body, meeting_id, kind, start_s, heading) VALUES (?, ?, ?, ?, ?)');
@@ -44,7 +54,10 @@ export class AskIndex {
       remember.run(id, stamp);
     });
     let updated = 0;
+    let scanned = 0;
     for (const meeting of meetings) {
+      if (++scanned % 100 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+      signal?.throwIfAborted();
       const stamp = this.stamp(meeting.slug);
       const previous = known.get(meeting.id);
       known.delete(meeting.id);

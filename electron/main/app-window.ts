@@ -89,9 +89,9 @@ export async function createWindow(backgroundColor = '#fafaf9'): Promise<Browser
   win.webContents.on('will-prevent-unload', (event) => {
     const choice = dialog.showMessageBoxSync(win, {
       type: 'warning',
-      message: 'Discard unsaved notes?',
-      detail: 'Closing this meeting will discard your unsaved edits.',
-      buttons: ['Keep editing', 'Discard'],
+      message: 'Close with unsaved notes?',
+      detail: 'Edits are not saved to your meeting. Reopen it to review any recovered draft.',
+      buttons: ['Keep editing', 'Close anyway'],
       defaultId: 0, cancelId: 0,
     });
     // In Electron preventing the veto allows the original close or reload.

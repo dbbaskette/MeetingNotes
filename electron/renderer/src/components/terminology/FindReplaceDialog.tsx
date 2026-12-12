@@ -21,7 +21,6 @@ interface Notice {
 function historyBatches(history: TermHistory[]) {
   const batches = new Map<string, TermHistory[]>();
   for (const edit of history) {
-    if (edit.undone) continue;
     const id = edit.batchId ?? edit.id;
     if (!batches.has(id)) batches.set(id, []);
     batches.get(id)!.push(edit);
@@ -51,12 +50,20 @@ export function FindReplaceDialog({
   draft,
   onDraft,
   initial,
+  initialOrdinal,
   initialOffset,
   notesFirst,
   onClose,
-}: CorrectionTarget & { initial: string; initialOffset?: number; onClose: () => void }) {
+}: CorrectionTarget & {
+  initial: string;
+  initialOrdinal?: number;
+  initialOffset?: number;
+  onClose: () => void;
+}) {
   const [page, setPage] = useState<Page>('find');
   const [find, setFind] = useState(initial);
+  const [deleting, setDeleting] = useState(false);
+  const [historySearch, setHistorySearch] = useState('');
   const [replace, setReplace] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [wholeWords, setWholeWords] = useState(true);
@@ -72,7 +79,7 @@ export function FindReplaceDialog({
   const isDraft = draft !== undefined;
   const manual = page === 'find';
   const source = manual ? find.trim() : '';
-  const replacement = replace.trim();
+  const replacement = deleting ? '' : replace.trim();
   const { review, error, refresh, input } = useCorrectionPreview(
     meetingId,
     artifact,
@@ -103,25 +110,34 @@ export function FindReplaceDialog({
   const total = matches.length;
   // Retain the selected occurrence until the user navigates or changes the query.
   const initialIndex =
-    position === undefined && isDraft && initialOffset !== undefined
+    position === undefined && initialOffset !== undefined
       ? matches.findIndex((m) => m.start === initialOffset)
-      : 0;
+      : initialOrdinal !== undefined && review
+        ? matches.findIndex(
+            (m) =>
+              m.key ===
+              review.matches.filter((hit) => hit.artifact === (notesFirst ? 'summary' : 'transcript'))[
+                initialOrdinal
+              ]?.key,
+          )
+        : 0;
   const index = Math.max(0, Math.min(position ?? initialIndex, total - 1));
   const batches = useMemo(() => historyBatches(review?.history ?? []), [review]);
   const notesCount = all.filter((m) => m.artifact === 'summary').length;
   const limited = ['transcript', 'summary'].some(
     (a) => review?.matches.filter((m) => m.artifact === a).length === 2000,
   );
-  const canApply = !!review && !busy && !failure && total > 0 && (!manual || !!replacement);
+  const canApply = !!review && !busy && !failure && total > 0 && (!manual || deleting || !!replacement);
   const issue = failure || error;
   const allSelected = total === selected.size;
+  const verb = deleting ? 'Delete' : 'Replace';
   const action = !manual
     ? 'Apply selected'
     : total === 1
-      ? 'Replace'
+      ? verb
       : allSelected && !limited
-        ? 'Replace all'
-        : 'Replace selected';
+        ? verb + ' all'
+        : verb + ' selected';
 
   function emptyMessage() {
     if (manual && !source) return 'Type a word or phrase to see it in context.';
@@ -143,6 +159,7 @@ export function FindReplaceDialog({
   }
   function changePage(next: Page) {
     setPage(next);
+    setDeleting(false);
     setScope(artifact);
     resetResults();
     setRemember(false);
@@ -168,13 +185,13 @@ export function FindReplaceDialog({
         onDraft(after);
         setNotice({
           query: source,
-          message: `Replaced ${chosen.length} in your draft. Save notes to keep the changes.`,
+          message: `${deleting ? 'Deleted' : 'Replaced'} ${chosen.length} in your draft. Save notes to keep the changes.`,
           draft: { before: draft, after },
         });
       } else {
         const result = await api.terminology.commit({
           ...input,
-          ...(manual ? { replacement } : {}),
+          ...(manual ? { replacement, deleteMatches: deleting } : {}),
           revision: review.revision,
           keys: chosen.map((m) => m.key),
           dismiss,
@@ -183,7 +200,9 @@ export function FindReplaceDialog({
         const undoId = result.history.find((h) => !h.undone && !prior.has(h.id))?.id;
         setNotice({
           query: source,
-          message: dismiss ? `Dismissed ${chosen.length} suggestions.` : `Replaced ${describe(chosen)}.`,
+          message: dismiss
+            ? `Dismissed ${chosen.length} suggestions.`
+            : `${deleting ? 'Deleted' : 'Replaced'} ${describe(chosen)}.`,
           undoId,
         });
         refresh();
@@ -299,6 +318,7 @@ export function FindReplaceDialog({
                 spellCheck={false}
                 onChange={(e) => {
                   setFind(e.target.value);
+                  setDeleting(false);
                   resetResults();
                   setRemember(false);
                   setOffer(undefined);
@@ -311,10 +331,11 @@ export function FindReplaceDialog({
               Replace with
               <input
                 data-dialog-initial-focus={initial ? true : undefined}
-                value={replace}
+                value={deleting ? '' : replace}
+                disabled={deleting}
                 maxLength={240}
                 readOnly={busy}
-                placeholder="Correct wording"
+                placeholder={deleting ? 'Remove matched text' : 'Correct wording'}
                 spellCheck={false}
                 onChange={(e) => {
                   setReplace(e.target.value);
@@ -348,6 +369,19 @@ export function FindReplaceDialog({
                 }}
               />
               Whole words
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={deleting}
+                onChange={(e) => {
+                  setDeleting(e.target.checked);
+                  setOffer(undefined);
+                  setRemember(false);
+                }}
+              />
+              Delete matches
             </label>
             {isDraft && <strong className="ml-auto text-brand-indigo">Notes draft only</strong>}
           </div>
@@ -436,26 +470,57 @@ export function FindReplaceDialog({
 
       {page === 'history' ? (
         <div className="correction-list">
+          <input
+            className="input w-full"
+            type="search"
+            aria-label="Search replacement history"
+            placeholder="Search replaced or corrected wording"
+            value={historySearch}
+            onChange={(event) => setHistorySearch(event.target.value)}
+          />
           {review && !batches.length && (
             <p className="correction-empty">No saved replacements in this meeting yet.</p>
           )}
-          {batches.map((batch) => {
-            const first = batch[0]!;
-            return (
-              <div
-                key={first.id}
-                className="flex items-center gap-3 p-3 border-b border-surface-border text-sm"
-              >
-                <div className="flex-1 min-w-0 break-words">
-                  {[...new Set(batch.map((m) => m.before + ' → ' + m.after))].join(', ')}
-                  <div className="text-xs text-ink-muted">{describe(batch)}</div>
+          {batches
+            .filter((batch) =>
+              batch.some((item) =>
+                (item.before + ' ' + item.after).toLowerCase().includes(historySearch.trim().toLowerCase()),
+              ),
+            )
+            .map((batch) => {
+              const first = batch[0]!;
+              return (
+                <div
+                  key={first.id}
+                  className="flex items-center gap-3 p-3 border-b border-surface-border text-sm"
+                >
+                  <div className="flex-1 min-w-0 break-words">
+                    {[...new Set(batch.map((m) => m.before + ' → ' + (m.after || 'Deleted')))].join(', ')}
+                    <div className="text-xs text-ink-muted">{describe(batch)}</div>
+                  </div>
+                  <button
+                    className="btn-secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      changePage('find');
+                      setFind(first.before);
+                      setReplace(first.after);
+                      setNotice(undefined);
+                      setOffer(undefined);
+                    }}
+                  >
+                    Use again
+                  </button>
+                  {first.undone ? (
+                    <span className="text-xs text-ink-muted">Undone</span>
+                  ) : (
+                    <button className="btn-secondary" disabled={busy} onClick={() => void undo(first.id)}>
+                      Undo
+                    </button>
+                  )}
                 </div>
-                <button className="btn-secondary" disabled={busy} onClick={() => void undo(first.id)}>
-                  Undo
-                </button>
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
       ) : (
         <>
@@ -509,7 +574,7 @@ export function FindReplaceDialog({
               matches={matches}
               index={index}
               selected={selected}
-              replacement={manual ? replacement : undefined}
+              replacement={manual ? (deleting ? 'Delete' : replacement) : undefined}
               busy={busy}
               onFocusMatch={setPosition}
               onToggle={(key) => {
@@ -551,11 +616,11 @@ export function FindReplaceDialog({
               total > 1 && (
                 <button
                   className="btn-secondary"
-                  title="Replace the highlighted match (⌘ Enter)"
+                  title={verb + ' the highlighted match (⌘ Enter)'}
                   disabled={!canApply || !selected.has(matches[index]?.key ?? '')}
                   onClick={() => void apply([matches[index]!])}
                 >
-                  Replace this
+                  {verb} this
                 </button>
               )
             ) : (
@@ -573,7 +638,7 @@ export function FindReplaceDialog({
               </button>
             )}
             <button
-              className="btn-primary"
+              className={manual && deleting ? 'btn-primary !bg-red-700' : 'btn-primary'}
               disabled={!canApply || !selected.size}
               onClick={() => void apply(matches.filter((m) => selected.has(m.key)))}
             >

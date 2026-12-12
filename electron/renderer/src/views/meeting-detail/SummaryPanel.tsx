@@ -9,6 +9,8 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon, IconLabel } from '../../components/icons';
 import { RememberTerms, TerminologyPanel } from '../../components/Terminology';
 import { correctionCandidates, type TermCandidate } from '../../../../shared/terminology-matcher';
+import {ModalShell} from '../../components/ModalShell';
+import {LineDiff} from '../../components/LineDiff';
 import { NotesHistory } from '../../components/NotesHistory';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { useToast } from '../../components/Toasts';
@@ -58,6 +60,7 @@ export function SummaryPanel({
   const toast = useToast();
   // Transient save-cycle state can stay local: losing "Saving…" / the
   // ✓-saved timestamp / an error banner on a tab switch is harmless.
+  const [conflict,setConflict]=useState<string>();
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,12 +79,14 @@ export function SummaryPanel({
   const previewDraft = useDeferredValue(draft);
   const contentVersion = useContentVersion(meeting.transcriptMd, meeting.summaryMd);
 
-  async function save(): Promise<void> {
+  async function save(expected=savedValue): Promise<void> {
     if (!dirty || saving) return;
     const before = savedValue, submitted = draft, generation = ++saveGeneration.current;
     setSaving(true); setError(null);
     try {
-      await api.meetings.saveSummary(meeting.id, submitted);
+      const result=await api.meetings.saveSummary(meeting.id, submitted,expected);
+      if(!result.saved){setConflict(result.text);return;}
+      setConflict(undefined);
       if (generation !== saveGeneration.current) return;
       onBaseline(submitted);
       setSavedAt(new Date());
@@ -116,6 +121,15 @@ export function SummaryPanel({
   return (
     <div className="summary-content flex flex-col gap-3">
 
+      {conflict!==undefined && <ModalShell title="Notes changed" onClose={()=>setConflict(undefined)} busy={saving} size="lg" className="p-6 overflow-y-auto">
+        <h2 className="text-xl font-semibold">Notes changed since you started editing</h2>
+        <p className="text-sm my-3">Compare the saved notes with your draft. Saving your draft will replace the current version and keep it in History.</p>
+        <LineDiff before={conflict} after={draft} beforeLabel="Saved notes" afterLabel="Your draft" className="max-h-[45vh] overflow-auto"/>
+        <footer className="flex gap-2 mt-4 flex-wrap">
+        <button className="btn-secondary" disabled={saving} onClick={()=>setConflict(undefined)}>Keep editing</button>
+        <button className="btn-secondary" disabled={saving} onClick={()=>{onBaseline(conflict);onDraft(conflict);setConflict(undefined);void onReload();}}>Use saved notes</button>
+        <button className="btn-primary" disabled={saving} onClick={()=>void save(conflict)}>Save my draft instead</button>
+        </footer></ModalShell>}
       {meeting.summaryStale && <details className="text-xs text-ink-muted">
         <summary className="cursor-pointer">Notes may need refreshing</summary>
         The transcript was corrected after these notes were generated. Regenerating replaces the notes and action items.
@@ -143,8 +157,8 @@ export function SummaryPanel({
         saving={saving}
         savedAt={savedAt}
         error={error}
-        onSave={save}
-        onRevert={() => { onDraft(savedValue); setError(null); }}
+        onSave={()=>save()}
+        onRevert={() => { onDraft(original); onBaseline(original); setError(null); }}
         onCopy={() => {
           void navigator.clipboard.writeText(draft)
             .then(() => toast.show({ message: 'Notes copied as Markdown', durationMs: 3000 }))

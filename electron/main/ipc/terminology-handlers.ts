@@ -36,6 +36,7 @@ export function registerTerminologyHandlers(ipc: IpcMain, service: TerminologySe
         .extend({
           revision: z.string().length(64),
           keys: z.array(z.string().max(300)).min(1).max(4000),
+          deleteMatches:z.boolean().optional(),
           dismiss: z.boolean().optional(),
         })
         .parse(input),

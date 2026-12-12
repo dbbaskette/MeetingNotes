@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import {ActionReviewDialog} from './ActionReviewDialog';
 import { api } from '../ipc/client';
 import { useToast } from '../components/Toasts';
 import { Icon, IconLabel } from '../components/icons';
@@ -15,6 +16,7 @@ export function ActionItemsPanel({
 }): React.JSX.Element {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [review,setReview]=useState<Awaited<ReturnType<typeof api.actionItems.reextract>>>();
   const [reextracting, setReextracting] = useState(false);
   const [reextractError, setReextractError] = useState<string | null>(null);
   const all = meeting.actionItems;
@@ -54,8 +56,7 @@ export function ActionItemsPanel({
     setReextracting(true);
     setReextractError(null);
     try {
-      await api.actionItems.reextract(meeting.id);
-      await onReload();
+      setReview(await api.actionItems.reextract(meeting.id));
     } catch (e) {
       setReextractError((e as Error).message);
     } finally {
@@ -71,6 +72,7 @@ export function ActionItemsPanel({
           {all.length > 0 ? `· ${openCount} open of ${all.length}` : ''}
         </span>
       </div>
+      {review && <ActionReviewDialog review={review} id={meeting.id} onClose={()=>setReview(undefined)} onReload={onReload}/>}
       {all.length > 0 && (
         <SegmentedControl label="Show action items" className="mb-3" value={show} onChange={setShow}
           options={[
@@ -130,15 +132,14 @@ export function ActionItemsPanel({
             </button>
             <button
               onClick={() => void reextract()}
-              disabled={reextracting}
+              disabled={reextracting || !!editing || meeting.status==='processing'}
               className="text-xs font-semibold text-brand-indigo hover:underline disabled:opacity-50 disabled:no-underline"
             >
-              {reextracting ? 'Re-extracting…' : <IconLabel icon="rotate-cw">Re-extract from summary</IconLabel>}
+              {reextracting ? 'Finding tasks…' : <IconLabel icon="rotate-cw">Review tasks from notes…</IconLabel>}
             </button>
           </div>
           <div className="text-[11px] text-ink-muted">
-            Re-extract reads the <span className="font-semibold">saved</span> summary. Edit the
-            summary&rsquo;s Action Items section and Save first, then re-extract to pick up your changes.
+            Save your notes first. Review suggested changes before applying them.
           </div>
           {reextractError && (
             <div className="text-xs text-danger-text bg-danger-bg border border-danger-border rounded-md px-2.5 py-1.5 whitespace-pre-wrap font-mono">

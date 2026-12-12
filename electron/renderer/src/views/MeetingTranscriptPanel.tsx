@@ -150,7 +150,7 @@ export function TranscriptPanel({
       <div ref={panelRef} className="text-sm leading-relaxed font-sans pr-1">
         <TranscriptWindow key={viewMode} contentRevision={body} count={viewMode==='lines'?parsed.lines.length:groups.length} estimate={estimate}
           active={viewMode==='lines'?activeIdx:activeGroupIdx} seekRevision={seekRevision} jump={jump}
-          renderRow={i=>viewMode==='lines'?<TranscriptLineRow line={parsed.lines[i]!} active={i===activeIdx} speakerColor={speakerColor(parsed.lines[i]!.speaker)} find={deferredFind} onSeek={onSeek}/>:
+          renderRow={i=>viewMode==='lines'?<TranscriptLineRow lineIndex={i} line={parsed.lines[i]!} active={i===activeIdx} speakerColor={speakerColor(parsed.lines[i]!.speaker)} find={deferredFind} onSeek={onSeek}/>:
             <TranscriptGroupRow group={groups[i]!} active={i===activeGroupIdx} speakerColor={speakerColor(groups[i]!.speaker)} find={deferredFind} onSeek={onSeek}/>}
         />
       </div>
@@ -225,14 +225,6 @@ function ExportTranscriptButton({
       });
       if (result.path) {
         toast.show({ message: `Exported to ${result.path}`, durationMs: 4000 });
-      } else {
-        // Cancelled — fall back to clipboard so the keystrokes
-        // weren't wasted. Same pattern the WeeklyView export uses.
-        await navigator.clipboard.writeText(content);
-        toast.show({
-          message: `Save cancelled — transcript copied to clipboard instead`,
-          durationMs: 3500,
-        });
       }
     } catch (e) {
       toast.show({
@@ -316,10 +308,11 @@ function ExportMenuItem({
 // `active` boolean — so memo bails on all rows except the two whose
 // `active` flag flipped.
 const TranscriptLineRow = memo(function TranscriptLineRow({
-  line, active, speakerColor, find, onSeek,
+  lineIndex, line, active, speakerColor, find, onSeek,
 }: {
   /** Find needle; matches inside the speaker and text are marked. */
   find: string;
+  lineIndex:number;
   line: TranscriptLine;
   active: boolean;
   /** Palette color for this line's speaker (#A4). A primitive string
@@ -341,7 +334,7 @@ const TranscriptLineRow = memo(function TranscriptLineRow({
         {fmtTimestamp(line.seconds)}
       </span>
       <span className="font-semibold mr-2" style={{ color: speakerColor }}><Highlighted text={line.speaker} find={find} /></span>
-      <span><Highlighted text={line.text} find={find} /></span>
+      <span data-correction-line={lineIndex}><Highlighted text={line.text} find={find} /></span>
     </button>
   );
 });
@@ -391,7 +384,7 @@ const TranscriptGroupRow = memo(function TranscriptGroupRow({
           )}
         </span>
       </div>
-      <div className="text-ink-soft"><Highlighted text={group.text} find={find} /></div>
+      <div data-correction-line={group.lineIndices[0]} className="text-ink-soft"><Highlighted text={group.text} find={find} /></div>
     </button>
   );
 });

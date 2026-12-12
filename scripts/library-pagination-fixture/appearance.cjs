@@ -161,6 +161,12 @@ app.whenReady().then(async () => {
   await closeFind();
   await run(`document.querySelector('[aria-label="Notes mode"] button').click()`);
   await settle();
+  await run(`document.querySelector('#detail-tab-actions').click()`);await settle();
+  await click('Review tasks from notes…');
+  await until('!!document.querySelector("[role=dialog] input[type=checkbox]")');
+  await screenshot('action-review');
+  await click('Apply selected (1)');
+  await until('window.reviewApplied && !document.querySelector("[role=dialog]")');
   await run(`document.querySelector('#detail-tab-transcript').click()`);
   await until(`!!document.querySelector('[aria-label="Find in full transcript"]')`);
   await setField('[aria-label="Find in full transcript"]','autumn');

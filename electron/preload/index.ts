@@ -3,6 +3,7 @@
 // it holds a hand-copied IPC channel list that contracts-parity.test.ts
 // checks against electron/main/ipc/contracts.ts.
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { ActionReview } from '../shared/action-review.js';
 import type { ActionFilter, ActionPage, GroupBrief } from '../shared/productivity.js';
 import type { SpeechWork } from '../shared/processing-progress.js';
 import type { NativeSpeechStatus } from '../shared/native-speech.js';
@@ -100,6 +101,7 @@ const IPC_CHANNELS = {
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
   meetingsContinueFromSpeakerId: 'meetings:continue-from-speaker-id',
+  meetingsSaveDraft: 'meetings:save-draft',
   meetingsSavePersonalNotes: 'meetings:save-personal-notes',
   meetingsSaveSummary: 'meetings:save-summary',
   groupsList: 'groups:list',
@@ -165,6 +167,7 @@ const IPC_CHANNELS = {
   actionItemsDelete: 'action-items:delete',
   actionItemsCreate: 'action-items:create',
   actionItemsReextract: 'action-items:reextract',
+  actionItemsApplyReview: 'action-items:apply-review',
   exportRun: 'export:run',
   dialogSave: 'dialog:save',
   settingsGet: 'settings:get',
@@ -342,8 +345,9 @@ const api = {
     // an extra meetings.get fetch.
     savePersonalNotes: (id: string, expected: string, text: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.meetingsSavePersonalNotes, id, expected, text) as Promise<{ saved: boolean; text: string }>,
-    saveSummary: (id: string, markdown: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.meetingsSaveSummary, id, markdown) as Promise<string>,
+    saveDraft:(id:string,kind:'summary'|'personal',draft:{baseline:string;body:string}|null)=>ipcRenderer.invoke(IPC_CHANNELS.meetingsSaveDraft,id,kind,draft) as Promise<number>,
+    saveSummary: (id: string, markdown: string, expected:string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.meetingsSaveSummary, id, markdown,expected) as Promise<{saved:boolean;text:string}>,
     /** Import audio files dropped into the window. Copies them into
      *  audioWatchPath; the chokidar watcher picks them up as new
      *  pending meetings. Returns counts so the renderer can toast
@@ -554,10 +558,8 @@ const api = {
     /** Create a single action item for the "Add item" button. */
     create: (meetingId: string, patch: { text: string; ownerName?: string | null; dueDate?: string | null }) =>
       ipcRenderer.invoke(IPC_CHANNELS.actionItemsCreate, meetingId, patch) as Promise<void>,
-    /** Re-run only the extract step over the current saved summary.md and
-     *  replace this meeting's action items. Resolves with the new count. */
-    reextract: (meetingId: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.actionItemsReextract, meetingId) as Promise<{ count: number }>,
+    reextract: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.actionItemsReextract,id) as Promise<ActionReview>,
+    applyReview: (id:string, token:string, choices:number[]) => ipcRenderer.invoke(IPC_CHANNELS.actionItemsApplyReview,id,token,choices) as Promise<void>,
   },
   export: {
     // `itemIds` is optional — omitting it falls back to exporting every

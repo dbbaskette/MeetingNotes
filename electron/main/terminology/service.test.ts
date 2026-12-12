@@ -112,6 +112,16 @@ describe('meeting-wide terminology corrections', () => {
     service.undoMeeting('m', applied.history[0]!.id, applied.revision);
     expect(fs.readFileSync(file('summary.md'), 'utf8')).toBe(summary);
   });
+  it('requires explicit deletion and restores the removed text on Undo',()=>{
+    const query={...target,replacement:''};
+    const p=service.preview(target);
+    const keys=p.matches.map(m=>m.key);
+    expect(()=>service.commit({...query,keys,revision:p.revision})).toThrow();
+    const result=service.commit({...query,deleteMatches:true,keys,revision:p.revision});
+    expect(service.preview(target).matches).toHaveLength(0);
+    service.undoMeeting('m',result.history[0]!.id,result.revision);
+    expect(service.preview(target).matches).toHaveLength(3);
+  });
   it('can correct a number in prose while protecting links and code', () => {
     const original = 'Plan for 2025. [Docs](https://example.com/2025) `2025`';
     fs.writeFileSync(file('summary.md'), original);

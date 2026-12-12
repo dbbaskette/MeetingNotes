@@ -346,7 +346,7 @@ export class TerminologyService {
   }
   private candidates(id: string, doc: Document, input: TermPreviewInput): TermMatch[] {
     if (input.source !== undefined)
-      return findManualTerms(doc.units, { ...input, source: input.source });
+      return findManualTerms(doc.units, { ...input, source: input.source, replacement: input.replacement === '' ? undefined : input.replacement });
     if (input.replacement !== undefined) throw new Error('Enter text to find.');
     const matches = findTerms(doc.units, this.repo.applicable(this.meeting(id).groupId));
     if (!doc.dismissed.length || !matches.length) return matches;
@@ -396,6 +396,7 @@ export class TerminologyService {
       }
       parts.push(original.slice(at));
       doc.units[unit] = parts.join('');
+      if(!doc.units[unit]!.trim() && !doc.rawRevision)throw new Error('Keep some text in Notes so this change can be undone.');
       const unitRevision = hash(doc.units[unit]!);
       // Contexts reflect the complete batch, including neighboring replacements.
       for (const h of added) {
@@ -409,7 +410,8 @@ export class TerminologyService {
   commit(input: TermCommitInput): TermReview {
     this.recover();
     this.ensureEditable(input.meetingId);
-    if (input.source !== undefined && !input.replacement?.trim())
+    if(input.deleteMatches && (!input.source || input.replacement!=='' || input.dismiss))throw new Error('Choose text to delete.');
+    if (input.source !== undefined && !input.deleteMatches && !input.replacement?.trim())
       throw new Error('Enter replacement text before applying.');
     if (input.artifact === 'meeting') return this.commitMeeting(input);
     const doc = this.document(input.meetingId, input.artifact);
@@ -620,7 +622,7 @@ export class TerminologyService {
       .applicable(this.meeting(id).groupId)
       .filter((r) => r.mode === 'automatic');
     const accepted =
-      this.repo.read<Document>(id, 'transcript')?.history.filter((h) => !h.undone) ?? [];
+      this.repo.read<Document>(id, 'transcript')?.history.filter((h) => !h.undone && h.after) ?? [];
     const entries = [
       ...rules.map((r) => ({ source: r.source, replacement: r.replacement })),
       ...accepted.map((h) => ({ source: h.before, replacement: h.after })),

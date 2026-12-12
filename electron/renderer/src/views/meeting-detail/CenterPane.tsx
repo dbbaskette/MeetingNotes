@@ -93,7 +93,7 @@ export function CenterPane({
         ))}
       </div>
       <div id="detail-tabpanel" role="tabpanel" aria-labelledby={`detail-tab-${tab}`} className="p-5">
-        <PersonalNotes key={meeting.id} meetingId={meeting.id} initialText={meeting.personalNotes ?? ''}
+        <PersonalNotes key={meeting.id} meetingId={meeting.id} recovery={meeting.drafts?.personal} initialText={meeting.personalNotes ?? ''}
           active={tab === 'personal'} onDirty={onPersonalDirty} />
         {tab === 'summary' && (
           <ErrorBoundary scope="detail:notes" label="Notes" variant="panel" resetKey={meeting.id}>
@@ -116,7 +116,7 @@ export function CenterPane({
             <ArtifactFeedback label="transcript" state={transcriptState} onRetry={onRetryTranscript} />
             {transcriptState.data !== undefined && <PlaybackTranscriptPanel
               corrections={find => meeting.transcriptMd && <>
-                <TerminologyPanel meetingId={meeting.id} artifact="meeting" version={contentVersion} transcriptFind={find}
+                <TerminologyPanel meetingId={meeting.id} artifact="meeting" version={contentVersion} transcriptFind={find} transcriptText={meeting.transcriptMd}
                   groupId={meeting.groupId} groupName={meeting.groupName}
                   disabled={meeting.status === 'processing' || summaryDraft !== summarySaved} onReload={onReload}/>
                 {summaryDraft !== summarySaved && <span className="text-xs text-ink-muted">Save or revert your Notes draft to replace transcript text.</span>}

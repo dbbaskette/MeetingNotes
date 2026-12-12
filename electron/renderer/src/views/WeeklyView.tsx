@@ -171,10 +171,6 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
       const result = await api.weekly.exportMarkdown(week.year, week.week);
       if (result.path) {
         toast.show({ message: `Exported to ${result.path}`, durationMs: 4000 });
-      } else {
-        // Cancelled → fall back to clipboard.
-        await navigator.clipboard.writeText(result.markdown);
-        toast.show({ message: 'Markdown copied to clipboard', durationMs: 3000 });
       }
     } catch (e) {
       toast.show({ message: `Export failed: ${e instanceof Error ? e.message : String(e)}`, durationMs: 5000 });

@@ -66,18 +66,18 @@ export async function askMeetings(deps: AskDeps, question: string, signal?: Abor
   const oneMeeting = filter.meetingId !== undefined;
   const notFound = oneMeeting ? NOTHING_FOUND_IN_MEETING : NOTHING_FOUND;
   const nothing: AskOutcome = { answer: notFound, sources: [], found: false, asked: false };
-  // The index always syncs against the whole library: syncing a subset
-  // would drop every other meeting's passages.
-  const meetings = deps.meetings();
-  await deps.index.sync(meetings, signal);
   const match = ftsQuery(questionTerms(question));
-  const meetingIds = oneMeeting ? [filter.meetingId!] : filter.meetingIds;
+  if (!match) return nothing;
+  const requested = oneMeeting ? [filter.meetingId!] : filter.meetingIds;
+  const scope = requested && new Set(requested);
+  const meetings = deps.meetings().filter(m => !scope || scope.has(m.id));
+  if (!meetings.length && scope) return nothing;
+  await deps.index.sync(meetings, signal, !!scope);
+  const meetingIds = scope && meetings.map(m => m.id);
   // One meeting may fill the whole passage budget; across meetings, three each.
-  const hits: PassageHit[] = match
-    ? deps.index.search(match, MAX_PASSAGES, oneMeeting ? MAX_PASSAGES : 3, {
+  const hits: PassageHit[] = deps.index.search(match, MAX_PASSAGES, oneMeeting ? MAX_PASSAGES : 3, {
       ...(meetingIds ? { meetingIds } : {}), ...(filter.kind ? { kind: filter.kind } : {}),
-    })
-    : [];
+    });
   if (!hits.length) return nothing;
 
   const byId = new Map(meetings.map((meeting) => [meeting.id, meeting]));

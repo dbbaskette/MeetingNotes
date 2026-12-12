@@ -476,7 +476,8 @@ describe('registerIpcHandlers', () => {
         return writeFileSync(...args);
       });
       try {
-        expect(save(null, 'm1', 'New summary')).toBe('New summary');
+        expect(save(null,'m1','New summary','stale')).toEqual({saved:false,text:'Old summary'});
+        expect(save(null,'m1','New summary','Old summary')).toEqual({saved:true,text:'New summary'});
       } finally {
         write.mockRestore();
       }
@@ -1019,7 +1020,7 @@ describe('registerIpcHandlers', () => {
     await expect(handler(null, 'some-model')).rejects.toThrow('LM Studio 500');
   });
 
-  it('action-items:reextract re-runs extract over summary.md and replaces the items', async () => {
+  it('action-items:reextract previews changes before applying approved rows', async () => {
     const fs = await import('node:fs');
     const os = await import('node:os');
     const path = await import('node:path');
@@ -1034,22 +1035,23 @@ describe('registerIpcHandlers', () => {
     const chat = vi.fn().mockResolvedValue(
       '[{"text":"Send the update","owner":"Dan","due_date":"2026-04-22"}]',
     );
-    const replaceForMeeting = vi.fn();
+    const applyReview = vi.fn();
     const handle = vi.fn();
     const fakeIpc = { handle } as unknown as IpcMain;
     const services = baseServices({
       libraryRoot: dir,
       meetings: { listAll: () => [], findById: () => ({ id: 'm', slug: 'slug' }) },
-      actionItems: { listByMeeting: () => [], replaceForMeeting },
+      actionItems: { listByMeeting: () => [], applyReview },
       settings: { getAll: () => ({}), get: () => 'llama-3.1-8b', set: () => {} },
       lmStudio: { listModels: async () => [], chat },
     });
     registerIpcHandlers(fakeIpc, services);
     const call = handle.mock.calls.find((c) => c[0] === 'action-items:reextract');
     expect(call).toBeDefined();
-    const handler = call![1] as (e: unknown, id: unknown) => Promise<{ count: number }>;
-
-    const result = await handler(null, 'm');
+    const event={sender:{id:11}};
+    const result = await call![1](event, 'm');
+    expect(applyReview).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(folder,'action-items.json'))).toBe(false);
 
     // Sent the summary with the strict extract prompt, room to reason (6000),
     // and the re-sample retry that clears an intermittent spiral.
@@ -1057,12 +1059,11 @@ describe('registerIpcHandlers', () => {
     expect(arg.maxTokens).toBe(6000);
     expect(arg.resampleRetries).toBe(2);
     expect(arg.messages[1]!.content).toContain('## Action Items');
-    // Replaced the meeting's items with the parsed output and reported the count.
-    expect(replaceForMeeting).toHaveBeenCalledWith(
-      'm',
-      expect.arrayContaining([expect.objectContaining({ text: 'Send the update' })]),
-    );
-    expect(result.count).toBe(1);
+    const apply=handle.mock.calls.find(c=>c[0]==='action-items:apply-review')![1];
+    expect(()=>apply(event,'m','wrong',[0])).toThrow();
+    apply(event,'m',result.token,[0]);
+    expect(applyReview).toHaveBeenCalledWith('m',[expect.objectContaining({kind:'add',proposed:expect.objectContaining({text:'Send the update'})})]);
+    expect(()=>apply(event,'m',result.token,[0])).toThrow();
     // Persisted the JSON snapshot alongside the summary.
     expect(fs.existsSync(path.join(folder, 'action-items.json'))).toBe(true);
   });

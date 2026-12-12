@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { planActions, type TaskChange } from '../../shared/action-review.js';
 import { shortId } from '../lib/slug.js';
 import type { ActionItem } from '../lib/action-item-schema.js';
 import { ActionFilterSchema, type ActionFilter, type ActionPage, resolveSpeakerLabels } from '../../shared/productivity.js';
@@ -94,23 +95,31 @@ export class ActionItemsRepo {
   }
   findById(id:string):ActionItemRow|null{const found=this.db.prepare('SELECT * FROM action_items WHERE id=?').get(id) as Record<string,unknown>|undefined;return found?row(found):null;}
 
-  replaceForMeeting(meetingId: string, items: readonly ActionItemWithSource[]): void {
-    const del = this.db.prepare('DELETE FROM action_items WHERE meeting_id = ?');
-    const speakerByName = this.linkedSpeakersByName(meetingId);
-    const ins = this.db.prepare(`
-      INSERT INTO action_items (id, meeting_id, text, owner_speaker_id, owner_name, due_date, source_quote, status, exported_to, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'open', '[]', ?)
-    `);
-    const tx = this.db.transaction(() => {
-      del.run(meetingId);
-      const now = new Date().toISOString();
-      for (const it of items) {
-        const ownerName = it.owner?.trim() || null;
-        const ownerSpeakerId = ownerName ? (speakerByName.get(ownerName.toLowerCase()) ?? null) : null;
-        ins.run(`ai_${shortId()}`, meetingId, it.text, ownerSpeakerId, ownerName, it.due_date, it.sourceQuote ?? null, now);
+  // Automatic runs may add new tasks. Only an explicit review can modify or
+  // remove an existing task, including user-entered tasks with no source quote.
+  replaceForMeeting(meetingId:string, items:readonly ActionItemWithSource[]):void {
+    const plan=planActions(this.listByMeeting(meetingId), items);
+    this.applyReview(meetingId,plan.filter(change=>change.kind==='add'));
+  }
+
+  applyReview(meetingId:string, changes:TaskChange[]):void {
+    const speakers=this.linkedSpeakersByName(meetingId);
+    const insert=this.db.prepare(`INSERT INTO action_items
+      (id, meeting_id, text, owner_speaker_id, owner_name, due_date, source_quote, status, exported_to, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'open', '[]', ?)`);
+    const update=this.db.prepare(`UPDATE action_items SET text=?, owner_speaker_id=CASE WHEN owner_name IS ? THEN owner_speaker_id ELSE ? END,
+      owner_name=?, due_date=?, source_quote=? WHERE id=? AND meeting_id=?`);
+    const remove=this.db.prepare('DELETE FROM action_items WHERE id=? AND meeting_id=?');
+    this.db.transaction(()=>{
+      for(const {kind,previous,proposed:item} of changes){
+        if(kind==='remove' && previous) remove.run(previous.id,meetingId);
+        if(!item) continue;
+        const owner=item.owner?.trim() || null;
+        const speaker=owner?speakers.get(owner.toLowerCase())??null:null;
+        if(kind==='add')insert.run(`ai_${shortId()}`,meetingId,item.text,speaker,owner,item.due_date,item.sourceQuote??null,new Date().toISOString());
+        if(kind==='update' && previous)update.run(item.text,owner,speaker,owner,item.due_date,item.sourceQuote??null,previous.id,meetingId);
       }
-    });
-    tx();
+    })();
   }
 
   listByMeeting(meetingId: string): ActionItemRow[] {

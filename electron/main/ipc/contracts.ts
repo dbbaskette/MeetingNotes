@@ -267,6 +267,7 @@ export const IPC_CHANNELS = {
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
   meetingsContinueFromSpeakerId: 'meetings:continue-from-speaker-id',
+  meetingsSaveDraft: 'meetings:save-draft',
   meetingsSavePersonalNotes: 'meetings:save-personal-notes',
   meetingsSaveSummary: 'meetings:save-summary',
   groupsList: 'groups:list',
@@ -366,6 +367,7 @@ export const IPC_CHANNELS = {
    *  'done' meeting stays 'done'. Used by the Action Items panel's Re-extract
    *  button after the user edits + saves the summary. Returns { count }. */
   actionItemsReextract: 'action-items:reextract',
+  actionItemsApplyReview: 'action-items:apply-review',
   exportRun: 'export:run',
   dialogSave: 'dialog:save',
   settingsGet: 'settings:get',

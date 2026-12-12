@@ -48,5 +48,6 @@ export interface TermPreviewInput extends TermTarget {
 export interface TermCommitInput extends TermPreviewInput {
   revision: string;
   keys: string[];
+  deleteMatches?:boolean;
   dismiss?: boolean;
 }

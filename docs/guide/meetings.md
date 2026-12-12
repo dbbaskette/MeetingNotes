@@ -78,10 +78,12 @@ The **Notes** tab has **View** and **Edit** modes, with a live preview while edi
 
 **Remembered terminology:** after a short correction such as **Salsa → SLSA**, an inline offer lets you remember the preferred spelling for the current group or all meetings. Rules suggest changes by default; automatic replacement in future generated text is opt-in. **Settings → Organization → Dictionary** shows a compact count and learning-offers toggle. Choose **Manage dictionary…** to search, filter by group, and add/edit/disable/delete rules in a dedicated scrollable dialog. The dictionary no longer pushes other settings down as it grows. This local dictionary and its correction history live in the library's existing `db.sqlite`; include that database with the meeting files when backing up the library.
 
+The app keeps recovery drafts for both editors in the local library database. After an interruption, reopen the meeting to continue editing. Save or revert to clear the draft. If the saved summary changed in the meantime, compare the two versions before deciding which to keep.
+
 ### Find and replace
 
 1. Select the text you want to fix, then click **Find & Replace** in Notes or Transcript (⌥⌘F). In Notes, ⌘F also opens the dialog. In Transcript, ⌘F finds a place in the recording. Find & Replace picks up that search when no text is selected.
-2. Type the corrected wording in **Replace with**. Each field accepts a single line of up to 240 characters. You can search without entering a replacement. Use **Match case** for exact capitalization or turn off **Whole words** to match part of a word.
+2. Type the corrected wording in **Replace with**. Each field accepts a single line of up to 240 characters. You can search without entering a replacement. Check **Delete matches** to explicitly remove text. History can search past corrections and **Use again** reopens one. Use **Match case** for exact capitalization or turn off **Whole words** to match part of a word.
 3. Choose **Both**, **Notes**, or **Transcript**. The counts reflect matches that would change. Check the highlighted words in context. Enter and Shift+Enter move between matches while typing.
 4. Choose **Replace this** (⌘Enter) for the highlighted match or **Replace all** for the entire scope. Uncheck any occurrences to skip them and choose **Replace selected**. For a single match, choose **Replace**.
 5. Saved changes take effect immediately. Choose **Undo** right away or use **History** later. One Undo reverses the whole operation, including changes across both documents. Later overlapping edits can prevent Undo.
@@ -92,7 +94,7 @@ In **Edit** mode or with unsaved Notes changes, Find & Replace works on the draf
 
 Corrections preserve raw transcription, speaker labels and audio timing, and survive speaker renaming. Links and code are protected from replacement. Existing notes change in place. Action items stay unchanged. Leaving matches in Notes after changing the transcript can trigger a refresh warning. Updating all matching wording in both documents preserves any existing warning.
 
-**Action items** are extracted from the notes and carry **provenance**: click one to jump to the exact line it came from. Edited the notes? Use **Re-extract from summary** on the meeting's **Actions** tab to regenerate the items without re-running the whole pipeline. It reads the saved notes, so save your edits first.
+**Action items** are extracted from the notes and carry **provenance**: click one to jump to the exact line it came from. Edited the notes? Save edits, then choose **Review tasks from notes…** on the meeting’s Actions tab. Only additions start checked. Select any updates or removals you want, then apply. Matching tasks keep their completion and export history. Automatic processing adds new tasks and retains existing ones.
 
 Deleting an individual task offers immediate **Undo**, preserving its identity, source, owner, due date, completion, and export metadata. Undo refuses to overwrite newer task changes.
 

@@ -55,6 +55,14 @@ window.api.groups.list = async () => ({ groups: [{ id: groupId, name: meeting.gr
 window.api.groups.pin = async (_id, value) => { pinned = value; };
 const task = { id: 'live-action', meetingId: 'design', meetingTitle: meeting.title, text: 'Share the revised design for feedback', ownerName: 'Bob', dueDate: '2026-10-30', groupName: meeting.groupName, processing: false };
 window.api.actionItems.list = async filter => ({ items: actionDone || filter.due === 'undated' ? [] : [task], total: actionDone || filter.due === 'undated' ? 0 : 1, owners: ['Bob'], identified: true });
+window.api.actionItems.reextract=async()=>({token:'fixture',changes:[
+  {kind:'add',proposed:{text:'Invite the team',owner:'Bob',due_date:null}},
+  {kind:'remove',previous:{id:'keep',text:'Call Pat',ownerName:null,dueDate:null,sourceQuote:null,status:'done',exportedTo:['fixture']}}
+]});
+window.api.actionItems.applyReview=async (_id,token,choices)=>{
+ if(token!=='fixture'||JSON.stringify(choices)!=='[0]')throw Error('Unexpected changes');
+ (window as any).reviewApplied=true;
+};
 window.api.actionItems.setStatus = async () => { actionDone = true; };
 window.api.groups.brief = async () => ({ meetings: [{ id: 'design', title: meeting.title, startedAt: meeting.startedAt!, decisions: ['Keep expandable meeting groups'], questions: ['When should we share the prototype?'], overview: 'Review the autumn release', missingNotes: false, prep: [{ heading: 'Topics for Next Time', items: ['Decide the launch date'] }] }], actions: [task], openActionCount: 1 });
 window.api.speakers.profiles = async () => [{ space: 'synthetic-native', confirmedAt: '2026-10-22T12:00:00Z', source: 'Planning · SPEAKER_00', canUndo: true }];

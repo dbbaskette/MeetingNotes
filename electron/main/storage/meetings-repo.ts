@@ -207,6 +207,19 @@ export class MeetingsRepo {
     return row ? { ...rowToMeeting(row), personalNotes: row.personal_notes as string } : null;
   }
 
+  drafts(id:string) {
+    const rows=this.db.prepare('SELECT kind,baseline,body FROM note_drafts WHERE meeting_id=?').all(id) as {kind:string;baseline:string;body:string}[];
+    return Object.fromEntries(rows.map(row=>[row.kind,row]));
+  }
+
+  saveDraft(id:string,kind:'summary'|'personal',draft:{baseline:string;body:string}|null) {
+    if(!draft)return this.db.prepare('DELETE FROM note_drafts WHERE meeting_id=? AND kind=?').run(id,kind).changes;
+    return this.db.prepare(`INSERT INTO note_drafts(meeting_id,kind,baseline,body)
+      SELECT id,?,?,? FROM meetings WHERE id=? AND deleted_at IS NULL
+      ON CONFLICT(meeting_id,kind) DO UPDATE SET body=excluded.body,baseline=excluded.baseline`)
+      .run(kind,draft.baseline,draft.body,id).changes;
+  }
+
   savePersonalNotes(id: string, expected: string, text: string): { saved: boolean; text: string } {
     const result = this.db.prepare(`UPDATE meetings SET personal_notes = ?
       WHERE id = ? AND deleted_at IS NULL AND personal_notes = ?`).run(text, id, expected);

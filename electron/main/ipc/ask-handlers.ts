@@ -25,7 +25,8 @@ export function registerAskHandlers(ipc: IpcMain, s: IpcServices): void {
     inFlight.set(senderId, controller);
     const started = Date.now();
     try {
-      const library = s.meetings.listAll();
+      const one=scope.meetingId?s.meetings.findById(scope.meetingId):null;
+      const library = scope.meetingId ? (one && !one.deletedAt?[one]:[]) : s.meetings.listAll();
       const filter: AskFilter = {};
       let scopeLabel: string | null = null;
       if (scope.meetingId) {

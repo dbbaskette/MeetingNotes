@@ -86,7 +86,8 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.meetingsSetSkipSpeakerId]: z.tuple([Id, z.boolean()]),
   [C.meetingsContinueFromSpeakerId]: z.tuple([Id]),
   [C.meetingsSavePersonalNotes]: z.tuple([Id, Text, Text]),
-  [C.meetingsSaveSummary]: z.tuple([Id, Document]),
+  [C.meetingsSaveSummary]: z.tuple([Id, Document,Document]),
+  [C.meetingsSaveDraft]: z.tuple([Id,z.enum(['summary','personal']),z.object({baseline:Document,body:Document}).nullable()]),
   [C.meetingsImportDropped]: z.tuple([handlerValidated]),
   [C.transcriptExport]: z.tuple([TranscriptExportInput]),
   [C.trashList]: none,
@@ -148,6 +149,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.actionItemsUndoDelete]: z.tuple([z.string().min(1).max(100)]),
   [C.actionItemsCreate]: z.tuple([Id, handlerValidated]),
   [C.actionItemsReextract]: z.tuple([Id]),
+  [C.actionItemsApplyReview]: z.tuple([Id, z.string().uuid(), z.array(z.number().int().nonnegative()).max(10000)]),
 
   // Search, pipeline, models
   [C.searchQuery]: z.tuple([Text, z.number().optional(), Id.nullable().optional(), handlerValidated]),

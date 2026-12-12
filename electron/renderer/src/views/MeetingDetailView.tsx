@@ -211,6 +211,7 @@ export function MeetingDetailView({
             <details className="reader-ask"><summary>Ask about this meeting</summary>
               <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />
             </details> : <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />)}
+          {(notes.backupError || (notes.recovered && tab==='summary')) && <p className="px-5 py-2 text-sm text-status-warnText" role="status">{notes.backupError || 'Recovered your unsaved draft. Review it before saving.'}</p>}
           <CenterPane embedded={embedded}
             meeting={m}
             onPersonalDirty={notes.setPersonalDirty}
