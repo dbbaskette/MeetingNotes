@@ -57,10 +57,11 @@ import { useBulkSelectionActions, useSelectionPending } from './library/useLibra
 import { splitRestoreNotice } from './meeting-detail/split-banner';
 
 import { Icon } from '../components/icons';
-import logoUrl from '../assets/logo.png';
+import {LibrarySidebar} from './library/LibrarySidebar';
 
 interface Props {
   wide?: boolean;
+  screen?:NavTarget;
   currentId?: string;
   active?: boolean;
   /** When opening a meeting, pass through hint data so the detail
@@ -84,7 +85,7 @@ interface Props {
 }
 
 export function LibraryView({
-  active = true, wide = false, currentId, onOpen, onNav, onOpenSearch, liveRecording, onStartRecording, onRecordingStopped,
+  active = true, screen='library', wide = false, currentId, onOpen, onNav, onOpenSearch, liveRecording, onStartRecording, onRecordingStopped,
 }: Props): React.JSX.Element {
   // Shallow-selected, and deliberately without `refreshing`: that flag flips
   // twice on every 3 s poll, and subscribing to it here re-rendered the whole
@@ -288,7 +289,7 @@ export function LibraryView({
 
   const record = (
         <RecordButton
-          active={active}
+          active={active || (wide && screen!=='library')}
           recordingActive={!!liveRecording}
           groupId={groupId}
           onStarted={({ sessionId, label, startInput }) => onStartRecording({
@@ -302,33 +303,17 @@ export function LibraryView({
   return (
     <div className={wide ? 'library-browser relative h-full' : 'app-view relative h-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col'}>
       {wide ? (
-        <aside className="library-sidebar">
-          <div className="library-brand"><img src={logoUrl} alt="" />MeetingNotes</div>
-          {record}
-          <nav aria-label="Workspace">
-            <button aria-current={groupId === undefined ? 'page' : undefined} onClick={() => changeGroup(undefined)}><Icon name="library" />Library</button>
-            <button onClick={() => onNav('actions')}><Icon name="tasks" />Actions</button>
-            <button onClick={() => onNav('weekly')}><Icon name="calendar" />Weekly</button>
-          </nav>
-          <div className="group-label">Groups
-            <button aria-label="New group" onClick={() => { setGroupError(null); setGroupDialog('create'); }}><Icon name="plus" /></button>
-          </div>
-          <nav className="sidebar-groups" aria-label="Meeting groups">
-            {[...groups, { id: null, name: 'Ungrouped' }].map(group =>
-              <button key={group.id ?? 'ungrouped'} title={group.name} aria-current={groupId === group.id ? 'page' : undefined}
-                onClick={() => changeGroup(group.id)}><Icon name="folder" /><span className="truncate">{group.name}</span></button>
-            )}
-          </nav>
-          <nav className="mt-auto" aria-label="Library tools">
-            {trash.length > 0 && <button onClick={() => {
-              const button = listRef.current?.querySelector<HTMLButtonElement>('[data-trash-toggle]');
-              if (button?.ariaExpanded === 'false') button.click();
-              button?.focus();
-              button?.scrollIntoView({ block: 'start' });
-            }}><Icon name="bin" />Recently deleted</button>}
-            <button onClick={() => onNav('settings')}><Icon name="sliders" />Settings</button>
-          </nav>
-        </aside>
+        <LibrarySidebar screen={screen} groupId={groupId} groups={groups} record={record} onNav={onNav}
+          changeGroup={id=>{changeGroup(id);if(screen!=='library')onNav('library');}}
+          onCreate={()=>{setGroupError(null);setGroupDialog('create');}}
+          onTrash={trash.length ? ()=>{
+            if(screen!=='library')onNav('library');
+            requestAnimationFrame(()=>{
+              const button=listRef.current?.querySelector<HTMLButtonElement>('[data-trash-toggle]');
+              if(button?.ariaExpanded==='false')button.click();
+              button?.focus();button?.scrollIntoView({block:'start'});
+            });
+          }:undefined}/>
       ) : (
         <AppHeader active="library" onNav={onNav} navKey={active ? 'shown' : 'hidden'}>
           <div className="flex-1" />{record}

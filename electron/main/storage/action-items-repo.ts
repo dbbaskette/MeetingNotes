@@ -102,7 +102,7 @@ export class ActionItemsRepo {
     this.applyReview(meetingId,plan.filter(change=>change.kind==='add'));
   }
 
-  applyReview(meetingId:string, changes:TaskChange[]):void {
+  applyReview(meetingId:string, changes:TaskChange[], publishSnapshot?:()=>void):void {
     const speakers=this.linkedSpeakersByName(meetingId);
     const insert=this.db.prepare(`INSERT INTO action_items
       (id, meeting_id, text, owner_speaker_id, owner_name, due_date, source_quote, status, exported_to, created_at)
@@ -119,6 +119,8 @@ export class ActionItemsRepo {
         if(kind==='add')insert.run(`ai_${shortId()}`,meetingId,item.text,speaker,owner,item.due_date,item.sourceQuote??null,new Date().toISOString());
         if(kind==='update' && previous)update.run(item.text,owner,speaker,owner,item.due_date,item.sourceQuote??null,previous.id,meetingId);
       }
+      // A failed artifact rename must roll back the approved database mutations.
+      publishSnapshot?.();
     })();
   }
 

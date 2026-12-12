@@ -47,6 +47,8 @@ function selectedText(root: HTMLElement, transcriptText?: string): SelectionSeed
       before.setEnd(selected.startContainer, selected.startOffset);
       const fragment = before.cloneContents();
       fragment.querySelectorAll('code,pre').forEach((el) => el.remove());
+      // textContent alone joins adjacent blocks, hiding whole-word matches at line ends.
+      fragment.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,br,div').forEach(el=>el.append(' '));
       const prefix = fragment.textContent ?? '';
       const lines = transcriptText
         ? parseTranscript(transcriptText)

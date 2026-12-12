@@ -24,6 +24,14 @@ beforeEach(() => {
 });
 
 describe('ActionItemsRepo', () => {
+  it('rolls back review changes when publishing the extraction fails', () => {
+    const manual = repo.create(meetingId, {text:'Call Pat'});
+    expect(() => repo.applyReview(meetingId, [{kind:'remove', previous:manual}], () => {
+      throw new Error('Snapshot unavailable');
+    })).toThrow('Snapshot unavailable');
+    expect(repo.listByMeeting(meetingId)).toEqual([manual]);
+  });
+
   it('retains completed, exported, edited and manual tasks across reprocessing',()=>{
     const row={text:'Send slides',owner:'Alice',due_date:null};
     repo.replaceForMeeting(meetingId,[row]);

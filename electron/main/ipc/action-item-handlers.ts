@@ -1,4 +1,4 @@
-import type { IpcMain } from 'electron';
+import type { IpcMain, WebContents } from 'electron';
 import { z } from 'zod';
 import { IPC_CHANNELS } from './contracts.js';
 import type { IpcServices } from './handlers.js';
@@ -76,7 +76,7 @@ export function registerActionItemHandlers(ipc: IpcMain, s: IpcServices): void {
 
   // Keep proposals in main. A renderer can approve only the reviewed rows,
   // in this meeting and against the exact notes and task revision it saw.
-  const pending=new Map<number,ActionReview & {meetingId:string; revision:string; expires:number}>();
+  const pending=new WeakMap<WebContents,ActionReview & {meetingId:string; revision:string; expires:number}>();
   const revisionOf=(id:string)=>{
     const meeting=s.meetings.findById(id);
     if(!meeting || meeting.deletedAt || meeting.status==='processing')throw new Error('Wait for processing to finish before reviewing tasks.');
@@ -88,11 +88,11 @@ export function registerActionItemHandlers(ipc: IpcMain, s: IpcServices): void {
     const items=await proposeActionItems(s,meetingId,folder,'save your notes before looking for tasks.');
     if(revisionOf(meetingId)!==revision)throw new Error('Meeting changed. Review the latest notes and tasks.');
     const review={token:randomUUID(),changes:planActions(s.actionItems.listByMeeting(meetingId),items)};
-    pending.set(event.sender.id,{...review,meetingId,revision,expires:Date.now()+600_000});
+    pending.set(event.sender,{...review,meetingId,revision,expires:Date.now()+600_000});
     return review;
   });
   ipc.handle(IPC_CHANNELS.actionItemsApplyReview,(event,id:string,token:string,choices:number[])=>{
-    const review=pending.get(event.sender.id);
+    const review=pending.get(event.sender);
     if(!review || review.meetingId!==id || review.token!==token || Date.now()>review.expires || review.revision!==revisionOf(id))
       throw new Error('This review expired or the meeting changed. Review the saved notes again.');
     const selected=[...new Set(choices)].map(i=>review.changes[i]!);
@@ -104,9 +104,8 @@ export function registerActionItemHandlers(ipc: IpcMain, s: IpcServices): void {
     fs.writeFileSync(temp,JSON.stringify(review.changes.flatMap(c=>c.proposed?[c.proposed]:[]),null,2));
     try {
       s.notesHistory?.capture(id,'Before action review');
-      s.actionItems.applyReview(id,selected);
-      pending.delete(event.sender.id);
-      fs.renameSync(temp,file);
+      s.actionItems.applyReview(id,selected,()=>fs.renameSync(temp,file));
+      pending.delete(event.sender);
     }finally{fs.rmSync(temp,{force:true});}
   });
 }

@@ -74,7 +74,11 @@ Merging two people keeps their native profiles.
 
 Notes are structured into **Overview · Key Discussion Points · Decisions · Action Items · Follow-ups · Open Questions**, skipping empty sections. Opening/closing small talk is moved (not duplicated) into an **Off-topic Conversation** section at the end. Verbosity is a one-time **detail level** (concise / standard / detailed) that pins the target length in the prompt so different models don't drift.
 
-The **Notes** tab has **View** and **Edit** modes, with a live preview while editing — fix a hallucination or redact in place and Save (writes to `summary.md`).
+On a wide window the sidebar stays visible across Library, Actions, Weekly and Settings. Drag either divider in the Library to adjust the panes. MeetingNotes remembers the widths on this Mac. You can also tab to a divider and use the arrow keys. Double-click or press Enter to reset it.
+
+Open a meeting and choose **Focus** for more writing space. **Show Library** brings back both panes without closing your draft.
+
+In **Notes → Edit**, choose **Formatted** to add headings, lists, checkboxes, emphasis or quotes. **Markdown** shows the source and a live preview. Switch between them while editing the same draft. For documents that cannot be converted faithfully, the editor opens the Markdown source. Save with ⌘S to write `summary.md`.
 
 **Remembered terminology:** after a short correction such as **Salsa → SLSA**, an inline offer lets you remember the preferred spelling for the current group or all meetings. Rules suggest changes by default; automatic replacement in future generated text is opt-in. **Settings → Organization → Dictionary** shows a compact count and learning-offers toggle. Choose **Manage dictionary…** to search, filter by group, and add/edit/disable/delete rules in a dedicated scrollable dialog. The dictionary no longer pushes other settings down as it grows. This local dictionary and its correction history live in the library's existing `db.sqlite`; include that database with the meeting files when backing up the library.
 

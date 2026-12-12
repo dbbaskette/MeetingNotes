@@ -1,3 +1,4 @@
+import {useWorkspacePanes} from './components/WorkspacePanes';
 import { onLibraryChange } from './lib/library-changes';
 // electron/renderer/src/App.tsx
 //
@@ -529,7 +530,7 @@ function AppInner(): React.JSX.Element {
   const openFromLibrary = useCallback<LibraryViewProps['onOpen']>(
     (id, hint, opts) => void navigate({ kind: 'detail', id, hint, seekSeconds: opts?.seekSeconds }), [navigate]);
   const navFromLibrary = useCallback<LibraryViewProps['onNav']>(
-    (target) => { if (target !== 'library') void navigate({ kind: target }); }, [navigate]);
+    (target) => { if (target !== viewRef.current.kind) void navigate({ kind: target }); }, [navigate]);
   useEffect(() => onLibraryChange(({ ids, deleted }) => {
     const current = viewRef.current;
     if (deleted && current.kind === 'detail' && ids.includes(current.id)) void navigate({ kind: 'library' });
@@ -539,13 +540,16 @@ function AppInner(): React.JSX.Element {
   if (view.kind === 'weekly') visitedWeekly.current = true;
   const readyForViews = onboardStatus === 'done' && permsOk;
   const workspace = readyForViews && wide && (view.kind === 'library' || view.kind === 'detail');
-  const libraryVisible = view.kind === 'library' || workspace;
+  const shell=readyForViews && wide;
+  const panes=useWorkspacePanes(workspace && view.kind==='detail'?view.id:undefined);
+  const libraryVisible = view.kind === 'library' || (workspace && !panes.focused);
   const libraryView = (
-    <div className="h-full min-w-0" hidden={!libraryVisible}>
+    <div className="h-full min-w-0" hidden={!libraryVisible && (!shell || panes.focused)}>
     <ErrorBoundary scope="library" label="The Library">
     <LibraryView
       active={libraryVisible}
       wide={wide}
+      screen={view.kind==='detail'?'library':view.kind}
       currentId={view.kind === 'detail' ? view.id : undefined}
       onOpen={openFromLibrary}
       onNav={navFromLibrary}
@@ -577,7 +581,7 @@ function AppInner(): React.JSX.Element {
   ) : view.kind === 'library' || view.kind === 'weekly' ? null : view.kind === 'actions' ? (
     <ActionsView key={view.groupId ?? 'all'} initialGroupId={view.groupId} onNav={target => void navigate({ kind: target })} onOpen={id => void navigate({ kind: 'detail', id })} />
   ) : view.kind === 'detail' ? (
-    <MeetingDetailView key={view.id} embedded={workspace}
+    <MeetingDetailView key={view.id} embedded={workspace} focused={panes.focused} onToggleFocus={panes.toggle}
       id={view.id}
       seekSeconds={view.seekSeconds}
       hint={view.hint}
@@ -636,8 +640,11 @@ function AppInner(): React.JSX.Element {
             onRestarted={setLiveRecording}
           />
         )}
-        <div className={`flex-1 min-h-0 ${workspace ? 'library-workspace' : ''}`}>
+        <div className={`flex-1 min-h-0 ${shell ? 'library-workspace' : ''}`} style={shell?panes.style:undefined}
+          data-layout={shell?(panes.focused?'focus':workspace?'browse':'section'):undefined}>
           {body}
+          {shell && !panes.focused && panes.sidebar}
+          {workspace && !panes.focused && panes.list}
         </div>
         {onboardStatus === 'done' && (
           <PipelineStatusBar onOpenMeeting={(id) => void navigate({ kind: 'detail', id })} />

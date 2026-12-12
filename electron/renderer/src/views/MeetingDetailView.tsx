@@ -41,9 +41,9 @@ function meetingWhen(m: { startedAt: string | null; durationS: number | null }):
 }
 
 export function MeetingDetailView({
-  id, onBack, seekSeconds, hint, embedded = false,
+  id, onBack, seekSeconds, hint, embedded = false,focused=false,onToggleFocus,
 }: {
-  embedded?: boolean;
+  embedded?: boolean; focused?:boolean;onToggleFocus?:()=>void;
   id: string;
   onBack: () => void;
   /** When set (e.g. coming from the search palette), seek the audio to
@@ -103,6 +103,11 @@ export function MeetingDetailView({
             forcing the flex row to overflow — otherwise a long title would
             push the actions menu off the right edge. Click-to-edit (#A5):
             the same rename IPC the ⋯ menu uses, without the modal. */}
+        {embedded && <button type="button" className="focus-toggle" aria-pressed={focused} onClick={onToggleFocus}
+          title={focused?'Show Library panes':'Hide Library panes for focused reading and editing'}>
+          <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+            <path d={focused?'M2 7h5V2m6 0v5h5M2 13h5v5m6 0v-5h5':'M2 7V2h5m6 0h5v5M2 13v5h5m6 0h5v-5'}/>
+          </svg>{focused?'Show Library':'Focus'}</button>}
         <div className="flex-1 min-w-0 text-center px-2">
           {!embedded && <EditableTitle id={m.id} title={m.title} onRenamed={() => void reload()} />}
           <button type="button" title={`Change group (currently ${m.groupName ?? 'Ungrouped'})`}

@@ -1035,7 +1035,7 @@ describe('registerIpcHandlers', () => {
     const chat = vi.fn().mockResolvedValue(
       '[{"text":"Send the update","owner":"Dan","due_date":"2026-04-22"}]',
     );
-    const applyReview = vi.fn();
+    const applyReview = vi.fn((_id, _changes, publish) => publish());
     const handle = vi.fn();
     const fakeIpc = { handle } as unknown as IpcMain;
     const services = baseServices({
@@ -1062,7 +1062,7 @@ describe('registerIpcHandlers', () => {
     const apply=handle.mock.calls.find(c=>c[0]==='action-items:apply-review')![1];
     expect(()=>apply(event,'m','wrong',[0])).toThrow();
     apply(event,'m',result.token,[0]);
-    expect(applyReview).toHaveBeenCalledWith('m',[expect.objectContaining({kind:'add',proposed:expect.objectContaining({text:'Send the update'})})]);
+    expect(applyReview).toHaveBeenCalledWith('m',[expect.objectContaining({kind:'add',proposed:expect.objectContaining({text:'Send the update'})})],expect.any(Function));
     expect(()=>apply(event,'m',result.token,[0])).toThrow();
     // Persisted the JSON snapshot alongside the summary.
     expect(fs.existsSync(path.join(folder, 'action-items.json'))).toBe(true);

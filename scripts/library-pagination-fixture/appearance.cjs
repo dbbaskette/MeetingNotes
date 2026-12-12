@@ -124,6 +124,30 @@ app.whenReady().then(async () => {
       const el = document.querySelector(sel); return el.scrollWidth <= el.clientWidth + 1;
     })`), 'All three panes fit');
   }
+  for (const page of ['Actions','Weekly','Settings','Library']) {
+    await run(`[...document.querySelectorAll(".library-sidebar button")].find(b=>b.textContent.trim()==="${page}").click()`);
+    await until(`document.querySelector('.library-sidebar [aria-current=page]')?.textContent.trim()==="${page}"`);
+    await settle();
+    if (page!=='Library') {
+      assert(await run(`!!document.querySelector(".library-workspace[data-layout=section]") &&
+        ![...document.querySelectorAll(".primary-nav,.browser-main")].some(el=>el.getClientRects().length)`));
+      await screenshot('workspace-'+page.toLowerCase());
+    }
+  }
+  await run('document.querySelector(".meeting-row").click()');
+  await until('!!document.querySelector(".library-workspace .reader-heading")');
+  for (const pane of ['Sidebar','Meeting list']) {
+    const divider = `document.querySelector('[role=separator][aria-label="${pane} width"]')`;
+    const width = `Number(${divider}.getAttribute("aria-valuenow"))`;
+    const before = await run(width);
+    await run(`${divider}.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))`);
+    await until(`${width} > ${before}`);
+    await run(`${divider}.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))`);
+    await until(`${width} === ${before}`);
+  }
+  const toggleFocus = () => run('document.querySelector(".focus-toggle").click()');
+  await toggleFocus();
+  await until('!!document.querySelector(".library-workspace[data-layout=focus]") && !document.querySelector(".library-sidebar").getClientRects().length');
   const closeFind = async () => {
     await run('document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape",bubbles:true}))');
     await until('!document.querySelector(".correction-dialog")');
@@ -141,7 +165,37 @@ app.whenReady().then(async () => {
   const replaceField = '.correction-fields label:last-child input';
   const primary = "document.querySelector('.correction-dialog footer .btn-primary')";
   await run(`document.querySelector('[aria-label="Notes mode"] button:nth-child(2)').click()`);
-  await until(`!!${draft}`);
+  await until('!!document.querySelector(".rich-editor .ProseMirror p")');
+  await run(`(() => {
+    const p=document.querySelector('.rich-editor .ProseMirror p');
+    p.parentElement.focus();
+    const range=document.createRange();
+    range.selectNodeContents(p);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  })()`);
+  await settle();
+  await run('document.querySelector("[data-format=bold]").click()');
+  await until('!!document.querySelector(".rich-editor p strong")');
+  await settle();
+  await screenshot('rich-focus');
+  await run(`document.querySelector('[aria-label="Editing format"] button:nth-child(2)').click()`);
+  await until(`!!${draft}?.value.includes("**The team reviewed")`);
+  await click('Revert');
+  await until(`!${draft}.value.includes("**The team reviewed")`);
+  const table = '| Name | Task |\\n| --- | --- |\\n| Ada | Review |';
+  await run(`(() => {
+    const area=${draft};
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(area,"${table}");
+    area.dispatchEvent(new Event("input",{bubbles:true}));
+  })()`);
+  await settle();
+  await run(`document.querySelector('[aria-label="Editing format"] button').click()`);
+  await until('document.body.innerText.includes("best preserved in Markdown")');
+  assert(await run(`${draft}.value.includes("| Ada | Review |")`));
+  await click('Revert');
+  await toggleFocus();
+  await until('!!document.querySelector(".library-workspace[data-layout=browse]")');
   await run(`(() => {
     const area = ${draft}, at = area.value.lastIndexOf('design');
     area.focus();

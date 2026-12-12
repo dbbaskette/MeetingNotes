@@ -1,6 +1,6 @@
 {
   "name": "meeting-notes",
-  "version": "1.27.0",
+  "version": "1.28.0",
   "description": "Local-first meeting notes for macOS: record, transcribe, name speakers, summarize and extract action items on your own machine",
   "main": "dist/electron/main/index.js",
   "type": "module",
@@ -58,6 +58,11 @@
     "wait-on": "^9.5.1"
   },
   "dependencies": {
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-list": "3.35.2",
+    "@tiptap/markdown": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
     "@vscode/ripgrep": "^1.15.9",
     "better-sqlite3": "^13.2.0",
     "chokidar": "^6.0.1",

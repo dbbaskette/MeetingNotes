@@ -1,7 +1,7 @@
 // electron/renderer/src/views/meeting-detail/SummaryPanel.tsx
 // Notes (summary) panel with its toolbar, preview and editor, moved out of
 // MeetingDetailView.tsx (#256).
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { api } from '../../ipc/client';
@@ -18,6 +18,7 @@ import { shortcutMod } from '../../lib/shortcut';
 import { Placeholder } from '../MeetingActionsPanel';
 import { useContentVersion } from './hooks/useContentVersion';
 import type { MeetingDetail, SummaryMode } from './types';
+const RichNotesEditor=lazy(()=>import('./RichNotesEditor'));
 
 // ─── Summary panel ─────────────────────────────────────────────────────────
 //
@@ -60,6 +61,8 @@ export function SummaryPanel({
   const toast = useToast();
   // Transient save-cycle state can stay local: losing "Saving…" / the
   // ✓-saved timestamp / an error banner on a tab switch is harmless.
+  const [format,setFormat]=useState<'formatted'|'markdown'>('formatted');
+  const [fallback,setFallback]=useState(false);
   const [conflict,setConflict]=useState<string>();
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [saving, setSaving] = useState(false);
@@ -166,14 +169,20 @@ export function SummaryPanel({
         }}
       />
       {mode === 'view' && <MarkdownPreview source={draft} highlight={provenance} />}
-      {mode === 'edit' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <MarkdownEditor value={draft} onChange={onDraft} onSave={() => { if (dirty && !saving) void save(); }} />
+      {mode==='edit' && <>
+        <div className="flex items-center flex-wrap gap-3 mb-2">
+          <SegmentedControl label="Editing format" value={format} onChange={value=>{setFallback(false);setFormat(value);}} options={[{value:'formatted',label:'Formatted'},{value:'markdown',label:'Markdown'}]}/>
+          <span className="text-xs text-ink-muted">{fallback?'This document uses formatting best preserved in Markdown.':'Saved as Markdown · '+shortcutMod()+'S to save'}</span>
+        </div>
+        {format==='formatted'? <Suspense fallback={<p role="status">Opening editor…</p>}>
+          <RichNotesEditor value={draft} saving={saving} onChange={onDraft} onSave={()=>void save()} fallback={()=>{setFormat('markdown');setFallback(true);}}/>
+        </Suspense> : <div className="markdown-split">
+          <MarkdownEditor value={draft} onChange={onDraft} onSave={()=>void save()}/>
           <div className="border border-surface-border rounded-lg p-4 bg-surface-sunken/40 overflow-auto max-h-[60vh]">
             <MarkdownPreview source={previewDraft} />
           </div>
-        </div>
-      )}
+        </div>}
+      </>}
     </div>
   );
 }
