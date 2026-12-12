@@ -18,3 +18,7 @@ swiftc -parse-as-library -target arm64-apple-macos14.2 \
 /usr/bin/say -o "$task_native_root/speech.aiff" 'This is a synthetic meeting test. We will review the project milestones, name the speakers, and preserve the action items. The next meeting is scheduled for Friday. Please check the recording timeline and audio quality.'
 /usr/bin/afconvert -f WAVE -d LEF32@48000 -c 1 "$task_native_root/speech.aiff" "$task_native_root/speech.wav"
 MN_AUDIO_SPEECH_FIXTURE="$task_native_root/speech.wav" "$task_native_root/writer-smoke"
+
+"$task_native_root/build/debug/meeting-notes-tap" --waveform "$task_native_root/speech.wav" > "$task_native_root/peaks.json"
+node -e 'const p=require(process.argv[1]); require("node:assert")(p.length===512 && p.every(n=>Number.isInteger(n)&&n>=0&&n<=100) && Math.max(...p)===100 && Math.min(...p)<90)' "$task_native_root/peaks.json"
+printf 'PASS: decoded speech has a bounded, varying waveform\n'

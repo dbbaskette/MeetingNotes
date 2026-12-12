@@ -164,7 +164,7 @@ describe('Obsidian sync', () => {
       .all() as { name: string }[];
     for (const t of triggers) db.exec(`DROP TRIGGER "${t.name}"`);
     db.exec(`DROP TRIGGER meetings_group_revision; DROP TRIGGER actions_insert_revision; DROP TRIGGER actions_update_revision; DROP TRIGGER actions_delete_revision;
-      DROP TABLE note_drafts;
+      DROP TRIGGER attach_recording_marks; DROP TRIGGER invalidate_review; DROP TABLE resolved_questions; DROP TABLE decision_events; DROP TABLE reviewed_meetings; DROP TABLE meeting_marks; DROP TABLE note_drafts;
       ALTER TABLE meetings DROP COLUMN personal_notes;
       ALTER TABLE meetings DROP COLUMN group_revision; ALTER TABLE meetings DROP COLUMN action_revision; ALTER TABLE meetings DROP COLUMN title_explicit;
       ALTER TABLE recording_sessions DROP COLUMN title;

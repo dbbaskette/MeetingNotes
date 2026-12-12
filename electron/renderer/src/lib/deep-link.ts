@@ -10,7 +10,7 @@ export type SettingsSectionName = 'Recording' | 'Processing' | 'Organization' | 
 export type DeepLink =
   | { kind: 'settings'; section?: SettingsSectionName }
   | { kind: 'actions'; groupId?: string | null }
-  | { kind: 'detail'; id: string }
+  | { kind: 'detail'; id: string; target?:'personal'|'actions'|'review'; quote?:string }
   | { kind: 'library' };
 
 const EVENT = 'mn:navigate';

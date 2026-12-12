@@ -1,3 +1,4 @@
+import type {Journal, JournalEdit, Reading, PrivateMatch} from '../shared/journal.js';
 // Kept as one file on purpose (#256): the preload is compiled as an
 // isolated CommonJS bundle that cannot import sibling runtime modules, and
 // it holds a hand-copied IPC channel list that contracts-parity.test.ts
@@ -101,6 +102,11 @@ const IPC_CHANNELS = {
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
   meetingsContinueFromSpeakerId: 'meetings:continue-from-speaker-id',
+  journalRead: 'journal:read',
+  journalEdit: 'journal:edit',
+  journalWave: 'journal:wave',
+  journalRecent: 'journal:recent',
+  journalPrivate: 'journal:private',
   meetingsSaveDraft: 'meetings:save-draft',
   meetingsSavePersonalNotes: 'meetings:save-personal-notes',
   meetingsSaveSummary: 'meetings:save-summary',
@@ -229,6 +235,13 @@ const api = {
     replace: (id: string, revision: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.obsidianReplace, id, revision),
     repair: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.obsidianRepair),
     exportComparison: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.obsidianExportComparison, id),
+  },
+  journal: {
+    read:(id:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalRead,id) as Promise<Journal>,
+    change:(id:string,edit:JournalEdit)=>ipcRenderer.invoke(IPC_CHANNELS.journalEdit,id,edit) as Promise<Journal|null>,
+    wave:(id:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalWave,id) as Promise<number[]>,
+    recent:(groupId:string|null,offset=0)=>ipcRenderer.invoke(IPC_CHANNELS.journalRecent,groupId,offset) as Promise<Reading[]>,
+    personal:(query:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalPrivate,query) as Promise<PrivateMatch[]>,
   },
   terminology: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.terminologyList) as Promise<TermRule[]>,

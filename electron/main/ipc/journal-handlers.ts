@@ -1,0 +1,62 @@
+import type { IpcMain } from 'electron';
+import path from 'node:path';
+import { stat } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import type { JournalEdit, Reading } from '../../shared/journal.js';
+import { milestones, sections } from '../../shared/meeting-insights.js';
+import { meetingFolderPath } from '../storage/meeting-folder.js';
+import { IPC_CHANNELS } from './contracts.js';
+import type { IpcServices } from './handlers.js';
+
+export function registerJournalHandlers(ipc: IpcMain, s: IpcServices) {
+  const envelopes = new Map<string, Promise<number[]>>();
+  ipc.handle(IPC_CHANNELS.journalRead, (_, id: string) => s.meetings.journal.get(id));
+  ipc.handle(IPC_CHANNELS.journalEdit, (_, id: string, edit: JournalEdit) =>
+    s.meetings.journal.change(id, edit),
+  );
+  ipc.handle(IPC_CHANNELS.journalPrivate, (_, query: string) => s.meetings.journal.searchPrivate(query));
+  ipc.handle(
+    IPC_CHANNELS.journalRecent,
+    async (_, group: string | null, offset: number): Promise<Reading[]> => {
+      const journal = s.meetings.journal;
+      return Promise.all(
+        journal.recent(group, offset).map(async ({ slug, reviewed, startedAt, ...row }) => {
+          const md = await s.artifactCache.readText(
+            path.join(meetingFolderPath(s.libraryRoot, slug), 'summary.md'),
+          );
+          const { decisions, questions } = sections(md ?? '');
+          const resolved = new Set(journal.resolved(row.id));
+          return {
+            ...row,
+            milestones: group ? milestones(md ?? '') : [],
+            startedAt: startedAt ?? '',
+            reviewed: !!reviewed,
+            decisions,
+            questions: questions.filter((q) => !resolved.has(q)),
+            history: journal.history(row.id),
+          };
+        }),
+      );
+    },
+  );
+  ipc.handle(IPC_CHANNELS.journalWave, async (_, id: string) => {
+    const m = s.meetings.findById(id);
+    if (!m || m.deletedAt) throw new Error('Meeting unavailable');
+    const { mtimeMs, size } = await stat(m.audioPath);
+    const key = JSON.stringify([id, mtimeMs, size]);
+    if (envelopes.has(key)) return envelopes.get(key);
+    if (envelopes.size >= 30) envelopes.delete(envelopes.keys().next().value!);
+    const request = promisify(execFile)(s.helperPath, ['--waveform', m.audioPath], {
+      timeout: 120000,
+      maxBuffer: 8192,
+    })
+      .then(({ stdout }) => JSON.parse(stdout) as number[])
+      .catch((error) => {
+        envelopes.delete(key);
+        throw error;
+      });
+    envelopes.set(key, request);
+    return request;
+  });
+}

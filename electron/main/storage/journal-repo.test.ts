@@ -1,0 +1,156 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { openDb } from './db.js';
+import { MeetingsRepo } from './meetings-repo.js';
+import { ActionItemsRepo } from './action-items-repo.js';
+import { RecordingSessionsRepo } from './recording-sessions-repo.js';
+import {
+  scheduleChanges,
+  milestones,
+  sections,
+  decisionList,
+  recurring,
+  chapters,
+  stamp,
+  compose,
+  quoteTime,
+  formats,
+} from '../../shared/meeting-insights.js';
+import type { Reading } from '../../shared/journal.js';
+
+function setup() {
+  const db = openDb(':memory:');
+  const meetings = new MeetingsRepo(db);
+  const insert = (id: string) =>
+    meetings.insert({
+      id,
+      slug: id,
+      title: 'Test ' + id,
+      startedAt: null,
+      durationS: 30,
+      audioPath: '/audio/' + id,
+      status: 'done',
+      pipelineStage: 'done',
+    });
+  const journal = meetings.journal;
+  return {
+    db,
+    insert,
+    journal,
+    meetings,
+    actions: new ActionItemsRepo(db),
+    sessions: new RecordingSessionsRepo(db),
+  };
+}
+let app: ReturnType<typeof setup>;
+afterEach(() => {
+  if (app?.db.open) app.db.close();
+});
+describe('meeting journal', () => {
+  it('links live marks on ingestion, preserves edits and isolates deleted meetings', () => {
+    app = setup();
+    const { sessions, insert, journal, meetings } = app;
+    sessions.insert({
+      id: 'session',
+      helperPid: 1,
+      targetPid: null,
+      targetLabel: 'Test',
+      outputPath: '/audio/a',
+    });
+    const edit = { op: 'mark', kind: 'Question', live: true, note: 'Ask', seconds: 15 } as const;
+    journal.change('session', edit);
+    sessions.finalize('session');
+    expect(() => journal.change('session', edit)).toThrow();
+    insert('b');
+    insert('a');
+    const mark = journal.get('a').marks[0]!;
+    expect(mark).toMatchObject({ kind: 'Question', note: 'Ask', seconds: 15 });
+    expect(() => journal.change('b', { op: 'remove', id: mark.id })).toThrow();
+    journal.change('a', { op: 'edit', id: mark.id, kind: 'Decision', note: 'Agreed' });
+    expect(journal.get('a').marks[0]?.kind).toBe('Decision');
+    meetings.savePersonalNotes('a', '', 'private reminder');
+    expect(journal.searchPrivate('REMINDER')[0]?.id).toBe('a');
+    expect(JSON.stringify(journal.recent(null, 0))).not.toContain('private reminder');
+    meetings.softDelete('a');
+    expect(journal.searchPrivate('reminder')).toEqual([]);
+    expect(() => journal.get('a')).toThrow();
+  });
+  it('keeps decision history, rejects stale versions and reopens review on changes', () => {
+    app = setup();
+    const { insert, journal, actions } = app;
+    insert('a');
+    const edit = {
+      op: 'decision',
+      status: 'Confirmed',
+      source: 'Release Friday',
+      text: 'Release Friday',
+      version: 0,
+    } as const;
+    journal.change('a', edit);
+    journal.change('a', { op: 'review', value: true });
+    expect(journal.get('a').reviewed).toBe(true);
+    expect(() => journal.change('a', edit)).toThrow();
+    journal.change('a', { ...edit, status: 'Revised', text: 'Release Monday', version: 1 });
+    const record = journal.get('a');
+    expect(record.reviewed).toBe(false);
+    expect(record.history).toHaveLength(2);
+    expect(decisionList(['Release Friday'], record.history)[0]?.text).toBe('Release Monday');
+    journal.change('a', { op: 'review', value: true });
+    actions.create('a', { text: 'Call', ownerName: 'Al' });
+    expect(journal.get('a').reviewed).toBe(false);
+    actions.create('a', { text: 'Ship', ownerName: 'Jo' });
+    actions.create('a', { text: 'Unassigned' });
+    expect(actions.live({ waiting: true }, { id: null, name: 'Al' }).items.map((t) => t.text)).toEqual([
+      'Ship',
+    ]);
+    journal.change('a', { op: 'resolve', source: 'Why?', value: true });
+    expect(journal.resolved('a')).toEqual(['Why?']);
+  });
+  it('extracts sections, groups repeated questions and composes shareable drafts', () => {
+    const md = '## Overview\nPlanning\n## Decisions\n- Ship Friday\n## Open questions\n- What next?';
+    const { decisions, questions } = sections(md);
+    expect(decisions).toEqual(['Ship Friday']);
+    const reading: Reading = {
+      decisions,
+      questions,
+      history: [],
+      title: 'Test',
+      startedAt: '',
+      id: 'a',
+      groupId: null,
+      groupName: null,
+      reviewed: false,
+    };
+    expect(recurring([reading, { ...reading, id: 'b' }]).questions[0]?.sources).toHaveLength(2);
+    for (const format of formats) {
+      const text = compose(
+        format,
+        'Test',
+        md,
+        [],
+        [
+          { text: 'Open task', status: 'open', dueDate: null, ownerName: 'Jo' },
+          { text: 'Done task', status: 'done', dueDate: null, ownerName: null },
+        ],
+      );
+      expect(text).toContain('Open task');
+      expect(text).not.toContain('Done task');
+    }
+  });
+  it('compares changed dates in matching statements without joining different topics', () => {
+    const before = milestones('## Decisions\n- Launch is January 12\n- Billing resumes January 12');
+    expect(scheduleChanges(before, milestones('Launch is January 19'))).toEqual([
+      { before: 'Launch is January 12', after: 'Launch is January 19' },
+    ]);
+    expect(scheduleChanges(before, milestones('Hiring begins January 19'))).toEqual([]);
+  });
+  it('anchors chapters at timed boundaries and matches only exact source quotations', () => {
+    const lines = [
+      { seconds: 0, text: 'Release is ready', speaker: 'A' },
+      { seconds: 120, text: 'Moving on to pricing.', speaker: 'B' },
+    ];
+    expect(chapters(lines).map((c) => c.seconds)).toEqual([0, 120]);
+    expect(stamp(3661)).toBe('01:01:01');
+    expect(quoteTime(lines, 'moving on to pricing')).toBe(120);
+    expect(quoteTime(lines, 'New pricing')).toBeUndefined();
+  });
+});

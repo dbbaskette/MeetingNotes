@@ -36,7 +36,7 @@ export function usePlayback({ id, m, seekSeconds, setTab }: {
     const el = audioRef.current;
     if (!el) return;
     el.currentTime = seconds;
-    if (el.paused) void el.play();
+    if (el.paused) void el.play().catch(()=>{ /* the transcript can still seek without local audio */ });
   }, [playbackClock]);
 
   // Playback controls (#A3): speed cycle + ±15s skips. The chosen rate is
@@ -83,7 +83,7 @@ export function usePlayback({ id, m, seekSeconds, setTab }: {
       if (e.code === 'Space') {
         if (t?.closest('button,[role="button"],a')) return;
         e.preventDefault(); // don't scroll the page
-        if (el.paused) void el.play(); else el.pause();
+        if (el.paused) void el.play().catch(()=>{ /* the transcript can still seek without local audio */ }); else el.pause();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         el.currentTime = guardedSeek(el.currentTime, -SKIP_SECONDS, el.duration);

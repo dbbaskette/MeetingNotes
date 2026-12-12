@@ -50,6 +50,17 @@ const rows = Array.from({ length: 8 }, (_, i) => ({ ...meeting, id: `design-${i}
   startedAt: new Date(2026, 9, 15 - Math.floor(i / 3), 15 - (i % 3) * 2).toISOString(),
   actionItemsCount: 1, unidentifiedCount: 0,
 }));
+const journal: Awaited<ReturnType<typeof window.api.journal.read>>={marks:[],reviewed:false,history:[],resolved:[]};
+window.api.journal.read=async()=>structuredClone(journal);
+window.api.journal.change=async(_id,edit)=>{
+ if(edit.op==='mark')journal.marks.push({...edit,id:'test-mark'});
+ if(edit.op==='review')journal.reviewed=edit.value;
+ if(edit.op==='decision')journal.history.unshift({...edit,version:edit.version+1,at:meeting.startedAt!});
+ return structuredClone(journal);
+};
+window.api.journal.wave=async()=>Array.from({length:512},(_,i)=>20+(i*23)%77);
+window.api.journal.recent=async()=>[{id:rows[0]!.id,title:meeting.title,groupId,groupName:meeting.groupName,startedAt:meeting.startedAt!,reviewed:journal.reviewed,decisions:['Keep expandable meeting groups in the Library.'],history:journal.history,questions:['When should we share the prototype?']}];
+window.api.journal.personal=async()=>[{id:rows[0]!.id,title:meeting.title,snippet:'My private reminder'}];
 const counts = { all: 8, pending: 0, processing: 0, done: 8, failed: 0 };
 window.api.groups.list = async () => ({ groups: [{ id: groupId, name: meeting.groupName!, count: 6, pinned }], allCount: 8, ungroupedCount: 2 }) as any;
 window.api.groups.pin = async (_id, value) => { pinned = value; };

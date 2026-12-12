@@ -1,3 +1,4 @@
+import { JournalRepo } from './journal-repo.js';
 import type Database from 'better-sqlite3';
 import { meetingInstant } from '../lib/meeting-instant.js';
 import { FacetedMeetings } from '../search/facets.js';
@@ -179,7 +180,9 @@ function rowToMeeting(r: Record<string, unknown>): MeetingRow {
 
 export class MeetingsRepo {
   facetedSearch(): FacetedMeetings { return new FacetedMeetings(this.db); }
+  readonly journal: JournalRepo;
   constructor(private readonly db: Database.Database) {
+    this.journal = new JournalRepo(db);
     db.function('mn_instant', (value, fallback, audioPath) => {
       const instant = Date.parse(meetingInstant(value as string, audioPath as string) ?? meetingInstant(fallback as string) ?? '');
       return Number.isFinite(instant) ? instant : null;

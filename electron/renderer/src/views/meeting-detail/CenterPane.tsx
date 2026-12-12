@@ -9,6 +9,7 @@ import type { DetailArtifactState } from '../../lib/detail-artifacts';
 import { ActionItemsPanel } from '../MeetingActionsPanel';
 import { TranscriptPanel } from '../MeetingTranscriptPanel';
 import { ArtifactFeedback } from './ArtifactFeedback';
+import type {Bookmark} from '../../../../shared/journal';
 import { PersonalNotes } from './PersonalNotes';
 import { SummaryPanel } from './SummaryPanel';
 import { useContentVersion } from './hooks/useContentVersion';
@@ -20,11 +21,12 @@ const DETAIL_TABS = ['summary', 'transcript', 'actions', 'personal'] as const;
 const TAB_LABELS: Record<typeof DETAIL_TABS[number], string> = { summary: 'Notes', transcript: 'Transcript', actions: 'Actions', personal: 'My notes' };
 
 export function CenterPane({
-  embedded, meeting, onPersonalDirty, tab, onTab, playbackClock, seekRevision, onSeek, onReload, onShowSource, provenance,
+  marks, embedded, meeting, onPersonalDirty, tab, onTab, playbackClock, seekRevision, onSeek, onReload, onShowSource, provenance,
   summaryMode, onSummaryMode, summaryDraft, onSummaryDraft, summarySaved, onSummaryBaseline,
   transcriptState, onRetryTranscript,
 }: {
   embedded?: boolean;
+  marks?:Bookmark[];
   meeting: MeetingDetail;
   onPersonalDirty: (dirty: boolean) => void;
   tab: Tab;
@@ -94,7 +96,7 @@ export function CenterPane({
       </div>
       <div id="detail-tabpanel" role="tabpanel" aria-labelledby={`detail-tab-${tab}`} className="p-5">
         <PersonalNotes key={meeting.id} meetingId={meeting.id} recovery={meeting.drafts?.personal} initialText={meeting.personalNotes ?? ''}
-          active={tab === 'personal'} onDirty={onPersonalDirty} />
+          clock={playbackClock} onSeek={onSeek} onReload={onReload} active={tab === 'personal'} onDirty={onPersonalDirty} />
         {tab === 'summary' && (
           <ErrorBoundary scope="detail:notes" label="Notes" variant="panel" resetKey={meeting.id}>
           <SummaryPanel embedded={embedded}
@@ -114,7 +116,7 @@ export function CenterPane({
         {tab === 'transcript' && (
           <ErrorBoundary scope="detail:transcript" label="The transcript" variant="panel" resetKey={meeting.id}>
             <ArtifactFeedback label="transcript" state={transcriptState} onRetry={onRetryTranscript} />
-            {transcriptState.data !== undefined && <PlaybackTranscriptPanel
+            {transcriptState.data !== undefined && <PlaybackTranscriptPanel marks={marks}
               corrections={find => meeting.transcriptMd && <>
                 <TerminologyPanel meetingId={meeting.id} artifact="meeting" version={contentVersion} transcriptFind={find} transcriptText={meeting.transcriptMd}
                   groupId={meeting.groupId} groupName={meeting.groupName}

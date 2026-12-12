@@ -169,6 +169,7 @@ export const overrides: PreviewOverrides = {
     }),
     forMeeting: async () => ({ own: null, group: null, effective: 'general' }),
   },
+  journal: {read:async()=>({marks:[],reviewed:false,history:[],resolved:[]}),change:async()=>null,wave:async()=>[],recent:async()=>[],personal:async()=>[]},
   terminology: { list: async () => [], offers: async () => true },
   obsidian: { status: async () => ({ config: null, running: false, lastSuccess: null, error: null, pending: 0, synced: 0, issues: [] }) },
   backup: { preview: async () => null },

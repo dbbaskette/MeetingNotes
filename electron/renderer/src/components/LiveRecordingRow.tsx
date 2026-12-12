@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../ipc/client';
+import { LiveBookmark } from './LiveBookmark';
 import { VuMeter } from './VuMeter';
 import { Icon, IconLabel } from './icons';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -171,6 +172,7 @@ export function LiveRecordingRow({
           <StreamIndicator label="File" active={health.active.mixed} checking={health.state === 'checking'} />
         </div>
         <LiveVuMeter />
+        <LiveBookmark sessionId={sessionId} startedAt={startedAt} disabled={stopping}/>
         <button
           onClick={handleStopClick}
           disabled={stopping}
