@@ -23,6 +23,12 @@ describe('collapsed preference', () => {
     saveAttentionCollapsed(true, store);
     expect(readAttentionCollapsed(store)).toBe(true);
   });
+  it('allows compact layouts to start collapsed until the user chooses', () => {
+    const store = memory();
+    expect(readAttentionCollapsed(store, true)).toBe(true);
+    saveAttentionCollapsed(false, store);
+    expect(readAttentionCollapsed(store, true)).toBe(false);
+  });
   it('survives a throwing store', () => {
     const broken = { getItem: () => { throw new Error('x'); }, setItem: () => { throw new Error('x'); } };
     expect(readAttentionCollapsed(broken)).toBe(false);

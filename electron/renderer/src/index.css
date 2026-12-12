@@ -360,8 +360,9 @@ button, a, input, select, textarea {
 .browser-title h1 { font-size: 26px; line-height: 1.25; letter-spacing: -.045em; font-weight: 650; }
 .browser-title button { display: flex; align-items: center; flex-shrink: 0; gap: 6px; color: rgb(var(--ink-muted)); font-size: 13px; padding: 7px 0 7px 7px; }
 .browser-title button[aria-expanded=true], .browser-title button:hover { color: rgb(var(--brand-indigo)); }
-.browser-main .search-field { flex: 1 0 100%; width: 100%; padding: 0 6px; }
-.browser-main .library-search { height: 37px; font-size: 14px; border-color: rgb(var(--ink-muted) / .28); }
+.browser-main .search-field { flex: none; width: 100%; padding: 0 6px; margin-bottom: 12px; }
+.search-icon { position: absolute; width: 16px; height: 16px; top: 10px; left: 16px; color: rgb(var(--ink-muted)); pointer-events: none; }
+.browser-main .library-search { padding-left: 33px; height: 37px; font-size: 14px; border-color: rgb(var(--ink-muted) / .28); }
 .browser-main .library-heading { display: none; }
 .browser-main .library-content { min-width: 0; }
 .browser-main .meeting-row { padding: 4px 12px; border-radius: 0; border: 0; border-bottom: 1px solid rgb(var(--surface-border)); background: transparent; gap: 6px; }
@@ -377,6 +378,10 @@ button, a, input, select, textarea {
 }
 .browser-main .meeting-row > button[aria-haspopup] { width: 24px; }
 .browser-main .row-move { padding: 2px; }
+.browser-main .meeting-row:not(:hover):not(:focus-within) .row-move { position: absolute; opacity: 0; pointer-events: none; }
+.browser-main .row-caption { white-space: nowrap; }
+.browser-main .row-caption > span:first-child:not(.shrink-0) { flex-shrink: 1; }
+.browser-main .row-caption .shrink-0 { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .library-workspace .detail-view { width: 100%; max-width: none; height: 100%; border: 0; margin: 0; min-width: 0; }
 .library-workspace .detail-chrome { padding: 30px 24px 10px; background: rgb(var(--surface)); backdrop-filter: none; }
 .library-workspace .detail-chrome .text-center { text-align: left; }

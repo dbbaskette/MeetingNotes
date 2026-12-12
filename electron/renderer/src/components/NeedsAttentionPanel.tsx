@@ -33,10 +33,11 @@ interface AttentionMeeting {
 }
 
 export function NeedsAttentionPanel({
-  meetings, recovery, error, onRetry, onOpen, onChanged, sync,
+  meetings, recovery, error, onRetry, onOpen, onChanged, sync, compact = false,
 }: {
   /** Obsidian sync needs the user (vault unavailable, notes paused by an external edit). */
   sync?: ObsidianAttention | null;
+  compact?: boolean;
   meetings: AttentionMeeting[];
   recovery: RecoveryInboxItem[];
   error?: string | null;
@@ -45,7 +46,7 @@ export function NeedsAttentionPanel({
   onChanged: () => void | Promise<void>;
 }): React.JSX.Element | null {
   const [expanded, setExpanded] = useState(false);
-  const [collapsedChoice, setCollapsedChoice] = useState(() => readAttentionCollapsed());
+  const [collapsedChoice, setCollapsedChoice] = useState(() => readAttentionCollapsed(undefined, compact));
   const [limits, setLimits] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);

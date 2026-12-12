@@ -6,8 +6,11 @@ export function attentionSummary(groups: { label: string; totalCount: number }[]
   return groups.map(group => `${group.totalCount} ${group.label.toLowerCase()}`).join(' · ');
 }
 
-export function readAttentionCollapsed(store?: Store): boolean {
-  try { return (store ?? window.localStorage).getItem(KEY) === '1'; } catch { return false; }
+export function readAttentionCollapsed(store?: Store, fallback = false): boolean {
+  try {
+    const saved = (store ?? window.localStorage).getItem(KEY);
+    return saved === null ? fallback : saved === '1';
+  } catch { return fallback; }
 }
 
 export function saveAttentionCollapsed(collapsed: boolean, store?: Store): void {

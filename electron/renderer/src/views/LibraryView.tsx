@@ -46,7 +46,7 @@ import {
 import { GroupNameDialog, LibraryRetryRow, TrashSection } from './library/LibraryWidgets';
 import { QueueBanner } from './library/QueueBanner';
 import { SelectionBar } from './library/SelectionBar';
-import { LibraryFilterBar, LibraryHeaderRow } from './library/LibraryToolbar';
+import { LibraryFilterBar, LibraryHeaderRow, LibrarySearchField } from './library/LibraryToolbar';
 import { LibraryResults } from './library/LibraryResults';
 import {
   useAttentionController, useEscapeClearsSelection, useLibraryRefreshTriggers, useObsidianSyncAttention,
@@ -252,7 +252,7 @@ export function LibraryView({
   useEffect(() => () => librarySelection.getState().cancelResolution(), [selectionUniverse]);
 
   const listRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { listRef.current?.scrollTo({ top: 0 }); }, [libFilter, sortKey, groupId, isSearching]);
+  useEffect(() => { listRef.current?.scrollTo({ top: 0 }); }, [libFilter, sortKey, groupId, isSearching, query, facets]);
 
   const { setPendingSnapshot, selectionError, setSelectionError, selectedPendingCount } = useSelectionPending({
     selected, meetings, searchMeetings, searchRevision, hasMotion,
@@ -296,6 +296,8 @@ export function LibraryView({
           })}
         />
   );
+  const searchField = <LibrarySearchField compact={wide} isSearching={isSearching} searchPending={searchPending}
+    groupId={groupId} scopeName={scopeName} query={query} setQuery={setQuery} onOpenSearch={onOpenSearch} />;
   const filtered = libFilter !== 'all' || Object.keys(facets).length > 0;
   return (
     <div className={wide ? 'library-browser relative h-full' : 'app-view relative h-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col'}>
@@ -339,6 +341,7 @@ export function LibraryView({
           <Icon name="filters" className="w-4 h-4" />{filtered ? 'Filtered' : 'Filter'}
         </button>
       </header>}
+      {wide && searchField}
 
       {!liveRecording && (
         <div className="shrink-0">
@@ -383,7 +386,7 @@ export function LibraryView({
         />
       </div>
 
-      <NeedsAttentionPanel
+      <NeedsAttentionPanel compact={wide}
         sync={syncAttention}
         meetings={attentionMeetings}
         recovery={recoveryItems}
@@ -422,14 +425,14 @@ export function LibraryView({
           setFacets(next);
         }} query={query} onQuery={setQuery}/>}
         {isSearching&&searchCompletion&&<p role="status" className="shrink-0 text-xs text-status-warnText mb-2">{searchCompletion}</p>}
-        <LibraryFilterBar compact={!showTools}
+        {showTools && <LibraryFilterBar
           libFilter={libFilter} setLibFilter={next => {
             if (facets.status) { const other = {...facets}; delete other.status; setFacets(other); }
             setLibFilter(next);
           }} libCounts={libCounts} sortKey={sortKey} changeSort={changeSort}
-          isSearching={isSearching} searchPending={searchPending} groupId={groupId} scopeName={scopeName}
-          query={query} setQuery={setQuery} onOpenSearch={onOpenSearch}
-        />
+          isSearching={isSearching}>
+          {!wide && searchField}
+        </LibraryFilterBar>}
 
         {isSearching && (
           <p className="shrink-0 mb-2 text-[11px] text-ink-muted">
