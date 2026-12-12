@@ -67,11 +67,11 @@ docs/                   guides, integration docs, release notes, specs and revie
 
 ## Packaging & the packaged-app PATH
 
-The app requires Apple silicon/macOS 26+. Source builds require Node 22, Xcode 26+ with the macOS 26 SDK, and FFmpeg/FFprobe. Run `brew install ffmpeg`, `./scripts/setup.sh`, then `npm start`. Setup builds both helpers and the app; it does not alter settings, download speech models, process meetings or package an installer. Prepare speech assets explicitly in the app.
+The app requires Apple silicon/macOS 26+. Source builds require Node 22.22.2 or newer in the Node 22 line, Xcode 26+ with the macOS 26 SDK, and FFmpeg/FFprobe. Run `brew install ffmpeg`, `./scripts/setup.sh`, then `npm start`. Setup builds both helpers and the app; it does not alter settings, download speech models, process meetings or package an installer. Prepare speech assets explicitly in the app.
 
 `npm run dist` builds both helpers and Electron, then creates local DMG/ZIP files. There is no Python/PyInstaller environment, Whisper executable/model download or Hugging Face token prerequisite. A clean generated `dist/` prevents removed provider modules from surviving incremental TypeScript builds. Only the capture helper, native speech helper and SDK/model notices are added as resources. The speech-comparison beta is built into `dist/` by the same build but is excluded from the packaged MeetingNotes.app; `npm run beta` runs it from source and `npm run dist:beta` packages it separately under `release/beta/`. macOS minimum is 26.0.
 
-For versioned artifacts without overwriting rollback installers, run component builds and `npx electron-builder --mac --publish never --config.directories.output=release/v1.28.0`. Keep prior release artifacts. Remove only the task-owned unboxed app after verification to avoid LaunchServices duplicates. Existing Apple Development signing is not Developer ID distribution or notarization. Never install/restart a running app as part of building. GitHub releases publish source and notes without binary assets.
+For versioned artifacts without overwriting rollback installers, run component builds and `npx electron-builder --mac --publish never --config.directories.output=release/v1.31.0`. Keep prior release artifacts. Remove only the task-owned unboxed app after verification to avoid LaunchServices duplicates. Existing Apple Development signing is not Developer ID distribution or notarization. Never install/restart a running app as part of building. GitHub releases publish source and notes without binary assets.
 
 Main-process ESM output lives under `dist/electron`; the CommonJS preload compiler
 uses the separate `dist/preload` tree with its own module boundary. Type-only
@@ -90,3 +90,7 @@ Electron apps launched from Finder inherit a minimal PATH that excludes Homebrew
 Runtime tools: `./scripts/doctor.sh` (read-only health check) and `./scripts/start.sh --status` (read-only diagnostics). App logs: `~/Library/Logs/MeetingNotes/app.log`, surfaced in-app under **Settings → Advanced → Diagnostics**. Full isolated macOS verification uses [the shared Tart runner](../local-ci.md).
 
 The doctor reads the stable settings database at `~/Documents/MeetingNotes/db.sqlite`, follows the configured library and active LLM provider, and never creates a missing database. For deliberate overrides, set `MEETINGNOTES_SETTINGS_DB`, `MEETINGNOTES_LIB`, `LM_STUDIO_URL`; explicit endpoint overrides take precedence over saved settings.
+
+## Packaging dependency checks
+
+The npm overrides pin patched versions of node-gyp, tar, glob, minimatch, @electron/asar and @electron/universal for the macOS build. Review these pins when updating electron-builder. Verify a clean native rebuild and a packaged macOS launch before removing or changing them. Run both `npm audit` and `npm audit --omit=dev` to check build tools and runtime dependencies separately.

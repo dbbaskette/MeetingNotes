@@ -124,6 +124,42 @@ app.whenReady().then(async () => {
       const el = document.querySelector(sel); return el.scrollWidth <= el.clientWidth + 1;
     })`), 'All three panes fit');
   }
+  const tool = async label=>{
+    await run(`[...document.querySelectorAll('.mn-tools button,.mn-sheet button,.library-sidebar button')].find(b=>b.textContent.trim().startsWith("${label}")).click()`);
+    await settle();
+  };
+  await tool('Today');
+  await until('!!document.querySelector("#mn-today-title")');
+  await screenshot('today');
+  await tool('Customize');
+  await run('document.querySelector(".mn-sheet fieldset input").click()');
+  await until('!document.querySelector(".mn-sheet").innerText.includes("Up next")');
+  await run('document.querySelector(".mn-sheet section > details > summary").click()');
+  await run(`(() => {const el=document.querySelector('.mn-sheet input[type=search]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'reminder');
+    el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await until('document.body.innerText.includes("My private reminder")');
+  await tool('Close');
+  await run('window.dispatchEvent(new KeyboardEvent("keydown",{key:"B",code:"KeyB",shiftKey:true,metaKey:true,bubbles:true}))');
+  await until('document.querySelector(".mn-tools").innerText.includes("Timeline · 1")');
+  await tool('Timeline');
+  await until('document.querySelectorAll(".mn-wave rect").length===257');
+  await until('document.querySelector(".mn-sheet").innerText.includes("autumn release")');
+  await screenshot('timeline');
+  await tool('Close');
+  await tool('Review');
+  await until('!!document.querySelector(".mn-decision")');
+  await tool('Confirm');
+  await until('document.querySelector(".mn-tag")?.textContent==="Confirmed"');
+  await screenshot('meeting-review');
+  await tool('Mark reviewed');
+  await until('document.querySelector(".mn-tools").innerText.includes("Reviewed")');
+  await tool('Follow-up');
+  await until('document.querySelector(".mn-sheet textarea")?.value.includes("Keep expandable")');
+  await tool('Preview');
+  await until('!!document.querySelector(".mn-preview")');
+  await screenshot('follow-up');
+  await tool('Close');
   for (const page of ['Actions','Weekly','Settings','Library']) {
     await run(`[...document.querySelectorAll(".library-sidebar button")].find(b=>b.textContent.trim()==="${page}").click()`);
     await until(`document.querySelector('.library-sidebar [aria-current=page]')?.textContent.trim()==="${page}"`);

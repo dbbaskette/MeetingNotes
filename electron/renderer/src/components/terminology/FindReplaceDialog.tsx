@@ -50,17 +50,18 @@ export function FindReplaceDialog({
   draft,
   onDraft,
   initial,
-  initialOrdinal,
+  suggestions,initialOrdinal,
   initialOffset,
   notesFirst,
   onClose,
 }: CorrectionTarget & {
+  suggestions?:boolean;
   initial: string;
   initialOrdinal?: number;
   initialOffset?: number;
   onClose: () => void;
 }) {
-  const [page, setPage] = useState<Page>('find');
+  const [page, setPage] = useState<Page>(suggestions?'suggestions':'find');
   const [find, setFind] = useState(initial);
   const [deleting, setDeleting] = useState(false);
   const [historySearch, setHistorySearch] = useState('');

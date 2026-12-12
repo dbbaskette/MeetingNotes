@@ -9,6 +9,7 @@ export function LibrarySidebar({
   groups,
   record,
   changeGroup,
+  onToday,
   onCreate,
   onTrash,
   onNav,
@@ -18,6 +19,7 @@ export function LibrarySidebar({
   groups: readonly { id: string; name: string }[];
   record: ReactNode;
   changeGroup: (id: string | null | undefined) => void;
+  onToday:()=>void;
   onCreate: () => void;
   onTrash?: () => void;
   onNav: (screen: NavTarget) => void;
@@ -37,6 +39,7 @@ export function LibrarySidebar({
           <Icon name="library" />
           Library
         </button>
+        <button onClick={onToday}><svg width="16" height="16" fill="none" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="10" cy="10" r="4"/><path d="M10 1v3m0 12v3M1 10h3m12 0h3M4 4l2 2m8 8 2 2M4 16l2-2m8-8 2-2"/></svg>Today</button>
         <button aria-current={screen === 'actions' ? 'page' : undefined} onClick={() => onNav('actions')}>
           <Icon name="tasks" />
           Actions

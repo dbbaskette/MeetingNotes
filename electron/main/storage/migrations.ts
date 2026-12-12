@@ -443,6 +443,31 @@ export const MIGRATIONS: Migration[] = [
       PRIMARY KEY(meeting_id, kind)
     );
   ` },
+  { version:32, up:`
+    CREATE TABLE meeting_marks (
+      id TEXT PRIMARY KEY,meeting_id TEXT REFERENCES meetings(id) ON DELETE CASCADE,
+      session_id TEXT REFERENCES recording_sessions(id) ON DELETE SET NULL,
+      seconds INTEGER NOT NULL CHECK(seconds>=0),kind TEXT NOT NULL,note TEXT NOT NULL
+    );
+    CREATE INDEX marks_by_meeting ON meeting_marks(meeting_id,seconds);
+    CREATE INDEX marks_by_session ON meeting_marks(session_id);
+    CREATE TRIGGER attach_recording_marks AFTER INSERT ON meetings BEGIN
+      UPDATE meeting_marks SET meeting_id=NEW.id WHERE meeting_id IS NULL AND session_id IN
+        (SELECT id FROM recording_sessions WHERE output_path=NEW.audio_path);
+    END;
+    CREATE TABLE reviewed_meetings (meeting_id TEXT PRIMARY KEY REFERENCES meetings(id) ON DELETE CASCADE);
+    CREATE TRIGGER invalidate_review AFTER UPDATE OF status,action_revision ON meetings
+    WHEN NEW.status<>OLD.status OR NEW.action_revision<>OLD.action_revision BEGIN
+      DELETE FROM reviewed_meetings WHERE meeting_id=NEW.id;
+    END;
+    CREATE TABLE decision_events (
+      meeting_id TEXT REFERENCES meetings(id) ON DELETE CASCADE,source TEXT NOT NULL,
+      text TEXT NOT NULL,status TEXT NOT NULL,at TEXT NOT NULL,version INTEGER NOT NULL,
+      PRIMARY KEY(meeting_id,source,version)
+    );
+    CREATE TABLE resolved_questions (meeting_id TEXT REFERENCES meetings(id) ON DELETE CASCADE,source TEXT NOT NULL,
+      PRIMARY KEY(meeting_id,source));
+  ` },
 ];
 
 export function runMigrations(db: Database.Database): void {

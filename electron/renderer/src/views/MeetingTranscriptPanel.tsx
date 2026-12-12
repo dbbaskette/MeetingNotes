@@ -1,3 +1,4 @@
+import type {Bookmark} from '../../../shared/journal';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/icons';
 import { splitHighlight } from '../lib/find-highlight';
@@ -20,8 +21,10 @@ function readStoredViewMode(): TranscriptViewMode {
 }
 
 export function TranscriptPanel({
+  marks,
   meeting, showRaw, currentTime, onSeek, seekRevision, corrections,
 }: {
+  marks?:Bookmark[];
   corrections?: (find: string) => React.ReactNode;
   meeting: MeetingDetail;
   showRaw: boolean;
@@ -31,6 +34,14 @@ export function TranscriptPanel({
 }): React.JSX.Element {
   const body = meeting.transcriptMd ?? meeting.rawTranscriptText ?? '';
   const parsed = useMemo(() => parseTranscript(body), [body]);
+  const labels=useMemo(()=>{
+    const map=new Map<number,string>();
+    for(const b of marks??[]){
+      const i=activeLineIndexAt(parsed.lines,b.seconds);
+      if(i>=0)map.set(i,[map.get(i),b.kind+' '+fmtTimestamp(b.seconds)].filter(Boolean).join(' · '));
+    }
+    return map;
+  },[marks,parsed.lines]);
   const [viewMode, setViewMode] = useState<TranscriptViewMode>(readStoredViewMode);
   const groups = useMemo(
     () => viewMode === 'grouped' ? groupConsecutiveBySpeaker(parsed.lines) : [],
@@ -150,8 +161,8 @@ export function TranscriptPanel({
       <div ref={panelRef} className="text-sm leading-relaxed font-sans pr-1">
         <TranscriptWindow key={viewMode} contentRevision={body} count={viewMode==='lines'?parsed.lines.length:groups.length} estimate={estimate}
           active={viewMode==='lines'?activeIdx:activeGroupIdx} seekRevision={seekRevision} jump={jump}
-          renderRow={i=>viewMode==='lines'?<TranscriptLineRow lineIndex={i} line={parsed.lines[i]!} active={i===activeIdx} speakerColor={speakerColor(parsed.lines[i]!.speaker)} find={deferredFind} onSeek={onSeek}/>:
-            <TranscriptGroupRow group={groups[i]!} active={i===activeGroupIdx} speakerColor={speakerColor(groups[i]!.speaker)} find={deferredFind} onSeek={onSeek}/>}
+          renderRow={i=>viewMode==='lines'?<TranscriptLineRow label={labels.get(i)} lineIndex={i} line={parsed.lines[i]!} active={i===activeIdx} speakerColor={speakerColor(parsed.lines[i]!.speaker)} find={deferredFind} onSeek={onSeek}/>:
+            <TranscriptGroupRow label={labels.size?groups[i]!.lineIndices.map(n=>labels.get(n)).filter(Boolean).join(' · '):undefined} group={groups[i]!} active={i===activeGroupIdx} speakerColor={speakerColor(groups[i]!.speaker)} find={deferredFind} onSeek={onSeek}/>}
         />
       </div>
     </div>
@@ -308,12 +319,13 @@ function ExportMenuItem({
 // `active` boolean — so memo bails on all rows except the two whose
 // `active` flag flipped.
 const TranscriptLineRow = memo(function TranscriptLineRow({
-  lineIndex, line, active, speakerColor, find, onSeek,
+  label,lineIndex, line, active, speakerColor, find, onSeek,
 }: {
   /** Find needle; matches inside the speaker and text are marked. */
   find: string;
   lineIndex:number;
   line: TranscriptLine;
+  label?:string;
   active: boolean;
   /** Palette color for this line's speaker (#A4). A primitive string
    *  computed from the parent's memoized first-appearance map, so it's
@@ -334,6 +346,7 @@ const TranscriptLineRow = memo(function TranscriptLineRow({
         {fmtTimestamp(line.seconds)}
       </span>
       <span className="font-semibold mr-2" style={{ color: speakerColor }}><Highlighted text={line.speaker} find={find} /></span>
+      {label&&<span className="mn-tag mr-2">{label}</span>}
       <span data-correction-line={lineIndex}><Highlighted text={line.text} find={find} /></span>
     </button>
   );
@@ -351,10 +364,11 @@ function Highlighted({ text, find }: { text: string; find: string }): React.JSX.
  *  paragraph, with the start–end range to its right. Cleaner than
  *  inlining everything when the merged text is long. */
 const TranscriptGroupRow = memo(function TranscriptGroupRow({
-  group, active, speakerColor, find, onSeek,
+  label,group, active, speakerColor, find, onSeek,
 }: {
   find: string;
   group: TranscriptGroup;
+  label?:string;
   active: boolean;
   /** Primitive palette color for the group's speaker — see TranscriptLineRow. */
   speakerColor: string;
@@ -384,6 +398,7 @@ const TranscriptGroupRow = memo(function TranscriptGroupRow({
           )}
         </span>
       </div>
+      {label&&<span className="mn-tag">{label}</span>}
       <div data-correction-line={group.lineIndices[0]} className="text-ink-soft"><Highlighted text={group.text} find={find} /></div>
     </button>
   );

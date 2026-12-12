@@ -43,6 +43,7 @@ type View =
       kind: 'detail';
       id: string;
       seekSeconds?: number;
+      target?: 'personal'|'actions'|'review'; quote?:string;
       /** Optional row hints so the detail view's loading skeleton can
        *  render the title + stage chips immediately, before the full
        *  meetings:get IPC resolves. Long meetings with hundreds of KB
@@ -583,7 +584,7 @@ function AppInner(): React.JSX.Element {
   ) : view.kind === 'detail' ? (
     <MeetingDetailView key={view.id} embedded={workspace} focused={panes.focused} onToggleFocus={panes.toggle}
       id={view.id}
-      seekSeconds={view.seekSeconds}
+      seekSeconds={view.seekSeconds} target={view.target} quote={view.quote}
       hint={view.hint}
       onBack={() => void (navRef.current!.canBack() ? goBack() : navigate({ kind: 'library' }))}
     />

@@ -21,6 +21,7 @@ interface SelectionSeed {
   text: string;
   offset?: number;
   ordinal?: number;
+  suggestions?:boolean;
 }
 
 function selectedText(root: HTMLElement, transcriptText?: string): SelectionSeed | null {
@@ -104,8 +105,12 @@ export function TerminologyPanel({
       event.stopImmediatePropagation();
       setInitial(selectedText(button, transcriptText) ?? { text: search });
     }
+    function suggestions(){
+      if(!blocked&&trigger.current?.getClientRects().length)setInitial({text:'',suggestions:true});
+    }
+    window.addEventListener('mn:review-suggestions',suggestions);
     document.addEventListener('keydown', shortcut, true);
-    return () => document.removeEventListener('keydown', shortcut, true);
+    return () => {document.removeEventListener('keydown', shortcut, true);window.removeEventListener('mn:review-suggestions',suggestions);};
   }, [blocked, transcriptFind, search, transcriptText]);
 
   return (
@@ -132,7 +137,7 @@ export function TerminologyPanel({
       {!blocked && initial !== null && (
         <FindReplaceDialog
           {...target}
-          initial={initial.text}
+          suggestions={initial.suggestions} initial={initial.text}
           initialOffset={initial.offset}
           initialOrdinal={initial.ordinal}
           onClose={() => setInitial(null)}

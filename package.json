@@ -1,6 +1,6 @@
 {
   "name": "meeting-notes",
-  "version": "1.28.0",
+  "version": "1.31.0",
   "description": "Local-first meeting notes for macOS: record, transcribe, name speakers, summarize and extract action items on your own machine",
   "main": "dist/electron/main/index.js",
   "type": "module",
@@ -80,6 +80,14 @@
   "overrides": {
     "@tailwindcss/typography": {
       "postcss-selector-parser": "^6.1.6"
+    },
+    "tar": "8.1.7",
+    "node-gyp": "13.2.0",
+    "@electron/universal": "3.0.6",
+    "@electron/asar": "4.3.4",
+    "glob": "15.0.3",
+    "app-builder-lib": {
+      "minimatch": "11.0.12"
     }
   }
 }

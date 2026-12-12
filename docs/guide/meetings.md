@@ -4,6 +4,24 @@ Speaker review, notes and action items, the Actions and Weekly views, and search
 
 Open a meeting from the Library and choose **My notes** to jot down a reminder while processing runs. Click **Save notes** to keep it with that meeting. You can return to edit it after processing finishes. Regenerating the summary preserves your personal notes.
 
+## Today and meeting preparation
+
+Choose **Today** in the Library to check your current and next calendar events if calendar-aware recording is enabled, open a group preparation brief, review overdue assignments and see work assigned to others. **Customize** remembers which sections you show. Choose yourself in Settings for ownership filters.
+
+Open **Prepare next meeting** for a group to compare decisions, see repeated open questions and check unfinished tasks. The decision log and questions start with 25 completed meetings. Load earlier meetings to extend the history. Matching question wording is grouped after punctuation and case normalization. Open the source to jump to an exact recorded quotation when available. A paraphrase opens the saved notes.
+
+## Bookmarks, playback and review
+
+Use **Bookmark** or **⌘⇧B** during recording or playback. Choose Important, Decision, Follow-up, Question or Personal note. **Timeline** below a meeting shows a local audio waveform, speaker colors, timestamps and private annotations. Select a bookmark or chapter to jump to that passage. Chapters are estimated from timed speech, topic vocabulary, pauses and transitions. The timeline still offers transcript navigation when audio cannot be decoded.
+
+Choose **Review** to check uncertain speakers, dictionary matches, and assignments. **Edit** opens a task’s meeting actions for owner and date changes. The decision log starts with decisions found under saved decision headings. Confirm, revise or supersede them and expand History to see earlier versions. Check questions off to resolve them. **Mark reviewed** clears the review queue entry without changing any individual decision status. Close to skip. Reprocessing, task changes and decision revisions reopen review.
+
+## Follow-ups and personal notes
+
+**Follow-up** drafts an executive recap, attendee email, Slack or Teams update, decisions and commitments, or next meeting agenda. It uses saved meeting content locally. Edit, choose **Preview**, then **Approve and copy**. Nothing is sent. Copy drafts before leaving the meeting.
+
+In **My notes**, insert a timestamp while listening and use it to jump back. Select a passage or position the cursor on a line, choose **Make task from selection** and review the text before creating a shared action. Use **Today → Search my private notes** for local, opt-in search of saved personal notes. Personal notes and bookmarks are excluded from AI and shared exports. They are stored in the local library database and included in library backups.
+
 ## The speaker-ID gate
 
 *Name unknown voices once.*

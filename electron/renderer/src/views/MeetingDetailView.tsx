@@ -1,7 +1,11 @@
 // electron/renderer/src/views/MeetingDetailView.tsx
 // The meeting page. State and effects live in meeting-detail/hooks and the
 // sub-components in meeting-detail/ (#256); this file keeps the layout.
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type {Bookmark} from '../../../shared/journal';
+import {quoteTime} from '../../../shared/meeting-insights';
+import {parseTranscript} from '../lib/transcript-lines';
+import { MeetingTools } from './meeting-detail/MeetingTools';
 import { MeetingRowMenu } from '../components/MeetingRowMenu';
 import { MoveToGroupDialog } from '../components/MoveToGroupDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -41,7 +45,7 @@ function meetingWhen(m: { startedAt: string | null; durationS: number | null }):
 }
 
 export function MeetingDetailView({
-  id, onBack, seekSeconds, hint, embedded = false,focused=false,onToggleFocus,
+  id, onBack, seekSeconds, hint, target,quote, embedded = false,focused=false,onToggleFocus,
 }: {
   embedded?: boolean; focused?:boolean;onToggleFocus?:()=>void;
   id: string;
@@ -49,7 +53,7 @@ export function MeetingDetailView({
   /** When set (e.g. coming from the search palette), seek the audio to
    *  this time once it's loadable and switch to the Transcript tab so
    *  the matched line is visible. (#42 / #45) */
-  seekSeconds?: number;
+  seekSeconds?: number; target?:'personal'|'actions'|'review'; quote?:string;
   /** Row hints captured at click-time so the loading skeleton can
    *  paint with real values (title, current pipeline stage) instead
    *  of "Loading…" placeholders while the lightweight shell resolves. */
@@ -64,6 +68,22 @@ export function MeetingDetailView({
     summaryMode, setSummaryMode, summaryDraft, setSummaryDraft, summarySaved, setSummarySaved,
     discardOpen, settleDiscard,
   } = notes;
+  const loadTranscript=useCallback(()=>{void artifacts.request(id,'transcript')},[id,artifacts]);
+  const [marks,setMarks]=useState<Bookmark[]>([]);
+  const arrival=useRef('');
+  useEffect(()=>{
+    if(!m || (!target&&!quote)){arrival.current='';return}
+    const key=JSON.stringify([id,target,quote]);
+    if(arrival.current===key)return;
+    if(target==='actions'||target==='personal')setTab(target);
+    if(quote){
+      if(!m.transcriptMd && !transcript.data && !transcript.error){void artifacts.request(id,'transcript');return}
+      const seconds=quoteTime(parseTranscript(m.transcriptMd??'').lines,quote);
+      if(seconds!==undefined){setTab('transcript');seekTo(seconds)}
+      else setTab('summary');
+    }
+    arrival.current=key;
+  },[id,m,target,quote,artifacts,seekTo,setTab,transcript]);
   const [splitOpen, setSplitOpen] = useState(false);
   const toast = useToast();
   const onSplit = (result: SplitResult): void => {
@@ -217,7 +237,7 @@ export function MeetingDetailView({
               <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />
             </details> : <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />)}
           {(notes.backupError || (notes.recovered && tab==='summary')) && <p className="px-5 py-2 text-sm text-status-warnText" role="status">{notes.backupError || 'Recovered your unsaved draft. Review it before saving.'}</p>}
-          <CenterPane embedded={embedded}
+          <CenterPane marks={marks} embedded={embedded}
             meeting={m}
             onPersonalDirty={notes.setPersonalDirty}
             tab={tab}
@@ -246,6 +266,8 @@ export function MeetingDetailView({
           CenterPane so it stays visible while the user reads the summary
           OR transcript — no more "switch tabs to play". Click-to-seek on
           transcript lines pipes through `seekTo` to this element. */}
+      <MeetingTools onMarks={setMarks} showReview={target==='review'} key={id} meeting={m} clock={playbackClock} onSeek={seekTo} onTab={setTab}
+        onSpeakers={()=>{if(!railOpen)toggleRail();}} loadTranscript={loadTranscript}/>
       <div className="audio-chrome shrink-0 bg-surface-sunken border-t border-surface-border px-5 py-3 flex items-center gap-2">
         {/* Transport controls (#A3). Keyboard: Space play/pause, ←/→ ∓/±15s. */}
         <button

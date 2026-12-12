@@ -8,6 +8,7 @@ import { IPC_CHANNELS, MeetingListQuerySchema, MeetingIdsFilterSchema, MeetingId
   GroupIdSchema, GroupNameSchema, OptionalGroupScopeSchema, AssignGroupSchema,
   type MeetingSummary, type MeetingSummaryPage, type MeetingStartManyResult } from './contracts.js';
 import type { SpeakersRepo } from '../storage/speakers-repo.js';
+import {registerJournalHandlers} from './journal-handlers.js';
 import type { MeetingRow } from '../storage/meetings-repo.js';
 import type { IpcServices } from './handlers.js';
 import { briefPrepSections, briefSection } from '../../shared/productivity.js';
@@ -140,6 +141,7 @@ export function registerGroupHandlers(ipc: IpcMain, s: IpcServices): void {
 }
 
 export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
+  registerJournalHandlers(ipc,s);
   // Handlers are registered once at launch, before any split can start:
   // roll back a split that a crash or quit interrupted. Its part meetings are
   // still 'pending' (queued only after the split commits), so the resume of
@@ -491,6 +493,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
       s.artifactCache.invalidate(summaryPath);
       fs.writeFileSync(summaryPath, markdown);
     }
+    s.meetings.journal?.invalidate(id);
     s.meetings.saveDraft?.(id,'summary',null);
     return {saved:true,text:markdown};
   });

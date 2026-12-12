@@ -11,6 +11,7 @@
 // their shape. Handlers that had no validation of their own get a full schema
 // here.
 
+import { markKinds } from '../../shared/journal.js';
 import type { IpcMain } from 'electron';
 import { z } from 'zod';
 import { AskScopeSchema, IPC_CHANNELS } from './contracts.js';
@@ -87,6 +88,18 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.meetingsContinueFromSpeakerId]: z.tuple([Id]),
   [C.meetingsSavePersonalNotes]: z.tuple([Id, Text, Text]),
   [C.meetingsSaveSummary]: z.tuple([Id, Document,Document]),
+  [C.journalRead]:z.tuple([Id]),
+  [C.journalEdit]:z.tuple([Id,z.discriminatedUnion('op',[
+    z.object({op:z.literal('mark'), seconds:z.number().int().min(0).max(604800),kind:z.enum(markKinds),note:z.string().max(1000),live:z.boolean()}),
+    z.object({op:z.literal('edit'),id:Id,kind:z.enum(markKinds),note:z.string().max(1000)}),
+    z.object({op:z.literal('remove'),id:Id}),
+    z.object({op:z.literal('review'),value:z.boolean()}),
+    z.object({op:z.literal('decision'),source:z.string().trim().min(1).max(4000),text:z.string().trim().min(1).max(4000),status:z.enum(['Pending','Confirmed','Revised','Superseded']),version:z.number().int().min(0)}),
+    z.object({op:z.literal('resolve'),source:z.string().min(1).max(4000),value:z.boolean()})
+  ])]),
+  [C.journalWave]:z.tuple([Id]),
+  [C.journalRecent]:z.tuple([Id.nullable(),z.number().int().min(0).max(1000000)]),
+  [C.journalPrivate]:z.tuple([z.string().trim().min(1).max(200)]),
   [C.meetingsSaveDraft]: z.tuple([Id,z.enum(['summary','personal']),z.object({baseline:Document,body:Document}).nullable()]),
   [C.meetingsImportDropped]: z.tuple([handlerValidated]),
   [C.transcriptExport]: z.tuple([TranscriptExportInput]),

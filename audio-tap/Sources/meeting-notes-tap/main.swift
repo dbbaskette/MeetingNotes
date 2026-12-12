@@ -1,5 +1,12 @@
 import Foundation
 
+if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--waveform" {
+  do {
+    FileHandle.standardOutput.write(try waveform(CommandLine.arguments[2]))
+    exit(0)
+  } catch { exit(1) }
+}
+
 let cmd = Command.parse(CommandLine.arguments)
 
 switch cmd {
