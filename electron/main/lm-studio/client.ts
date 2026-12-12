@@ -1,4 +1,7 @@
-import { Agent } from 'undici';
+// Electron's built-in fetch uses a different dispatcher protocol. Keep the
+// streaming request and its timeout-configured Agent on the same version.
+import { Agent, fetch as streamFetch, type Response as StreamResponse } from 'undici';
+import type { ReadableStreamDefaultReader } from 'node:stream/web';
 
 /** How long one chat request may take. Chat responses are streamed, so the
  *  client can tell a slow model that is still writing from one that has
@@ -40,14 +43,6 @@ function getSlowLLMAgent(): Agent {
     });
   }
   return slowLLMAgent;
-}
-
-// `fetch`'s global TS signature doesn't expose undici's `dispatcher` option,
-// even though Node's runtime fetch accepts it. Cast through this helper so
-// the cast lives in one place and the call sites stay clean.
-type FetchInit = Parameters<typeof fetch>[1] & { dispatcher?: Agent };
-function fetchWithDispatcher(url: string, init: FetchInit): Promise<Response> {
-  return fetch(url, init as Parameters<typeof fetch>[1]);
 }
 
 /** Substring of the reasoning-runaway error thrown by chat() below. The
@@ -495,7 +490,7 @@ export class LMStudioClient {
 
     try {
       const resp = await raceAbort(
-        fetchWithDispatcher(`${this.baseUrl}/v1/chat/completions`, {
+        streamFetch(`${this.baseUrl}/v1/chat/completions`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body,
@@ -736,7 +731,7 @@ const fmtTokens = (n: number): string => n.toLocaleString('en-US');
 
 /** Build the LMStudioError for a non-2xx chat-completion response, keeping
  *  LM Studio's own explanation instead of only the status code. */
-async function chatHttpError(resp: Response, label = 'LM Studio'): Promise<LMStudioError> {
+async function chatHttpError(resp: StreamResponse, label = 'LM Studio'): Promise<LMStudioError> {
   const base = `${label} ${resp.status} on /v1/chat/completions`;
   const text = await resp.text().catch(() => '');
   const body = parseChatErrorBody(text);
