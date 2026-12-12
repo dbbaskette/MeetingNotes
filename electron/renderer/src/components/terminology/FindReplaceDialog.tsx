@@ -638,7 +638,7 @@ export function FindReplaceDialog({
               </button>
             )}
             <button
-              className={manual && deleting ? 'btn-primary !bg-red-700' : 'btn-primary'}
+              className={manual && deleting ? 'btn-primary !bg-danger-solid' : 'btn-primary'}
               disabled={!canApply || !selected.size}
               onClick={() => void apply(matches.filter((m) => selected.has(m.key)))}
             >

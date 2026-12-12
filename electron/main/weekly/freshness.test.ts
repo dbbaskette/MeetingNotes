@@ -124,6 +124,7 @@ describe('Weekly input ownership', () => {
         themes: [{ title: 'Saved theme', detail: 'Original', meetings: ['Fixture'] }],
         decisions: ['Original decision'], inputHash: 'obsolete hash' });
       // Recreate the prior schema, then exercise the real upgrade twice.
+      s.db.exec('DROP TABLE note_drafts');
       s.db.exec('ALTER TABLE meetings DROP COLUMN personal_notes');
       s.db.exec('ALTER TABLE weekly_summaries DROP COLUMN snapshot_json');
       s.db.exec('ALTER TABLE meeting_speakers DROP COLUMN assignment_source');
