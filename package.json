@@ -1,6 +1,7 @@
 {
   "name": "meeting-notes",
-  "version": "1.31.0",
+  "version": "1.32.0",
+  "license": "MIT",
   "description": "Local-first meeting notes for macOS: record, transcribe, name speakers, summarize and extract action items on your own machine",
   "main": "dist/electron/main/index.js",
   "type": "module",
@@ -17,21 +18,24 @@
     "speech:smoke": "npm run build && ELECTRON_RUN_AS_NODE=1 electron scripts/speech-benchmark/smoke.mjs",
     "build:icons": "node scripts/build-icons.mjs",
     "start": "electron .",
-    "dist": "npm run build:audio-tap && npm run build:speech && npm run build && electron-builder --mac --publish never && npm run dist:cleanup-loose-app",
-    "dist:cleanup-loose-app": "rm -rf release/mac-arm64/MeetingNotes.app && echo '  removed loose release/mac-arm64/MeetingNotes.app (use the dmg/zip in release/ instead \u2014 leaving the unboxed .app on disk causes LaunchServices to register it as a duplicate of /Applications/MeetingNotes.app)'",
+    "dist": "node scripts/supply-chain/dist.mjs",
     "test": "ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run",
     "test:watch": "ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs",
     "smoke:source": "npm run build && bash scripts/ci/source-smoke.sh",
     "check:docs": "node scripts/ci/check-docs.mjs",
     "screenshots": "electron scripts/capture-screenshots.mjs -ApplePersistenceIgnoreState YES",
-    "clean": "rm -rf dist release .ci-package-fixture .ci-*-results",
+    "clean": "rm -rf dist .ci-package-fixture .ci-*-results",
     "rebuild:electron": "npx -y @electron/rebuild -f -w better-sqlite3",
     "rebuild:node": "npm rebuild better-sqlite3",
     "postinstall": "npx -y @electron/rebuild -f -w better-sqlite3 || true",
     "lint": "eslint \"**/*.{ts,tsx}\" --max-warnings 0",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "supply-chain": "node scripts/supply-chain/report.mjs",
+    "test:supply-chain": "node --test scripts/supply-chain/*.test.mjs"
   },
   "devDependencies": {
+    "@cyclonedx/cyclonedx-library": "10.5.1",
+    "@electron/asar": "4.3.4",
     "@eslint/js": "^10.0.0",
     "@tailwindcss/typography": "^0.5.20",
     "@types/better-sqlite3": "^9.6.0",
@@ -41,6 +45,9 @@
     "@typescript-eslint/eslint-plugin": "^8.75.0",
     "@typescript-eslint/parser": "^8.75.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "ajv-formats-draft2019": "1.6.1",
     "autoprefixer": "^10.7.1",
     "concurrently": "^10.1.0",
     "electron": "^45.7.0",
@@ -87,7 +94,7 @@
     "@electron/asar": "4.3.4",
     "glob": "15.0.3",
     "app-builder-lib": {
-      "minimatch": "11.0.12"
+      "minimatch@^10.2.5": "11.0.12"
     }
   }
 }

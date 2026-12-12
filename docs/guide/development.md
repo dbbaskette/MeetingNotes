@@ -71,7 +71,7 @@ The app requires Apple silicon/macOS 26+. Source builds require Node 22.22.2 or 
 
 `npm run dist` builds both helpers and Electron, then creates local DMG/ZIP files. There is no Python/PyInstaller environment, Whisper executable/model download or Hugging Face token prerequisite. A clean generated `dist/` prevents removed provider modules from surviving incremental TypeScript builds. Only the capture helper, native speech helper and SDK/model notices are added as resources. The speech-comparison beta is built into `dist/` by the same build but is excluded from the packaged MeetingNotes.app; `npm run beta` runs it from source and `npm run dist:beta` packages it separately under `release/beta/`. macOS minimum is 26.0.
 
-For versioned artifacts without overwriting rollback installers, run component builds and `npx electron-builder --mac --publish never --config.directories.output=release/v1.31.0`. Keep prior release artifacts. Remove only the task-owned unboxed app after verification to avoid LaunchServices duplicates. Existing Apple Development signing is not Developer ID distribution or notarization. Never install/restart a running app as part of building. GitHub releases publish source and notes without binary assets.
+Run `npm run dist` from a clean checkout to produce `release/v<version>/`. It builds into a fresh directory, checks the DMG and ZIP, runs the [dependency checks](#packaging-dependency-checks), verifies checksums and removes its unboxed app. Repeated builds get unique suffixes and `npm run clean` preserves release artifacts. Verify again with `shasum -a 256 -c SHA256SUMS` inside the release directory. Existing Apple Development signing is not Developer ID distribution or notarization. Never install/restart a running app as part of building. GitHub releases publish source and notes without binary assets.
 
 Main-process ESM output lives under `dist/electron`; the CommonJS preload compiler
 uses the separate `dist/preload` tree with its own module boundary. Type-only
@@ -93,4 +93,11 @@ The doctor reads the stable settings database at `~/Documents/MeetingNotes/db.sq
 
 ## Packaging dependency checks
 
-The npm overrides pin patched versions of node-gyp, tar, glob, minimatch, @electron/asar and @electron/universal for the macOS build. Review these pins when updating electron-builder. Verify a clean native rebuild and a packaged macOS launch before removing or changing them. Run both `npm audit` and `npm audit --omit=dev` to check build tools and runtime dependencies separately.
+The npm overrides pin patched versions of node-gyp, tar, glob, minimatch, @electron/asar and @electron/universal for the macOS build. Review these pins when updating electron-builder. Verify a clean native rebuild and a packaged macOS launch before removing or changing them. The minimatch override targets the version 10 request by app-builder-lib only. Its transitive dependency filelist requires the callable version 5 API.
+
+Run `npm run supply-chain` after `npm ci` for a standalone report under `release/`. Use `npm run supply-chain -- --app "/path/to/MeetingNotes.app" --out /path/to/fresh-directory` to include a matching macOS build. Reports are generated locally and stay out of Git.
+
+- `sbom-build.cdx.json` covers the cross-platform npm lockfile and resolved Swift pins. The installed npm graph must agree with the lockfile, including both minimatch paths.
+- `sbom.cdx.json` inventories the packaged app using its actual ASAR manifests, Electron framework, linked Swift package and hashes of native payloads and app.asar. Both inventories are schema-checked CycloneDX JSON. This records package metadata and selected files, without analyzing code bundled inside other binaries or downloaded models.
+- `licenses.json` lists declared licenses and links to notice locations. `dependency-report.json` tracks direct npm updates and lockfile deprecations. `vulnerability-report.json` records full and production npm audits and OSV lookups for the public Swift revisions. See [local CI](../local-ci.md) for failure conditions.
+- `build-provenance.json` records the source commit, tree, dirty flag, tools and input/output digests. This is an unsigned local build record. `SHA256SUMS` also covers the provenance file and, for a distribution build, the installers and update metadata.
