@@ -33,7 +33,13 @@ export function decisionList(decisions: string[], history: DecisionEvent[]) {
     if ((latest.get(event.source)?.version ?? 0) < event.version) latest.set(event.source, event);
   return [...new Set([...decisions, ...latest.keys()])].map(
     (source) =>
-      latest.get(source) ?? { source, text: source, status: 'Pending' as const, at: '', version: 0 },
+      latest.get(source) ?? {
+        source,
+        text: source,
+        status: 'Pending' as const,
+        at: '',
+        version: 0,
+      },
   );
 }
 export function stamp(seconds: number) {
@@ -59,16 +65,20 @@ const topics = (s: string) =>
 // Normalize once for a whole document, so rendering several decisions never
 // tokenizes every line again for each bullet.
 export function quoteFinder(lines: Line[]) {
-  const index = lines.map(line=>({seconds:line.seconds,text:' '+words(line.text).join(' ')+' '}));
-  return (source:string)=>{
-    const key=words(source).join(' ');
-    return key ? index.find(line=>line.text.includes(' '+key+' '))?.seconds : undefined;
+  const index = lines.map((line) => ({
+    seconds: line.seconds,
+    text: ' ' + words(line.text).join(' ') + ' ',
+  }));
+  return (source: string) => {
+    const key = words(source).join(' ');
+    return key ? index.find((line) => line.text.includes(' ' + key + ' '))?.seconds : undefined;
   };
 }
 export function quoteTime(lines: Line[], source: string) {
   const key = words(source).join(' ');
   if (!key) return;
-  return lines.find((l) => (' ' + words(l.text).join(' ') + ' ').includes(' ' + key + ' '))?.seconds;
+  return lines.find((l) => (' ' + words(l.text).join(' ') + ' ').includes(' ' + key + ' '))
+    ?.seconds;
 }
 export function chapters(lines: Line[]) {
   if (!lines.length) return [];
@@ -107,7 +117,11 @@ export function chapters(lines: Line[]) {
       .map(([t]) => t[0]!.toUpperCase() + t.slice(1))
       .join(' · ');
     const first = part.find((l) => l.text.trim().length > 15) ?? part[0]!;
-    return { seconds: part[0]!.seconds, title: label || first.text.slice(0, 74), speaker: part[0]!.speaker };
+    return {
+      seconds: part[0]!.seconds,
+      title: label || first.text.slice(0, 74),
+      speaker: part[0]!.speaker,
+    };
   });
 }
 const key = (s: string) => words(s).join(' ');
@@ -150,7 +164,9 @@ export function compose(
     .map((d) => d.text + (d.status === 'Pending' ? ' (pending review)' : ''));
   const open = tasks
     .filter((t) => t.status === 'open')
-    .map((t) => [t.text, t.ownerName, t.dueDate ? 'Due ' + t.dueDate : ''].filter(Boolean).join(' · '));
+    .map((t) =>
+      [t.text, t.ownerName, t.dueDate ? 'Due ' + t.dueDate : ''].filter(Boolean).join(' · '),
+    );
   const block = (name: string, rows: string[]) =>
     rows.length ? name + '\n' + rows.map((t) => '• ' + t).join('\n') : '';
   const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
@@ -182,7 +198,12 @@ export function compose(
         'Please reply with any corrections or updates.',
       );
     case 'Slack or Teams':
-      return join('*' + title + '*', intro.slice(0, 320), block('Highlights', choices.slice(0, 3)), todo);
+      return join(
+        '*' + title + '*',
+        intro.slice(0, 320),
+        block('Highlights', choices.slice(0, 3)),
+        todo,
+      );
     case 'Decisions and commitments':
       return join(title, log, todo);
     case 'Next meeting agenda':
@@ -224,4 +245,18 @@ export function scheduleChanges(earlier: string[], recent: string[]) {
     const before = candidates[0]!;
     return key(before) !== key(after) ? [{ before, after }] : [];
   });
+}
+
+/** Only use a unique exact title, never a partial match or a guessed attendee. */
+export function matchedSeries<T extends { id: string; name: string }>(
+  title: string,
+  groups: readonly T[],
+  history: readonly { title: string; groupId: string | null }[],
+): T | undefined {
+  const normalize = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  const key = normalize(title);
+  if (!key) return;
+  const ids = new Set(groups.filter((g) => normalize(g.name) === key).map((g) => g.id));
+  for (const row of history) if (row.groupId && normalize(row.title) === key) ids.add(row.groupId);
+  if (ids.size === 1) return groups.find((g) => ids.has(g.id));
 }

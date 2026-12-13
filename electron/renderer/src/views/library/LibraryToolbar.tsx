@@ -175,7 +175,7 @@ export function LibrarySearchField({
             <input
               type="search"
               aria-label={groupId === undefined ? 'Search meetings' : `Search in ${scopeName}`}
-              placeholder={groupId === undefined ? compact ? 'Search meetings' : 'Search titles, summaries, transcripts…' : `Search in ${scopeName}…`}
+              placeholder={groupId === undefined ? 'Search meetings' : `Search in ${scopeName}…`}
               value={query}
               maxLength={500}
               onChange={(e) => setQuery(e.target.value)}

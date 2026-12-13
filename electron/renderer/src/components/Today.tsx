@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
 import { api } from '../ipc/client';
-import { ModalShell } from './ModalShell';
+import { APP_SHELL_CLASS, AppHeader } from './AppHeader';
+import type { NavTarget } from './AppNav';
+import type { SearchSeed } from './SearchPalette';
+import { GroupBrief } from './GroupBrief';
+import { useGroupsStore } from '../store/groups';
+import { matchedSeries } from '../../../shared/meeting-insights';
 import { ReadingList } from './ReadingList';
 import { requestNavigation } from '../lib/deep-link';
-import type { PrivateMatch } from '../../../shared/journal';
-import type { ActionPage } from '../../../shared/productivity';
+
+import type { ActionPage, GroupBrief as Brief } from '../../../shared/productivity';
 
 const parts = [
   'Schedule',
@@ -25,7 +30,50 @@ function load(): Part[] {
   }
   return [...parts];
 }
-function Schedule() {
+type Group = { id: string; name: string };
+function Preparation({ group, prepare }: { group: Group; prepare: (id: string) => void }) {
+  const [brief, setBrief] = useState<Brief>();
+  useEffect(() => {
+    let live = true;
+    void api.groups
+      .brief(group.id)
+      .then((value) => {
+        if (live) setBrief(value);
+      })
+      .catch(() => {
+        /* The full brief offers retry. */
+      });
+    return () => {
+      live = false;
+    };
+  }, [group.id]);
+  const latest = brief?.meetings[0];
+  const question = brief?.meetings.find((m) => m.questions.length)?.questions[0];
+  return (
+    <div className="prep-preview">
+      {latest?.overview && <p className="line-clamp-3">{latest.overview}</p>}
+      {brief?.actions[0] && (
+        <p>
+          <strong>{brief.actions[0].ownerName ?? 'Unassigned'} · </strong>
+          {brief.actions[0].text}
+        </p>
+      )}
+      {question && <p>{question}</p>}
+      <button className="mn-link" onClick={() => prepare(group.id)}>
+        Prepare for {group.name} →
+      </button>
+    </div>
+  );
+}
+function Schedule({
+  groups,
+  prepare,
+  history,
+}: {
+  groups: Group[];
+  prepare: (id: string) => void;
+  history: Series[];
+}) {
   const [events, setEvents] = useState<{ start: string; title: string }[]>([]);
   const [hint, setHint] = useState('Checking calendar…');
   useEffect(() => {
@@ -34,12 +82,14 @@ function Schedule() {
       const status = await api.permissions.calendar();
       if (!live) return;
       if (!status.enabled) {
+        setEvents([]);
         setHint('Enable calendar-aware recording in Settings to see upcoming meetings.');
         return;
       }
       const result = await api.permissions.calendarCheck();
       if (!live) return;
       if (!result.ok) {
+        setEvents([]);
         setHint(result.reason);
         return;
       }
@@ -47,10 +97,17 @@ function Schedule() {
       setEvents(items);
       setHint(items.length ? '' : 'No current or upcoming meeting found.');
     }
-    void calendar().catch(() => {
-      if (live) setHint('Calendar unavailable.');
-    });
+    const refresh = () =>
+      void calendar().catch(() => {
+        if (live) {
+          setEvents([]);
+          setHint('Calendar unavailable.');
+        }
+      });
+    refresh();
+    const timer = setInterval(refresh, 120000);
     return () => {
+      clearInterval(timer);
       live = false;
     };
   }, []);
@@ -58,29 +115,69 @@ function Schedule() {
     <>
       <h3>Up next</h3>
       {hint && <p className="mn-help">{hint}</p>}
-      {events.map((item) => (
-        <div className="mn-line" key={item.start + item.title}>
-          <time>
-            {new Date(item.start).toLocaleString(undefined, {
-              weekday: 'short',
-              hour: 'numeric',
-              minute: '2-digit',
-            })}
-          </time>
-          {item.title}
-        </div>
-      ))}
+      {events.map((item) => {
+        const group = matchedSeries(item.title, groups, history);
+        return (
+          <div key={item.start + item.title}>
+            <div className="mn-line">
+              <time>
+                {new Date(item.start).toLocaleString(undefined, {
+                  weekday: 'short',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
+              </time>
+              <strong>{item.title}</strong>
+            </div>
+            {group && <Preparation key={group.id} group={group} prepare={prepare} />}
+          </div>
+        );
+      })}
+      {groups.length > 0 && (
+        <select
+          className="input my-3"
+          value=""
+          aria-label="Prepare next meeting"
+          onChange={(e) => {
+            if (e.target.value) prepare(e.target.value);
+          }}
+        >
+          <option value="">Prepare a group meeting…</option>
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      )}
     </>
   );
 }
-function Commitments({ waiting, onClose }: { waiting: boolean; onClose: () => void }) {
+
+export function Commitments({
+  kind,
+  speakerId,
+}: {
+  kind: 'waiting' | 'mine' | 'person' | 'unassigned';
+  speakerId?: string;
+}) {
+  const needsIdentity = kind === 'waiting' || kind === 'mine';
   const [page, setPage] = useState<ActionPage>();
   const [offset, setOffset] = useState(0);
   const [problem, setProblem] = useState(false);
   useEffect(() => {
     let live = true;
+    setProblem(false);
     void api.actionItems
-      .list(waiting ? { owner: 'all', waiting: true, offset } : { owner: 'mine', due: 'overdue', offset })
+      .list(
+        kind === 'person'
+          ? { speakerId, offset }
+          : kind === 'unassigned'
+            ? { unassigned: true, offset }
+            : kind === 'waiting'
+              ? { owner: 'all', waiting: true, offset }
+              : { owner: 'mine', due: 'overdue', offset },
+      )
       .then((p) => {
         if (live) setPage(p);
       })
@@ -90,40 +187,53 @@ function Commitments({ waiting, onClose }: { waiting: boolean; onClose: () => vo
     return () => {
       live = false;
     };
-  }, [offset, waiting]);
+  }, [offset, kind, speakerId]);
   return (
     <>
       <h3>
-        {waiting ? 'Waiting on others' : 'My overdue tasks'}
-        {page?.identified ? ' · ' + page.total : ''}
+        {
+          {
+            waiting: 'Waiting on others',
+            mine: 'My overdue tasks',
+            person: 'Open commitments',
+            unassigned: 'Unassigned tasks',
+          }[kind]
+        }
+        {page && (!needsIdentity || page.identified) ? ' · ' + page.total : ''}
       </h3>
       {problem ? (
         <p>Could not load actions.</p>
       ) : !page ? (
         <p role="status">Loading…</p>
-      ) : !page.identified ? (
-        <p className="mn-help">Identify yourself in Settings to separate your tasks from other owners.</p>
+      ) : needsIdentity && !page.identified ? (
+        <button
+          className="mn-link"
+          onClick={() => requestNavigation({ kind: 'settings', section: 'Organization' })}
+        >
+          Choose your name in Settings →
+        </button>
       ) : (
         <>
           {!page.total && <p className="mn-help">All caught up.</p>}
-          {page.items.map((t) => (
-            <button
-              key={t.id}
-              className="mn-line mn-link w-full"
-              onClick={() => {
-                onClose();
-                requestNavigation({ kind: 'detail', id: t.meetingId, target: 'actions' });
-              }}
-            >
-              <time>{t.dueDate ?? 'No date'}</time>
-              <span>
-                {t.text}
-                <small>
-                  {t.ownerName} · {t.meetingTitle}
-                </small>
-              </span>
-            </button>
-          ))}
+          <div className="commitment-list">
+            {page.items.map((t) => (
+              <button
+                key={t.id}
+                className="mn-line mn-link w-full"
+                onClick={() => {
+                  requestNavigation({ kind: 'detail', id: t.meetingId, target: 'actions' });
+                }}
+              >
+                <time>{t.dueDate ?? 'No date'}</time>
+                <span>
+                  {t.text}
+                  <small>
+                    {t.ownerName} · {t.meetingTitle}
+                  </small>
+                </span>
+              </button>
+            ))}
+          </div>
           {offset > 0 && (
             <button className="btn-secondary" onClick={() => setOffset(offset - 100)}>
               Previous
@@ -139,76 +249,18 @@ function Commitments({ waiting, onClose }: { waiting: boolean; onClose: () => vo
     </>
   );
 }
-function SearchNotes({ onClose }: { onClose: () => void }) {
-  const [term, setTerm] = useState('');
-  const [hits, setHits] = useState<PrivateMatch[]>();
-  const [problem, setProblem] = useState(false);
-  useEffect(() => {
-    let live = true;
-    setHits(undefined);
-    setProblem(false);
-    if (!term.trim()) return;
-    const timer = setTimeout(
-      () =>
-        void api.journal
-          .personal(term)
-          .then((list) => {
-            if (live) setHits(list);
-          })
-          .catch(() => {
-            if (live) setProblem(true);
-          }),
-      240,
-    );
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [term]);
-  return (
-    <details>
-      <summary>Search my private notes</summary>
-      <p className="mn-help my-2">
-        Searches only saved My notes on this Mac. Results stay out of global search, exports and AI.
-      </p>
-      <input
-        className="input"
-        type="search"
-        maxLength={200}
-        aria-label="Search my private notes"
-        placeholder="Find a reminder…"
-        value={term}
-        onChange={(e) => setTerm(e.target.value)}
-      />
-      {problem && <p role="alert">Search unavailable.</p>}
-      {hits?.length === 0 && <p>No matches</p>}
-      {hits?.map((hit) => (
-        <button
-          key={hit.id}
-          className="mn-line mn-link w-full"
-          onClick={() => {
-            onClose();
-            requestNavigation({ kind: 'detail', id: hit.id, target: 'personal' });
-          }}
-        >
-          <span>
-            {hit.title}
-            <small>{hit.snippet}</small>
-          </span>
-        </button>
-      ))}
-    </details>
-  );
-}
+type Series = { title: string; groupId: string | null };
 export function Today({
-  groups,
-  onPrepare,
-  onClose,
+  onNav,
+  onSearch,
 }: {
-  groups: readonly { id: string; name: string }[];
-  onPrepare: (id: string) => void;
-  onClose: () => void;
+  onNav: (target: NavTarget) => void;
+  onSearch: (seed: SearchSeed) => void;
 }) {
+  const groups = useGroupsStore((s) => s.groups);
+  const [series, setSeries] = useState<Series[]>([]);
+  const [groupId, prepare] = useState<string | null>(null);
+  const group = groups.find((g) => g.id === groupId);
   const [visible, setVisible] = useState(load);
   const [options, setOptions] = useState(false);
   const has = (p: Part) => visible.includes(p);
@@ -222,24 +274,32 @@ export function Today({
     }
   }
   return (
-    <ModalShell size="lg" className="mn-sheet" labelledBy="mn-today-title" onClose={onClose}>
-      <header>
-        <div className="flex-1">
-          <small>
-            {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-          </small>
-          <h2 id="mn-today-title">Today</h2>
-        </div>
-        <button className="mn-link" aria-expanded={options} onClick={() => setOptions(!options)}>
-          Customize
-        </button>
-        <button className="btn-secondary" onClick={onClose}>
-          Close
-        </button>
-      </header>
-      <section>
+    <div className={APP_SHELL_CLASS}>
+      <AppHeader active="today" onNav={onNav} className="mb-3" />
+      <main className="desk today">
+        <header className="desk-title">
+          <div>
+            <p className="mn-help">
+              {new Date().toLocaleDateString(undefined, {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+              })}
+            </p>
+            <h2>Today</h2>
+          </div>
+          <button className="mn-link" aria-expanded={options} onClick={() => setOptions(!options)}>
+            Customize
+          </button>
+          <button className="btn-secondary" onClick={() => onSearch({ privateNotes: true })}>
+            Search my notes
+          </button>
+          <button className="btn-primary" onClick={() => onSearch({})}>
+            Ask my library
+          </button>
+        </header>
         {options && (
-          <fieldset className="grid grid-cols-2 gap-3 mb-4">
+          <fieldset className="grid grid-cols-3 gap-3 my-4">
             {parts.map((p) => (
               <label key={p}>
                 <input type="checkbox" checked={has(p)} onChange={() => toggle(p)} /> {p}
@@ -247,40 +307,58 @@ export function Today({
             ))}
           </fieldset>
         )}
-        {has('Schedule') && <Schedule />}
-        {groups.length > 0 && (
-          <select
-            className="input my-3"
-            value=""
-            aria-label="Prepare next meeting"
-            onChange={(e) => {
-              if (e.target.value) {
-                onClose();
-                onPrepare(e.target.value);
-              }
-            }}
-          >
-            <option value="">Prepare next meeting by group…</option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <SearchNotes onClose={onClose} />
-        {has('My overdue tasks') && <Commitments waiting={false} onClose={onClose} />}
-        {has('Waiting on others') && <Commitments waiting onClose={onClose} />}
-        {(has('Review queue') || has('Decisions') || has('Open questions')) && (
-          <ReadingList
-            groupId={null}
-            onClose={onClose}
-            showReview={has('Review queue')}
-            showDecisions={has('Decisions')}
-            showQuestions={has('Open questions')}
-          />
-        )}
-      </section>
-    </ModalShell>
+        {!visible.length && <p className="mn-help">Use Customize to choose what appears here.</p>}
+        <div className="today-grid">
+          {visible.some((x) => parts.slice(0, 3).includes(x)) && (
+            <div>
+              {has('Schedule') && <Schedule groups={groups} prepare={prepare} history={series} />}
+              {has('My overdue tasks') && <Commitments kind="mine" />}
+              {has('Waiting on others') && <Commitments kind="waiting" />}
+              <button className="mn-link my-4" onClick={() => onNav('actions')}>
+                Manage actions →
+              </button>
+            </div>
+          )}
+          <div>
+            {has('Review queue') && (
+              <>
+                <div className="flex items-baseline justify-between">
+                  <h3>Review inbox</h3>
+                  <button
+                    className="mn-link"
+                    onClick={() => onSearch({ facets: { status: 'awaiting_user' } })}
+                  >
+                    Check speakers →
+                  </button>
+                </div>
+                <p className="mn-help">Open a meeting to check names, terminology and decisions.</p>
+                <Commitments kind="unassigned" />
+              </>
+            )}
+            {(has('Review queue') ||
+              has('Decisions') ||
+              has('Open questions') ||
+              has('Schedule')) && (
+              <ReadingList
+                groupId={null}
+                onRows={setSeries}
+                onClose={() => {}}
+                showReview={has('Review queue')}
+                showDecisions={has('Decisions')}
+                showQuestions={has('Open questions')}
+              />
+            )}
+          </div>
+        </div>
+      </main>
+      {group && (
+        <GroupBrief
+          id={group.id}
+          name={group.name}
+          onOpen={(id) => requestNavigation({ kind: 'detail', id })}
+          onClose={() => prepare(null)}
+        />
+      )}
+    </div>
   );
 }

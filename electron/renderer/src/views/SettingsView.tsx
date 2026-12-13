@@ -160,7 +160,7 @@ export function SettingsView({ initialSection,
           </button>
         )}
       </AppHeader>
-      <div className="settings-view flex-1 min-h-0 flex flex-col max-w-2xl mx-auto w-full">
+      <div className="settings-view flex-1 min-h-0 flex flex-col mx-auto w-full">
       <SaveStatus saveStates={saveStates} loadError={loadError} onRetry={key => void update(key as keyof Settings, s[key as keyof Settings])} />
       <SetupHealth />
       <SettingsNavigation initialSection={initialSection}>

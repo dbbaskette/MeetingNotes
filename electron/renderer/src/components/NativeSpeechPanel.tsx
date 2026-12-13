@@ -45,21 +45,18 @@ export function NativeSpeechPanel({ language, onReady, engine = 'apple', onEngin
   };
   return <section className="space-y-3 text-sm" aria-label="Speech engine">
     <h3 className="font-semibold">Local transcription and speakers</h3>
-    <p className="text-xs text-ink-muted">{whisper ? 'WhisperKit' : 'Apple'} transcription and SpeakerKit run on this Mac. Prepare speech assets once; no account or token is needed. Existing meetings and saved names stay in your library.</p>
+    <p className="text-xs text-ink-muted">Transcription and speaker recognition run on this Mac. Summaries use the model configured in Settings.</p>
       {onEngineChange && <div className="space-y-1.5">
         <div className="text-xs font-semibold">Transcription engine</div>
         <SegmentedControl label="Transcription engine" size="md" className="max-w-full flex-wrap" value={engine} options={ENGINE_OPTIONS}
           disabled={changing || !!status?.busy} onChange={value => { if (value !== engine) void onEngineChange(value); }} />
         <p className="text-xs text-ink-muted">{whisper
-          ? 'Whisper large-v3-turbo as a Core ML model, run by the same helper. A one-time download of about 627 MB. Better with noisy rooms, accents, jargon and many more languages; it takes longer per meeting than Apple Speech.'
-          : 'Built into macOS. Nothing to download beyond Apple’s own language assets, and the fastest to set up and run.'}</p>
-        <p className="text-xs text-ink-muted">Applies to meetings processed from now on. Reprocess a meeting to transcribe it again with the selected engine; its previous transcript and notes are kept in history.</p>
+          ? 'WhisperKit supports more languages and noisy rooms. Allow about 627 MB for the download and several minutes for setup.'
+          : 'Apple Speech uses macOS language assets and offers the quickest setup.'}</p>
+        <p className="text-xs text-ink-muted">This choice applies to future processing. Existing meetings and saved names stay in your library.</p>
       </div>}
       <p className="text-xs text-ink-muted">Language: {language || 'not selected'} · {whisper ? 'WhisperKit model' : 'Apple assets'}: {transcriptionReady ? 'ready' : whisper ? 'not downloaded' : 'not ready'} · Speaker models: {status?.speakerReady ? 'ready' : 'not ready'}</p>
-      <p className="text-xs text-ink-muted">{whisper
-        ? 'Setup downloads and verifies the WhisperKit model (about 627 MB) and about 11 MB of speaker models, then optimizes the model for this Mac, which can take several minutes the first time. Meetings are never uploaded. Summaries still use your configured LLM.'
-        : 'Initial setup downloads Apple-managed language assets and about 11 MB of verified speaker models. Meetings are never uploaded. Summaries still use your configured LLM.'}</p>
-      <p className="text-xs text-ink-muted">Confirm voices in a new native meeting to build native profiles. Suggestions are similarities, not confidence percentages. Optional automatic matching is controlled in Processing settings; only your confirmations teach profiles.</p>
+      {!status?.speakerReady&&<p className="text-xs text-ink-muted">Setup also downloads about 11 MB of verified speaker models.</p>}
       <div className="flex items-center gap-3">
         <button disabled={changing || status?.busy || !status?.supported} onClick={() => void prepare()} className="px-3 py-2 rounded-lg bg-brand-solid text-white disabled:opacity-40">{whisper && transcriptionReady && status?.speakerReady ? 'Verify native speech' : 'Prepare native speech'}</button>
         {(changing || status?.busy) && <button className="underline" onClick={() => void api.nativeSpeech.cancel().catch(e => setError(String(e)))}>Cancel setup</button>}

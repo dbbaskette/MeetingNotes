@@ -16,12 +16,16 @@ function date(row: Reading) {
 export function ReadingList({
   groupId,
   onClose,
+  speakerId,
+  onRows,
   showReview = true,
   showDecisions = true,
   showQuestions = true,
 }: {
   groupId: string | null;
   onClose: () => void;
+  speakerId?: string;
+  onRows?: (rows: Reading[]) => void;
   showReview?: boolean;
   showDecisions?: boolean;
   showQuestions?: boolean;
@@ -38,7 +42,7 @@ export function ReadingList({
     setLoading(true);
     setProblem('');
     void api.journal
-      .recent(groupId, offset)
+      .recent(groupId, offset, speakerId)
       .then((page) => {
         if (!active) return;
         setMore(page.length === 25);
@@ -55,17 +59,25 @@ export function ReadingList({
     return () => {
       active = false;
     };
-  }, [groupId, offset]);
+  }, [groupId, offset, speakerId]);
+  useEffect(() => {
+    onRows?.(rows);
+  }, [onRows, rows]);
   const { questions, decisions } = recurring(rows);
   const pending = rows.filter((r) => !r.reviewed);
   const open = (m: Reading, quote?: string) => {
     onClose();
-    requestNavigation({ kind: 'detail', id: m.id, ...(quote ? { quote } : { target: 'review' as const }) });
+    requestNavigation({
+      kind: 'detail',
+      id: m.id,
+      ...(quote ? { quote } : { target: 'review' as const }),
+    });
   };
   const shown = decisions.filter((d) => filter === 'All' || d.entry.status === filter);
   const latest = rows[0],
     previous = rows[1];
-  const dates = latest && previous ? scheduleChanges(previous.milestones ?? [], latest.milestones ?? []) : [];
+  const dates =
+    latest && previous ? scheduleChanges(previous.milestones ?? [], latest.milestones ?? []) : [];
   const changes = decisions.filter(
     (d) =>
       (d.meeting === latest && !previous?.decisions.includes(d.entry.source)) ||
@@ -77,6 +89,27 @@ export function ReadingList({
   return (
     <div className="mn-readings">
       {problem && <p role="alert">{problem}</p>}
+      {speakerId && (
+        <>
+          <h3>Meetings · {rows.length}</h3>
+          {!rows.length && !loading && !problem && (
+            <p className="mn-help">No completed meetings linked to this speaker.</p>
+          )}
+          {rows.map((m) => (
+            <button
+              key={m.id}
+              className="mn-line mn-link w-full"
+              onClick={() => requestNavigation({ kind: 'detail', id: m.id })}
+            >
+              <time>{date(m)}</time>
+              <span>
+                {m.title}
+                <small>{m.groupName}</small>
+              </span>
+            </button>
+          ))}
+        </>
+      )}
       {groupId && latest && (
         <>
           <h3>Since your last meeting</h3>
@@ -89,7 +122,10 @@ export function ReadingList({
             dates.map((pair) => (
               <div className="mn-decision" key={pair.after}>
                 <strong>Changed date reference</strong>
-                <button className="mn-line mn-link w-full" onClick={() => open(previous, pair.before)}>
+                <button
+                  className="mn-line mn-link w-full"
+                  onClick={() => open(previous, pair.before)}
+                >
                   <time>{date(previous)}</time>
                   {pair.before}
                 </button>
@@ -189,8 +225,12 @@ export function ReadingList({
           Reading saved meetings…
         </p>
       )}
-      {more && (
-        <button className="btn-secondary my-3" disabled={loading} onClick={() => setOffset(offset + 25)}>
+      {more && (showReview || showDecisions || showQuestions || speakerId) && (
+        <button
+          className="btn-secondary my-3"
+          disabled={loading}
+          onClick={() => setOffset(offset + 25)}
+        >
           Load earlier meetings · {rows.length} shown
         </button>
       )}

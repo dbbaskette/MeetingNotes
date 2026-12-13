@@ -1,4 +1,4 @@
-import type { DraftKind } from '../../shared/meeting-insights.js';
+import { type DraftKind, sections, decisionList } from '../../shared/meeting-insights.js';
 import { BrowserWindow, type IpcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import type { SpeakersRepo } from '../storage/speakers-repo.js';
 import {registerJournalHandlers} from './journal-handlers.js';
 import type { MeetingRow } from '../storage/meetings-repo.js';
 import type { IpcServices } from './handlers.js';
-import { briefPrepSections, briefSection } from '../../shared/productivity.js';
+import { briefPrepSections } from '../../shared/productivity.js';
 import { meetingFolderPath } from '../storage/meeting-folder.js';
 import { isStage } from '../lib/stage-machine.js';
 import { stageEtaForMeeting } from './stage-eta-for-meeting.js';
@@ -124,9 +124,13 @@ export function registerGroupHandlers(ipc: IpcMain, s: IpcServices): void {
     const rows = s.groups.recentMeetings(id);
     const meetings = await Promise.all(rows.map(async row => {
       const notes = await s.artifactCache.readText(path.join(meetingFolderPath(s.libraryRoot, row.slug), 'summary.md'));
+      const summary = sections(notes ?? '');
+      const resolved = new Set(s.meetings.journal.resolved(row.id));
+      const decisions = decisionList(summary.decisions, s.meetings.journal.history(row.id));
       return { id: row.id, title: row.title, startedAt: row.startedAt, missingNotes: !notes,
-        decisions: briefSection(notes ?? '', 'Decisions'), questions: briefSection(notes ?? '', 'Open Questions'),
-        overview: briefSection(notes ?? '', 'Overview').join(' ').slice(0, 1500),
+        decisions: decisions.filter(d=>d.status!=='Superseded').map(d=>d.text),
+        questions: summary.questions.filter(q=>!resolved.has(q)),
+        overview: summary.overview.slice(0, 1500),
         prep: briefPrepSections(notes ?? '') };
     }));
     const actions = s.actionItems.live({ owner: 'all', groupId: id }, { id: null, name: null });

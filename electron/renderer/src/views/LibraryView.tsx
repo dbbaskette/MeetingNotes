@@ -17,7 +17,7 @@ import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { useMeetingsStore } from '../store/meetings';
 import { RecordButton } from '../components/RecordButton';
-import {Today} from '../components/Today';
+import type { SearchSeed } from '../components/SearchPalette';
 import { GroupBrief } from '../components/GroupBrief';
 import { MoveToGroupDialog } from '../components/MoveToGroupDialog';
 import { LiveRecordingRow } from '../components/LiveRecordingRow';
@@ -77,7 +77,7 @@ interface Props {
   /** Opens the global ⌘K search palette. Surfaced as a hint inside this
    *  view's own inline search box so users discover the faster overlay
    *  instead of assuming this box is the only way to search. */
-  onOpenSearch: () => void;
+  onOpenSearch: (seed?: SearchSeed) => void;
   /** Recording state is owned by App (so it survives view navigation).
    *  LibraryView just reads + notifies on start/stop. */
   liveRecording: LiveRecording | null;
@@ -99,7 +99,6 @@ export function LibraryView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const showTools = !wide || filtersOpen;
   const [facets,setFacets]=useState<SearchFacets>({});
-  const [today,setToday]=useState(false);
   const [prepareGroupId, setPrepareGroupId] = useState<string | null>(null);
   const searchClientId=useRef(`library-${crypto.randomUUID()}`),searchRequestId=useRef(0);
   const [searchCompletion,setSearchCompletion]=useState<string|null>(null);
@@ -300,12 +299,12 @@ export function LibraryView({
         />
   );
   const searchField = <LibrarySearchField compact={wide} isSearching={isSearching} searchPending={searchPending}
-    groupId={groupId} scopeName={scopeName} query={query} setQuery={setQuery} onOpenSearch={onOpenSearch} />;
+    groupId={groupId} scopeName={scopeName} query={query} setQuery={setQuery} onOpenSearch={()=>onOpenSearch({query,facets})} />;
   const filtered = libFilter !== 'all' || Object.keys(facets).length > 0;
   return (
     <div className={wide ? 'library-browser relative h-full' : 'app-view relative h-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col'}>
       {wide ? (
-        <LibrarySidebar onToday={()=>setToday(true)} screen={screen} groupId={groupId} groups={groups} record={record} onNav={onNav}
+        <LibrarySidebar onOpenSearch={()=>onOpenSearch()} screen={screen} groupId={groupId} groups={groups} record={record} onNav={onNav}
           changeGroup={id=>{changeGroup(id);if(screen!=='library')onNav('library');}}
           onCreate={()=>{setGroupError(null);setGroupDialog('create');}}
           onTrash={trash.length ? ()=>{
@@ -318,7 +317,7 @@ export function LibraryView({
           }:undefined}/>
       ) : (
         <AppHeader active="library" onNav={onNav} navKey={active ? 'shown' : 'hidden'}>
-          <button className="btn-secondary" onClick={()=>setToday(true)}>Today</button><div className="flex-1" />{record}
+          <div className="flex-1" />{record}
         </AppHeader>
       )}
       <div className={wide ? 'browser-main flex flex-col min-w-0 min-h-0' : 'contents'}>
@@ -518,7 +517,6 @@ export function LibraryView({
           libraryChanged({ ids: moveSelection.ids });
           void invalidate();
         }} />}
-      {today&&<Today groups={groups} onPrepare={setPrepareGroupId} onClose={()=>setToday(false)}/>}
       {prepareGroupId && <GroupBrief id={prepareGroupId} name={groups.find(group => group.id === prepareGroupId)?.name ?? 'this group'} onClose={() => setPrepareGroupId(null)} onOpen={id => onOpen(id, {})}
         onRecord={liveRecording ? undefined : () => {
           // Scope the Library to the group so the Record picker saves there, then open it.

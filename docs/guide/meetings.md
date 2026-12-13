@@ -1,14 +1,26 @@
 # Working with meetings
 
-Speaker review, notes and action items, the Actions and Weekly views, and search and playback. The app has four top-level views: **Library**, **Actions**, **Weekly** and **Settings**. A meeting page has four tabs, **Notes**, **Transcript**, **Actions** and **My notes**.
+Use the sidebar or top navigation to switch between **Library**, **Today**, **Actions**, **People**, **Collections**, **Weekly** and **Settings**. A meeting page has four tabs, **Notes**, **Transcript**, **Actions** and **My notes**.
 
 Open a meeting from the Library and choose **My notes** to jot down a reminder while processing runs. Click **Save notes** to keep it with that meeting. You can return to edit it after processing finishes. Regenerating the summary preserves your personal notes.
 
 ## Today and meeting preparation
 
-Choose **Today** in the Library to check your current and next calendar events if calendar-aware recording is enabled, open a group preparation brief, review overdue assignments and see work assigned to others. **Customize** remembers which sections you show. Choose yourself in Settings for ownership filters.
+Choose **Today** to check your current and next calendar events if calendar-aware recording is enabled, open a group preparation brief, review overdue assignments and see work assigned to others. **Customize** remembers which sections you show. Choose yourself in Settings for ownership filters.
+
+When the event title matches one group name or a recent meeting in one group, Today previews the last discussion, a task and a question when available. Matching ignores case and extra spaces. Ambiguous names stay unlinked. Use **Prepare a group meeting** to choose a different group.
+
+The review inbox links to meetings waiting for speaker names, tasks without an owner and saved meetings awaiting review. Open a meeting to check assignments, terms and decisions. Mark it reviewed when finished.
 
 Open **Prepare next meeting** for a group to compare decisions, see repeated open questions and check unfinished tasks. The decision log and questions start with 25 completed meetings. Load earlier meetings to extend the history. Matching question wording is grouped after punctuation and case normalization. Open the source to jump to an exact recorded quotation when available. A paraphrase opens the saved notes.
+
+## People and smart collections
+
+Choose **People** and select a speaker to see completed meetings, decisions and unresolved questions from those meetings. The commitments list uses the linked speaker identity. A name typed without a speaker link may appear in Actions only. **Search or ask** limits results to meetings with that speaker. Answers can include what other people said in those meetings.
+
+Choose **Collections** to find recordings by source or status, or select **New collection**. Enter a project or topic, optionally choose filters such as dates and speaker, name it and choose **Save collection**. Opening a collection runs the search again. **Edit** opens the saved query and filters. Choose **Update collection** to keep changes. Deleting a collection keeps its meetings. Saved filters from earlier versions appear here automatically.
+
+**Actions** offers one-click filters for overdue items, the next seven days and work without dates. If nothing matches, use the link to reset the filters. In **Settings**, type a feature name to search across categories or choose a section to clear the search.
 
 ## Reading a meeting
 
@@ -26,7 +38,7 @@ Choose **Review** to check uncertain speakers, dictionary matches, and assignmen
 
 **Follow-up** drafts an executive recap, attendee email, Slack or Teams update, decisions and commitments, or next meeting agenda. It uses saved meeting content locally. Edit, choose **Preview**, then **Approve and copy**. Nothing is sent. Each edited format saves separately on this Mac. Check the save status before leaving. A saved draft survives switching meetings and is included in local library backups. If the meeting changes, use **Reset draft** to replace your edits with a fresh version.
 
-In **My notes**, insert a timestamp while listening and use it to jump back. Select a passage or position the cursor on a line, choose **Make task from selection** and review the text before creating a shared action. Use **Today → Search my private notes** for local, opt-in search of saved personal notes. Personal notes and bookmarks are excluded from AI and shared exports. They are stored in the local library database and included in library backups.
+In **My notes**, insert a timestamp while listening and use it to jump back. Select a passage or position the cursor on a line, choose **Make task from selection** and review the text before creating a shared action. Use **Today → Search my notes** or **⌘K → My notes** for local, opt-in search of saved personal notes. Personal notes and bookmarks are excluded from AI and shared exports. They are stored in the local library database and included in library backups.
 
 ## The speaker-ID gate
 

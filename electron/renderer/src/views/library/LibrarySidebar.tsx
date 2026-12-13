@@ -9,7 +9,7 @@ export function LibrarySidebar({
   groups,
   record,
   changeGroup,
-  onToday,
+  onOpenSearch,
   onCreate,
   onTrash,
   onNav,
@@ -19,7 +19,7 @@ export function LibrarySidebar({
   groups: readonly { id: string; name: string }[];
   record: ReactNode;
   changeGroup: (id: string | null | undefined) => void;
-  onToday:()=>void;
+  onOpenSearch: () => void;
   onCreate: () => void;
   onTrash?: () => void;
   onNav: (screen: NavTarget) => void;
@@ -39,12 +39,53 @@ export function LibrarySidebar({
           <Icon name="library" />
           Library
         </button>
-        <button onClick={onToday}><svg width="16" height="16" fill="none" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="10" cy="10" r="4"/><path d="M10 1v3m0 12v3M1 10h3m12 0h3M4 4l2 2m8 8 2 2M4 16l2-2m8-8 2-2"/></svg>Today</button>
-        <button aria-current={screen === 'actions' ? 'page' : undefined} onClick={() => onNav('actions')}>
+        <button onClick={onOpenSearch}>
+          <Icon name="search" />
+          Search <kbd>⌘K</kbd>
+        </button>
+        <button
+          aria-current={screen === 'today' ? 'page' : undefined}
+          onClick={() => onNav('today')}
+        >
+          <svg
+            width="16"
+            height="16"
+            fill="none"
+            viewBox="0 0 20 20"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="10" r="4" />
+            <path d="M10 1v3m0 12v3M1 10h3m12 0h3M4 4l2 2m8 8 2 2M4 16l2-2m8-8 2-2" />
+          </svg>
+          Today
+        </button>
+        <button
+          aria-current={screen === 'actions' ? 'page' : undefined}
+          onClick={() => onNav('actions')}
+        >
           <Icon name="tasks" />
           Actions
         </button>
-        <button aria-current={screen === 'weekly' ? 'page' : undefined} onClick={() => onNav('weekly')}>
+        <button
+          aria-current={screen === 'people' ? 'page' : undefined}
+          onClick={() => onNav('people')}
+        >
+          <Icon name="user" />
+          People
+        </button>
+        <button
+          aria-current={screen === 'collections' ? 'page' : undefined}
+          onClick={() => onNav('collections')}
+        >
+          <Icon name="collections" />
+          Collections
+        </button>
+        <button
+          aria-current={screen === 'weekly' ? 'page' : undefined}
+          onClick={() => onNav('weekly')}
+        >
           <Icon name="calendar" />
           Weekly
         </button>
@@ -80,7 +121,10 @@ export function LibrarySidebar({
             Recently deleted
           </button>
         )}
-        <button aria-current={screen === 'settings' ? 'page' : undefined} onClick={() => onNav('settings')}>
+        <button
+          aria-current={screen === 'settings' ? 'page' : undefined}
+          onClick={() => onNav('settings')}
+        >
           <Icon name="sliders" />
           Settings
         </button>

@@ -14,6 +14,8 @@ import { api } from '../ipc/client';
 import { useDialogSurface } from '../lib/dialog-surface';
 import { shortcutMod } from '../lib/shortcut';
 import { paletteSearchView } from '../lib/palette-search';
+import { TABS, type NavTarget } from './AppNav';
+import { requestNavigation } from '../lib/deep-link';
 import { AskAnswer } from './AskAnswer';
 
 export interface PaletteTarget {
@@ -27,27 +29,47 @@ export interface PaletteTarget {
   seekSeconds?: number;
 }
 
+export interface SearchSeed {
+  query?: string;
+  facets?: SearchFacets;
+  privateNotes?: boolean;
+  configure?: boolean;
+  savedId?: string;
+}
+
 interface SearchResult {
   meetingId: string;
   title: string;
   groupName?: string | null;
-  source: 'title' | 'summary' | 'transcript';
+  source: 'title' | 'summary' | 'transcript' | 'private';
   snippet: string;
   seconds?: number;
 }
 
 export function SearchPalette({
-  open, onClose, onOpenMeeting,
+  open,
+  onClose,
+  onOpenMeeting,
+  seed,
+  onNav,
 }: {
+  seed: SearchSeed;
+  onNav: (target: NavTarget) => void;
   open: boolean;
   onClose: () => void;
   onOpenMeeting: (t: PaletteTarget) => void;
 }): React.JSX.Element | null {
-  const [facets,setFacets]=useState<SearchFacets>({});
-  const clientId=useRef(`palette-${crypto.randomUUID()}`),requestId=useRef(0);
-  const [completion,setCompletion]=useState<string|null>(null);
-  const [q, setQ] = useState('');
-  const [response, setResponse] = useState<{ query: string; facets: SearchFacets; hits: SearchResult[] } | null>(null);
+  const [facets, setFacets] = useState<SearchFacets>(seed.facets ?? {});
+  const [personal, setPersonal] = useState(!!seed.privateNotes);
+  const [clientId] = useState(() => `palette-${crypto.randomUUID()}`);
+  const requestId = useRef(0);
+  const [completion, setCompletion] = useState<string | null>(null);
+  const [q, setQ] = useState(seed.query ?? '');
+  const [response, setResponse] = useState<{
+    query: string;
+    facets: SearchFacets;
+    hits: SearchResult[];
+  } | null>(null);
   const results = response?.query === q && response.facets === facets ? response.hits : [];
   const [selected, setSelected] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -55,17 +77,18 @@ export function SearchPalette({
   const [retryToken, setRetryToken] = useState(0);
   // The question being answered, when the palette is in Ask mode.
   const [asking, setAsking] = useState<string | null>(null);
-  const canAsk = q.trim().length >= 3;
-  const ask = (): void => { if (canAsk) setAsking(q.trim()); };
+  const canAsk = !personal && q.trim().length >= 3;
+  const ask = (): void => {
+    if (canAsk) setAsking(q.trim());
+  };
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogSurface(dialogRef, { active: open, onClose });
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // Reset state when the palette opens. Focus the input on the next
+  // Focus the input on the next
   // frame so the focus trap doesn't fight the browser's default.
   useEffect(() => {
     if (!open) return;
-    setQ(''); setResponse(null); setSelected(0); setError(null); setAsking(null);
     const t = window.setTimeout(() => inputRef.current?.focus(), 0);
     return () => window.clearTimeout(t);
   }, [open]);
@@ -75,15 +98,48 @@ export function SearchPalette({
   useEffect(() => {
     if (!open) return;
     setCompletion(null);
-    if (q.trim().length < 2 && Object.keys(facets).length === 0) { setResponse(null); setError(null); setLoading(false); return; }
-    let cancelled = false, dispatched=false;
-    const id=++requestId.current;
+    if (q.trim().length < 2 && Object.keys(facets).length === 0) {
+      setResponse(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false,
+      dispatched = false;
+    const id = ++requestId.current;
     setLoading(true);
     const t = window.setTimeout(async () => {
       try {
-        dispatched=true;
-        const r = await api.search.run(q,20,undefined,{clientId:clientId.current,requestId:id,facets});
-        if (!cancelled) { setResponse({ query: q, facets, hits: r.hits }); setSelected(0); setError(r.status==='failed'?r.message??'Search failed':null); setCompletion(r.status==='complete'?null:r.message??r.status); }
+        if (personal) {
+          const hits = await api.journal.personal(q);
+          if (!cancelled) {
+            setResponse({
+              query: q,
+              facets,
+              hits: hits.map((hit) => ({
+                meetingId: hit.id,
+                title: hit.title,
+                snippet: hit.snippet,
+                source: 'private',
+              })),
+            });
+            setSelected(0);
+            setError(null);
+          }
+          return;
+        }
+        dispatched = true;
+        const r = await api.search.run(q, 20, undefined, {
+          clientId,
+          requestId: id,
+          facets,
+        });
+        if (!cancelled) {
+          setResponse({ query: q, facets, hits: r.hits });
+          setSelected(0);
+          setError(r.status === 'failed' ? (r.message ?? 'Search failed') : null);
+          setCompletion(r.status === 'complete' ? null : (r.message ?? r.status));
+        }
       } catch (caught) {
         if (!cancelled) {
           setResponse(null);
@@ -93,11 +149,19 @@ export function SearchPalette({
         if (!cancelled) setLoading(false);
       }
     }, 150);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ref is a request counter; cleanup must read its latest value
-    return () => { cancelled = true; window.clearTimeout(t); if(dispatched)void api.search.cancel(clientId.current,id); };
-  }, [q, open, retryToken, facets]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+      if (dispatched) void api.search.cancel(clientId, id);
+    };
+  }, [q, open, retryToken, facets, personal, clientId]);
 
   function openResult(r: SearchResult, withTimestamp: boolean): void {
+    if (r.source === 'private') {
+      onClose();
+      requestNavigation({ kind: 'detail', id: r.meetingId, target: 'personal' });
+      return;
+    }
     onOpenMeeting({
       meetingId: r.meetingId,
       title: r.title,
@@ -107,15 +171,27 @@ export function SearchPalette({
   }
 
   function onKey(e: React.KeyboardEvent<HTMLDivElement>): void {
-    if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+    if (e.target !== inputRef.current) return;
     // Shift+Enter asks the question; plain Enter still opens a result.
-    if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); ask(); return; }
+    if (e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      ask();
+      return;
+    }
     if (asking !== null) return;
-    if((e.target as HTMLElement).closest('[data-search-filters]'))return;
     if (results.length === 0) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); setSelected((s) => Math.min(s + 1, results.length - 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setSelected((s) => Math.max(s - 1, 0)); }
-    else if (e.key === 'Enter') {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSelected((s) => Math.min(s + 1, results.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSelected((s) => Math.max(s - 1, 0));
+    } else if (e.key === 'Enter') {
       e.preventDefault();
       const r = results[selected];
       if (r) openResult(r, e.metaKey || e.ctrlKey);
@@ -126,68 +202,205 @@ export function SearchPalette({
 
   return createPortal(
     <div
-      ref={dialogRef} role="dialog" aria-modal="true" aria-label="Search meetings" tabIndex={-1}
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search meetings"
+      tabIndex={-1}
       onClick={onClose}
-      className="fixed inset-0 z-[1050] bg-black/30 flex items-start justify-center pt-24 px-4"
+      className="fixed inset-0 z-[1050] bg-black/30 flex items-start justify-center pt-[8vh] px-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         onKeyDown={onKey}
-        className="material-dialog w-full max-w-2xl bg-surface rounded-xl shadow-pop border border-surface-border overflow-hidden"
+        className="material-dialog w-full max-w-2xl bg-surface rounded-xl shadow-pop border border-surface-border max-h-[84vh] overflow-y-auto"
       >
         <div className="px-4 py-3 border-b border-surface-border flex items-center gap-3">
-          <svg viewBox="0 0 24 24" className="w-4 h-4 text-ink-muted shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
+          <svg
+            viewBox="0 0 24 24"
+            className="w-4 h-4 text-ink-muted shrink-0"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m21 21-4.3-4.3" />
           </svg>
           <input
             ref={inputRef}
-            role="combobox" aria-expanded={true} aria-controls="meeting-search-results" aria-activedescendant={results[selected] ? `meeting-search-result-${selected}` : undefined}
-            maxLength={500}
+            role="combobox"
+            aria-expanded={true}
+            aria-controls="meeting-search-results"
+            aria-activedescendant={
+              results[selected] ? `meeting-search-result-${selected}` : undefined
+            }
+            aria-label={personal ? 'Search my private notes' : 'Search or ask my library'}
+            maxLength={personal ? 200 : 500}
             value={q}
-            onChange={(e) => { setQ(e.target.value); setAsking(null); }}
-            placeholder="Search or ask across all meetings…"
+            onChange={(e) => {
+              setQ(e.target.value);
+              setAsking(null);
+            }}
+            placeholder={
+              personal
+                ? 'Find a private reminder…'
+                : Object.keys(facets).length
+                  ? 'Search or ask within these filters…'
+                  : 'Search or ask across all meetings…'
+            }
             className="flex-1 bg-transparent text-sm focus:outline-none"
           />
           {loading && asking === null && (
             <span className="text-[11px] text-ink-muted italic">Searching…</span>
           )}
-          <button type="button" disabled={!canAsk || asking !== null} onClick={ask}
-            title="Answer this question from your meetings (Shift+Enter)"
-            className="shrink-0 rounded-md bg-brand-solid px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40">
-            Ask
-          </button>
+          {!personal && (
+            <button
+              type="button"
+              disabled={!canAsk || asking !== null}
+              onClick={ask}
+              title="Answer this question from your meetings (Shift+Enter)"
+              className="shrink-0 rounded-md bg-brand-solid px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40"
+            >
+              Ask
+            </button>
+          )}
           <kbd className="text-[10px] font-mono tracking-wider uppercase text-ink-muted/80 bg-surface-sunken border border-surface-border rounded px-1.5 py-0.5">
             Esc
           </kbd>
         </div>
-        <div className="px-4 py-2"><SearchFilters facets={facets} onChange={setFacets} query={q} onQuery={setQ}/>{completion&&<p role="status" className="text-xs text-status-warnText">{completion}</p>}</div>
+        {asking === null && (
+          <div className="px-4 pt-3">
+            <div className="scope-switch" role="group" aria-label="Search in">
+              {(['all', 'summary', 'transcript', 'private'] as const).map((value) => (
+                <button
+                  key={value}
+                  aria-pressed={
+                    personal ? value === 'private' : value === (facets.content ?? 'all')
+                  }
+                  onClick={() => {
+                    const next = { ...facets };
+                    if (value === 'private' || personal) {
+                      setQ('');
+                      setResponse(null);
+                      setError(null);
+                    }
+                    setPersonal(value === 'private');
+                    if (value === 'transcript' || value === 'summary') next.content = value;
+                    else delete next.content;
+                    setFacets(value === 'private' ? {} : next);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  {
+                    {
+                      all: 'All content',
+                      summary: 'Meeting notes',
+                      transcript: 'Transcript',
+                      private: 'My notes',
+                    }[value]
+                  }
+                </button>
+              ))}
+            </div>
+            {personal ? (
+              <p className="mn-help my-3">
+                Private search on this Mac. My notes stay out of Ask and shared results.
+              </p>
+            ) : (
+              <SearchFilters
+                facets={facets}
+                onChange={setFacets}
+                query={q}
+                onQuery={setQ}
+                configure={seed.configure}
+                savedId={seed.savedId}
+              />
+            )}
+            {completion && (
+              <p role="status" className="text-xs text-status-warnText">
+                {completion}
+              </p>
+            )}
+            {!personal && !q && !Object.keys(facets).length && (
+              <nav className="palette-links" aria-label="Go to">
+                {TABS.map((t) => (
+                  <button
+                    key={t.target}
+                    onClick={() => {
+                      onClose();
+                      onNav(t.target);
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </nav>
+            )}
+          </div>
+        )}
         {/* Ask honours the same filters as the results list (#254). */}
-        {asking !== null && <AskAnswer question={asking} {...(Object.keys(facets).length ? { scope: { facets } } : {})} onBack={() => { setAsking(null); inputRef.current?.focus(); }}
-          onOpen={(source) => { onOpenMeeting({ meetingId: source.meetingId, title: source.title, ...(source.startS !== null ? { seekSeconds: source.startS } : {}) }); onClose(); }} />}
+        {asking !== null && (
+          <AskAnswer
+            question={asking}
+            {...(Object.keys(facets).length ? { scope: { facets } } : {})}
+            onBack={() => {
+              setAsking(null);
+              inputRef.current?.focus();
+            }}
+            onOpen={(source) => {
+              onOpenMeeting({
+                meetingId: source.meetingId,
+                title: source.title,
+                ...(source.startS !== null ? { seekSeconds: source.startS } : {}),
+              });
+              onClose();
+            }}
+          />
+        )}
         {/* Announce result counts: the listbox updates silently for screen readers. */}
         <p role="status" aria-live="polite" className="sr-only">
-          {asking !== null || !q.trim() ? '' : loading ? 'Searching…' : error ? 'Search failed.' : `${results.length} ${results.length === 1 ? 'meeting' : 'meetings'} found.`}
+          {asking !== null || !q.trim()
+            ? ''
+            : loading
+              ? 'Searching…'
+              : error
+                ? 'Search failed.'
+                : `${results.length} ${results.length === 1 ? 'meeting' : 'meetings'} found.`}
         </p>
-        <div id="meeting-search-results" role="listbox" aria-label="Matching meetings" hidden={asking !== null} className="max-h-[60vh] overflow-y-auto">
+        <div
+          id="meeting-search-results"
+          role="listbox"
+          aria-label="Matching meetings"
+          hidden={asking !== null}
+          className="max-h-[60vh] overflow-y-auto"
+        >
           {(() => {
-            const view = paletteSearchView({ query: q || (Object.keys(facets).length ? 'filtered meetings' : ''), loading, error, results });
+            const view = paletteSearchView({
+              query: q || (Object.keys(facets).length ? 'filtered meetings' : ''),
+              loading,
+              error,
+              results,
+            });
             if (view.kind === 'hint') {
               return (
                 <div className="px-4 py-6 text-xs text-ink-muted">
-                  Type at least 2 characters to search titles, summaries, and
-                  transcripts. <kbd className="font-mono">Enter</kbd> opens;
-                  {' '}<kbd className="font-mono">{shortcutMod()}+Enter</kbd> jumps to the
-                  matched timestamp. Or type a question and press
-                  {' '}<kbd className="font-mono">Shift+Enter</kbd> to get an answer drawn
-                  from your meetings (only the filtered ones when filters are set).
+                  {personal ? (
+                    'Enter at least two characters to search your saved notes.'
+                  ) : (
+                    <>
+                      Enter opens a meeting. {shortcutMod()}+Enter plays a timestamp. Shift+Enter
+                      asks a question with sources.
+                    </>
+                  )}
                 </div>
               );
             }
             if (view.kind === 'error') {
               return (
                 <div role="alert" className="px-4 py-6 text-sm text-ink-muted">
-                  Couldn&apos;t search: <span className="text-ink">{view.message}</span>
-                  {' '}
+                  Couldn&apos;t search: <span className="text-ink">{view.message}</span>{' '}
                   <button
                     type="button"
                     className="font-semibold text-brand-indigo underline"
@@ -201,8 +414,18 @@ export function SearchPalette({
             if (view.kind === 'empty') {
               return (
                 <div className="px-4 py-6 text-sm text-ink-muted italic">
-                  {completion?'Search incomplete; no matches found so far for ':'No matches for '}<span className="text-ink font-semibold">“{view.query}”</span>.
-                  {completion&&<button onClick={()=>setRetryToken(token=>token+1)} className="ml-2 underline">Retry</button>}
+                  {completion
+                    ? 'Search incomplete; no matches found so far for '
+                    : 'No matches for '}
+                  <span className="text-ink font-semibold">“{view.query}”</span>.
+                  {completion && (
+                    <button
+                      onClick={() => setRetryToken((token) => token + 1)}
+                      className="ml-2 underline"
+                    >
+                      Retry
+                    </button>
+                  )}
                 </div>
               );
             }
@@ -227,7 +450,12 @@ export function SearchPalette({
 }
 
 function ResultRow({
-  result, query, active, onHover, onClick, id,
+  result,
+  query,
+  active,
+  onHover,
+  onClick,
+  id,
 }: {
   id: string;
   result: SearchResult;
@@ -238,21 +466,35 @@ function ResultRow({
 }): React.JSX.Element {
   const highlighted = useMemo(() => highlight(result.snippet, query), [result.snippet, query]);
   const rowRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (active) rowRef.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  useEffect(() => {
+    if (active) rowRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
   return (
     <div
-      ref={rowRef} id={id} role="option" aria-selected={active}
+      ref={rowRef}
+      id={id}
+      role="option"
+      aria-selected={active}
       // Scrolling the list under a resting cursor also fires mousemove (with
       // zero movement); only a real pointer move may take the selection from
       // the arrow keys (#298).
-      onMouseMove={(event) => { if (event.movementX !== 0 || event.movementY !== 0) onHover(); }}
+      onMouseMove={(event) => {
+        if (event.movementX !== 0 || event.movementY !== 0) onHover();
+      }}
       onClick={onClick}
       className={`px-4 py-3 cursor-pointer border-b border-surface-border/50 last:border-0
         ${active ? 'bg-brand-indigo/5' : 'hover:bg-surface-sunken'}`}
     >
       <div className="flex items-center gap-2 text-xs text-ink-muted">
         <span className="font-semibold">{result.title}</span>
-        {result.groupName && <span className="truncate max-w-36 text-[10px] text-brand-indigo" title={result.groupName}>in {result.groupName}</span>}
+        {result.groupName && (
+          <span
+            className="truncate max-w-36 text-[10px] text-brand-indigo"
+            title={result.groupName}
+          >
+            in {result.groupName}
+          </span>
+        )}
         <span className="opacity-60">·</span>
         <span className="font-mono text-[10px] tracking-wider uppercase">{result.source}</span>
         {result.seconds !== undefined && (
@@ -281,7 +523,10 @@ function highlight(snippet: string, query: string): React.ReactNode[] {
   let cursor = 0;
   while (cursor < snippet.length) {
     const idx = lower.indexOf(q, cursor);
-    if (idx < 0) { out.push(snippet.slice(cursor)); break; }
+    if (idx < 0) {
+      out.push(snippet.slice(cursor));
+      break;
+    }
     if (idx > cursor) out.push(snippet.slice(cursor, idx));
     out.push(
       <mark key={idx} className="bg-status-warnBg text-ink rounded px-0.5">
@@ -295,6 +540,8 @@ function highlight(snippet: string, query: string): React.ReactNode[] {
 
 function fmtSnippetTimestamp(seconds: number): string {
   const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60).toString().padStart(2, '0');
+  const s = Math.floor(seconds % 60)
+    .toString()
+    .padStart(2, '0');
   return `${m}:${s}`;
 }

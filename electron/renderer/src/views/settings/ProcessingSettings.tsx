@@ -26,14 +26,19 @@ export function TranscriptionEngineSettings({ s, setS, update }: {
 
 export function SpeakerMatchingSettings({ s, update }: { s: Settings; update: UpdateSetting }): React.JSX.Element {
   return (
-        <label className="flex items-start gap-3 text-sm">
-          <input type="checkbox" checked={s.autoMatchSpeakers ?? false}
-            onChange={e => void update('autoMatchSpeakers', e.target.checked)} />
-          <span>Automatically match known voices
-            <span className="block text-xs text-ink-muted mt-1">Off by default. Applies on the next identification run, not to existing assignments. Requires similarity ≥ {SPEAKER_AUTO_MATCH.similarity}, a {SPEAKER_AUTO_MATCH.margin} lead over the next candidate, and {SPEAKER_AUTO_MATCH.cleanDurationS}s of non-overlapping speech across {SPEAKER_AUTO_MATCH.cleanTurns} turns. Short, ambiguous or duplicate matches stay in review. A clear best guess with similarity ≥ {SPEAKER_AUTO_MATCH.suggestSimilarity} is offered for one-click confirmation instead.</span>
-            <span className="block text-xs text-ink-muted mt-1">Experimental heuristics, not confidence percentages. Automatic names are labeled and remain editable. Only your confirmations teach voiceprints.</span>
-          </span>
-        </label>
+    <div className="text-sm">
+      <label className="flex items-start gap-3">
+        <input type="checkbox" checked={s.autoMatchSpeakers ?? false}
+          onChange={e => void update('autoMatchSpeakers', e.target.checked)} />
+        <span>Automatically match known voices
+          <span className="block text-xs text-ink-muted mt-1">Applies on the next identification run. Uncertain matches stay in review. You can edit automatic names. Only your confirmations teach voiceprints.</span>
+        </span>
+      </label>
+      <details className="ml-7 mt-2 text-xs text-ink-muted">
+        <summary className="cursor-pointer text-brand-indigo">How matching works</summary>
+        <p className="mt-2">These experimental scores measure similarity. An automatic match requires at least {SPEAKER_AUTO_MATCH.similarity}, a lead of {SPEAKER_AUTO_MATCH.margin} over the next candidate and {SPEAKER_AUTO_MATCH.cleanDurationS}s of clear speech across {SPEAKER_AUTO_MATCH.cleanTurns} turns. A clear lead with similarity of at least {SPEAKER_AUTO_MATCH.suggestSimilarity} can appear as a suggestion for you to confirm.</p>
+      </details>
+    </div>
   );
 }
 

@@ -18,10 +18,10 @@ export function registerJournalHandlers(ipc: IpcMain, s: IpcServices) {
   ipc.handle(IPC_CHANNELS.journalPrivate, (_, query: string) => s.meetings.journal.searchPrivate(query));
   ipc.handle(
     IPC_CHANNELS.journalRecent,
-    async (_, group: string | null, offset: number): Promise<Reading[]> => {
+    async (_, group: string | null, offset: number, speakerId: string | null): Promise<Reading[]> => {
       const journal = s.meetings.journal;
       return Promise.all(
-        journal.recent(group, offset).map(async ({ slug, reviewed, startedAt, ...row }) => {
+        journal.recent(group, offset, speakerId).map(async ({ slug, reviewed, startedAt, ...row }) => {
           const md = await s.artifactCache.readText(
             path.join(meetingFolderPath(s.libraryRoot, slug), 'summary.md'),
           );

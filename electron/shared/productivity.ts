@@ -4,6 +4,8 @@ export const ActionFilterSchema = z.object({
   groupId: z.string().max(200).optional(),
   /** Only meetings in no group. Takes precedence over `groupId`. */
   ungrouped: z.boolean().optional(),
+  speakerId: z.string().min(1).max(200).optional(),
+  unassigned: z.boolean().optional(),
   waiting: z.boolean().optional(),
   due: z.enum(['all', 'overdue', 'soon', 'undated']).default('all'),
   offset: z.number().int().min(0).max(1_000_000).default(0),
