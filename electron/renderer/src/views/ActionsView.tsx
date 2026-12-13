@@ -83,10 +83,12 @@ export function ActionsView({ onNav, onOpen, initialGroupId }: {
   const today = localDate();
   const groupValue = filter.ungrouped ? UNGROUPED : filter.groupId ?? '';
   return <div className={APP_SHELL_CLASS}>
-    <AppHeader active="actions" onNav={onNav} className="mb-5" />
-    <div className="shrink-0 py-4 border-b border-surface-border space-y-3">
-      <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Actions</h2><button type="button" className="btn-secondary" onClick={reload} disabled={refreshing}>Refresh</button></div>
-      <p className="text-xs text-ink-muted">Current open actions across all meeting dates. Saved weekly reports remain unchanged.</p>
+    <AppHeader active="actions" onNav={onNav} className="mb-3" />
+    <div className="action-controls shrink-0 pb-3 border-b border-surface-border">
+      <div className="desk-title"><div><h2>Actions</h2>
+        <p className="mn-help" role="status">{data?data.total+' open action'+(data.total===1?'':'s'):'Across all meeting dates'}</p></div>
+        <button type="button" className="btn-secondary" onClick={reload} disabled={refreshing}>Refresh</button>
+      </div>
       <div className="flex flex-wrap gap-3 text-sm">
         <label>Owner <select className="input !w-auto" value={filter.owner} onChange={event => change({ owner: event.target.value })}>
           <option value="mine">My actions</option><option value="all">Everyone</option>
@@ -97,9 +99,12 @@ export function ActionsView({ onNav, onOpen, initialGroupId }: {
           onChange={event => change(event.target.value === UNGROUPED ? { groupId: undefined, ungrouped: true } : { groupId: event.target.value || undefined, ungrouped: undefined })}>
           <option value="">All groups</option><option value={UNGROUPED}>Ungrouped</option>{groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
         </select></label>
-        <label>Due <select className="input !w-auto" value={filter.due} onChange={event => change({ due: event.target.value as ActionFilter['due'] })}>
-          <option value="all">Any date</option><option value="overdue">Overdue</option><option value="soon">Next 7 days</option><option value="undated">No due date</option>
-        </select></label>
+        <div role="group" aria-label="Due date" className="scope-switch">
+          {(['all','overdue','soon','undated'] as const).map(due=>
+            <button key={due} aria-pressed={filter.due===due} onClick={()=>change({due})}>
+              {{all:'Any date',overdue:'Overdue',soon:'Next 7 days',undated:'No due date'}[due]}
+            </button>)}
+        </div>
       </div>
     </div>
     <div className="flex-1 min-h-0 overflow-y-auto py-4 space-y-3" aria-busy={loadingInitial}>
@@ -108,13 +113,18 @@ export function ActionsView({ onNav, onOpen, initialGroupId }: {
       {data && !data.identified && filter.owner === 'mine' && <p className="text-sm text-ink-muted">
         <button type="button" className="font-semibold text-brand-indigo underline" onClick={() => requestNavigation({ kind: 'settings', section: 'Organization' })}>Choose yourself in Settings → Organization</button> to see your actions, or select Everyone.
       </p>}
-      {data && !data.items.length && !refreshing && <p className="text-sm text-ink-muted">No open actions match these filters.</p>}
+      {data && !data.items.length && !refreshing && !error && <div className="empty-actions">
+        <h3>{filter.owner==='all'&&!groupValue&&filter.due==='all'?'All caught up':'No open actions in this view'}</h3>
+        {filter.owner!=='all'||groupValue||filter.due!=='all'?
+          <button className="mn-link" onClick={()=>change({owner:'all',groupId:undefined,ungrouped:false,due:'all'})}>Show everyone across all dates and groups →</button>:
+          <button className="mn-link" onClick={()=>onNav('library')}>Review meetings in Library →</button>}
+      </div>}
       {data?.items.map(item => {
         const overdue = !!item.dueDate && item.dueDate < today;
         const locked = busy !== null || item.processing;
         return <div key={item.id} className="border-b border-surface-border pb-3">
           <div className="flex gap-3">
-            <input type="checkbox" className="mt-1 accent-brand-solid" aria-label={`Mark done: ${item.text}`} disabled={locked} checked={false} onChange={() => void complete(item)} />
+            <input type="checkbox" className="mt-1 h-4 w-4 accent-brand-solid" aria-label={`Mark done: ${item.text}`} disabled={locked} checked={false} onChange={() => void complete(item)} />
             <div className="min-w-0 flex-1"><p className="text-sm break-words">{item.text}</p>
               <p className="text-xs text-ink-muted mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span>{item.ownerName ?? 'Unassigned'}</span><span aria-hidden="true">·</span>
@@ -137,7 +147,7 @@ export function ActionsView({ onNav, onOpen, initialGroupId }: {
         </div>;
       })}
     </div>
-    {data && <footer className="shrink-0 flex items-center gap-4 py-3 text-sm border-t border-surface-border">
+    {data && (data.total>100||!!filter.offset) && <footer className="shrink-0 flex items-center gap-4 py-3 text-sm border-t border-surface-border">
       <span>{data.total} open actions</span>
       <button type="button" className="btn-secondary" disabled={loadingInitial || !(filter.offset ?? 0)} onClick={() => setFilter(current => ({ ...current, offset: Math.max(0, (current.offset ?? 0) - 100) }))}>Previous</button>
       <button type="button" className="btn-secondary" disabled={loadingInitial || (filter.offset ?? 0) + 100 >= data.total} onClick={() => setFilter(current => ({ ...current, offset: (current.offset ?? 0) + 100 }))}>Next</button>

@@ -4,13 +4,13 @@ import { api } from '../ipc/client';
 import type { SearchFacets } from '../../../shared/search';
 import { FacetsSchema } from '../../../shared/search-facets';
 const storageKey = 'libraryNamedFilters';
-interface SavedFilter {
+export interface SavedFilter {
   id: string;
   name: string;
   query: string;
   facets: SearchFacets;
 }
-function readFilters(): SavedFilter[] {
+export function readFilters(): SavedFilter[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
     if (!Array.isArray(value)) return [];
@@ -39,17 +39,21 @@ export function SearchFilters({
   onChange,
   query,
   onQuery,
+  configure,
+  savedId,
 }: {
+  configure?: boolean;
+  savedId?: string;
   facets: SearchFacets;
   onChange: (f: SearchFacets) => void;
   query: string;
   onQuery: (q: string) => void;
 }): React.JSX.Element {
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(!!configure),
     [speakers, setSpeakers] = useState<{ id: string; displayName: string }[]>([]);
   const [saved, setSaved] = useState(readFilters),
-    [selected, setSelected] = useState(''),
-    [name, setName] = useState(''),
+    [selected, setSelected] = useState(savedId ?? ''),
+    [name, setName] = useState(saved.find((f) => f.id === savedId)?.name ?? ''),
     [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!open && !facets.speakerId) return;
@@ -72,13 +76,33 @@ export function SearchFilters({
     else Object.assign(next, { [key]: value });
     onChange(next);
   }
-  function persist(next: SavedFilter[]): void {
+  useEffect(() => {
+    const refresh = () => setSaved(readFilters());
+    window.addEventListener('mn:collections', refresh);
+    return () => window.removeEventListener('mn:collections', refresh);
+  }, []);
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 3500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  function persist(next: SavedFilter[]): boolean {
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
+      window.dispatchEvent(new Event('mn:collections'));
       setSaved(next);
       setError(null);
+      setNotice(
+        next.length < saved.length
+          ? 'Collection removed. Meetings kept.'
+          : 'Collection saved on this Mac.',
+      );
+      return true;
     } catch {
+      setNotice('');
       setError('Could not save filters on this device.');
+      return false;
     }
   }
   return (
@@ -100,13 +124,25 @@ export function SearchFilters({
             onClick={() => set(key as keyof SearchFacets, '')}
             className="rounded-full bg-brand-indigo/10 text-brand-indigo px-2 py-1"
           >
-            {key === 'speakerId' ? `Speaker: ${speakers.find(speaker => speaker.id === value)?.displayName ?? 'Saved speaker'}`
-              : key === 'status' ? `Status: ${{ done: 'Processed', awaiting_user: 'Needs speaker review', pending: 'Pending', processing: 'Processing', failed: 'Failed' }[String(value)] ?? value}`
-              : key === 'actions' ? value === 'mine' ? 'My open actions' : 'Has open actions'
-              : key === 'warning' ? 'Capture recovery warning'
-              : key === 'source' ? value === 'capture' ? 'Built-in recording' : 'Imported'
-              : key === 'content' ? value === 'summary' ? 'Notes only' : 'Transcript only'
-              : `${key === 'from' ? 'From' : key === 'to' ? 'Through' : 'Week'}: ${String(value)}`}
+            {key === 'speakerId'
+              ? `Speaker: ${speakers.find((speaker) => speaker.id === value)?.displayName ?? 'Saved speaker'}`
+              : key === 'status'
+                ? `Status: ${{ done: 'Processed', awaiting_user: 'Needs speaker review', pending: 'Pending', processing: 'Processing', failed: 'Failed' }[String(value)] ?? value}`
+                : key === 'actions'
+                  ? value === 'mine'
+                    ? 'My open actions'
+                    : 'Has open actions'
+                  : key === 'warning'
+                    ? 'Capture recovery warning'
+                    : key === 'source'
+                      ? value === 'capture'
+                        ? 'Built-in recording'
+                        : 'Imported'
+                      : key === 'content'
+                        ? value === 'summary'
+                          ? 'Notes only'
+                          : 'Transcript only'
+                        : `${key === 'from' ? 'From' : key === 'to' ? 'Through' : 'Week'}: ${String(value)}`}
             <Icon name="x" className="inline w-3 h-3 ml-1 align-[-1px]" />
           </button>
         ))}
@@ -121,7 +157,8 @@ export function SearchFilters({
           <div className="flex flex-wrap gap-3">
             <label className="inline-flex items-center gap-1.5">
               From{' '}
-              <input className="input-sm"
+              <input
+                className="input-sm"
                 type="date"
                 value={facets.from ?? ''}
                 onChange={(e) => set('from', e.target.value)}
@@ -129,7 +166,8 @@ export function SearchFilters({
             </label>
             <label className="inline-flex items-center gap-1.5">
               Through{' '}
-              <input className="input-sm"
+              <input
+                className="input-sm"
                 type="date"
                 value={facets.to ?? ''}
                 onChange={(e) => set('to', e.target.value)}
@@ -137,7 +175,8 @@ export function SearchFilters({
             </label>
             <label className="inline-flex items-center gap-1.5">
               Week{' '}
-              <input className="input-sm"
+              <input
+                className="input-sm"
                 type="week"
                 value={facets.week ?? ''}
                 onChange={(e) => set('week', e.target.value)}
@@ -145,7 +184,8 @@ export function SearchFilters({
             </label>
             <label className="inline-flex items-center gap-1.5">
               Speaker{' '}
-              <select className="input-sm"
+              <select
+                className="input-sm"
                 value={facets.speakerId ?? ''}
                 onChange={(e) => set('speakerId', e.target.value)}
               >
@@ -159,7 +199,11 @@ export function SearchFilters({
             </label>
             <label className="inline-flex items-center gap-1.5">
               Status{' '}
-              <select className="input-sm" value={facets.status ?? ''} onChange={(e) => set('status', e.target.value)}>
+              <select
+                className="input-sm"
+                value={facets.status ?? ''}
+                onChange={(e) => set('status', e.target.value)}
+              >
                 <option value="">Any</option>
                 {['pending', 'processing', 'awaiting_user', 'done', 'failed'].map((status) => (
                   <option key={status} value={status}>
@@ -170,7 +214,11 @@ export function SearchFilters({
             </label>
             <label className="inline-flex items-center gap-1.5">
               Actions{' '}
-              <select className="input-sm" value={facets.actions ?? ''} onChange={(e) => set('actions', e.target.value)}>
+              <select
+                className="input-sm"
+                value={facets.actions ?? ''}
+                onChange={(e) => set('actions', e.target.value)}
+              >
                 <option value="">Any</option>
                 <option value="open">Has open actions</option>
                 <option value="mine">Has my open actions</option>
@@ -178,7 +226,11 @@ export function SearchFilters({
             </label>
             <label className="inline-flex items-center gap-1.5">
               Source{' '}
-              <select className="input-sm" value={facets.source ?? ''} onChange={(e) => set('source', e.target.value)}>
+              <select
+                className="input-sm"
+                value={facets.source ?? ''}
+                onChange={(e) => set('source', e.target.value)}
+              >
                 <option value="">Any</option>
                 <option value="capture">Built-in recording</option>
                 <option value="import">Imported</option>
@@ -186,14 +238,19 @@ export function SearchFilters({
             </label>
             <label className="inline-flex items-center gap-1.5">
               Search in{' '}
-              <select className="input-sm" value={facets.content ?? ''} onChange={(e) => set('content', e.target.value)}>
+              <select
+                className="input-sm"
+                value={facets.content ?? ''}
+                onChange={(e) => set('content', e.target.value)}
+              >
                 <option value="">Titles, notes & transcript</option>
                 <option value="summary">Notes only</option>
                 <option value="transcript">Transcript only</option>
               </select>
             </label>
             <label className="inline-flex items-center gap-1.5">
-              <input className="accent-brand-solid"
+              <input
+                className="accent-brand-solid"
                 type="checkbox"
                 checked={!!facets.warning}
                 onChange={(e) => set('warning', e.target.checked ? true : '')}
@@ -204,14 +261,15 @@ export function SearchFilters({
           <div className="border-t border-surface-border pt-2 flex flex-wrap items-center gap-2">
             <label className="inline-flex items-center gap-1.5">
               Saved{' '}
-              <select className="input-sm"
+              <select
+                className="input-sm"
                 value={selected}
                 onChange={(e) => {
                   setSelected(e.target.value);
                   setName(saved.find((f) => f.id === e.target.value)?.name ?? '');
                 }}
               >
-                <option value="">New named filter</option>
+                <option value="">New collection</option>
                 {saved.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
@@ -219,7 +277,8 @@ export function SearchFilters({
                 ))}
               </select>
             </label>
-            <button className="btn-secondary"
+            <button
+              className="btn-secondary"
               type="button"
               disabled={!selected}
               onClick={() => {
@@ -234,31 +293,39 @@ export function SearchFilters({
             </button>
             <input
               aria-label="Saved filter name"
-              placeholder="Name or rename this filter"
+              placeholder="Collection name"
               maxLength={80}
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="input-sm"
             />
-            <button className="btn-secondary"
+            <button
+              className="btn-secondary"
               type="button"
-              disabled={!name.trim() || (!selected && saved.length >= 30)}
+              disabled={
+                !name.trim() ||
+                (!selected && saved.length >= 30) ||
+                (query.trim().length < 2 && (!Object.keys(facets).length || !!facets.content))
+              }
               onClick={() => {
                 const id = selected || crypto.randomUUID();
-                persist([
-                  ...saved.filter((f) => f.id !== id),
-                  { id, name: name.trim(), query, facets: { ...facets } },
-                ]);
-                setSelected(id);
+                if (
+                  persist([
+                    ...saved.filter((f) => f.id !== id),
+                    { id, name: name.trim(), query, facets: { ...facets } },
+                  ])
+                )
+                  setSelected(id);
               }}
             >
-              Save / rename
+              {selected ? 'Update collection' : 'Save collection'}
             </button>
-            <button className="btn-secondary"
+            <button
+              className="btn-secondary"
               type="button"
               disabled={!selected}
               onClick={() => {
-                persist(saved.filter((f) => f.id !== selected));
+                if (!persist(saved.filter((f) => f.id !== selected))) return;
                 setSelected('');
                 setName('');
               }}
@@ -266,10 +333,19 @@ export function SearchFilters({
               Delete
             </button>
           </div>
-          <p className="text-ink-muted">
-            Save stores this query and its filters locally. Ordinary searches are not saved across
-            relaunches.
-          </p>
+          {notice ? (
+            <p role="status" className="text-brand-indigo">
+              {notice}
+            </p>
+          ) : (
+            <p className="text-ink-muted">
+              {!selected && saved.length >= 30
+                ? 'You have 30 collections. Update or remove one to continue.'
+                : facets.content
+                  ? 'Enter at least two characters to search notes or transcripts.'
+                  : 'Enter a topic or choose filters, then name your collection. Results update as meetings change.'}
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-danger">
               {error}

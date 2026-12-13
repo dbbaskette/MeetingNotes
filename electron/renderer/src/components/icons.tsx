@@ -14,6 +14,7 @@
 
 const PATHS: Record<string, React.ReactNode> = {
   'library': <path d="M3 4h4v16H3z M10 4h3v16h-3z M16 5l3-1 3 15-3 1z" />,
+  'collections': <path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4" />,
   'tasks': <path d="M13 3H4v18h16V10M8 11l4 4L21 4" />,
   'folder': <path d="M2 5h8l2 3h10v11H2z" />,
   'sliders': <path d="M3 7h5m4 0h9M3 17h10m4 0h4M8 4h4v6H8zM13 14h4v6h-4z" />,

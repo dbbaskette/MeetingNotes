@@ -26,15 +26,10 @@ export function MeetingDetectionSettings({ s, update }: { s: Settings; update: U
           <div className="flex-1">
             <div className="text-sm text-ink">Watch browser tabs for meeting URLs</div>
             <div className="text-xs text-ink-muted mt-0.5">
-              When a tab in Chrome, Safari, Arc, Edge, or Brave opens a known
-              meeting URL (Meet, Zoom web, Teams, Whereby, Jitsi, …), a banner
-              offers to start recording. Requires granting MeetingNotes
-              Automation permission for each browser you use (macOS will
-              prompt the first time).
+              Offer to record meeting links in Chrome, Safari, Arc, Edge or Brave. macOS asks for Automation permission for each browser.
             </div>
             <div className="text-xs text-ink-muted mt-1">
-              Note: the recorder captures the whole browser process, so audio
-              from other tabs (YouTube, etc.) will bleed in.
+              Recording includes audio from other tabs in that browser.
             </div>
           </div>
         </label>
@@ -48,12 +43,7 @@ export function MeetingDetectionSettings({ s, update }: { s: Settings; update: U
           <div className="flex-1">
             <div className="text-sm text-ink">Watch native meeting apps (Zoom, Teams, FaceTime, Slack, Discord, WhatsApp)</div>
             <div className="text-xs text-ink-muted mt-0.5">
-              Fires when one of those apps starts producing audio. A banner
-              offers to record the app directly — no need to pick the source
-              in the Record menu. Brief notification beeps are filtered out
-              by a {Math.round(s.autoDetectMeetings.silenceMs / 1000)}-second
-              sustained-audio threshold. Dismissing the banner suppresses
-              that app for 15 minutes.
+              Offer to record after {Math.round(s.autoDetectMeetings.silenceMs / 1000)} seconds of audio. Dismissing the prompt silences it for that app for 15 minutes.
             </div>
           </div>
         </label>
@@ -72,10 +62,7 @@ export function MeetingDetectionSettings({ s, update }: { s: Settings; update: U
           <div className="flex-1">
             <div className="text-sm text-ink">Always record Zoom — skip the confirm banner</div>
             <div className="text-xs text-ink-muted mt-0.5">
-              When Zoom starts producing audio, MeetingNotes begins
-              recording immediately. Other meeting apps still surface the
-              confirm-first banner. Requires the native-app detector
-              above to be on.
+              With native app detection on, Zoom audio starts recording immediately. Other apps still ask first.
             </div>
           </div>
         </label>
@@ -89,9 +76,7 @@ export function MeetingDetectionSettings({ s, update }: { s: Settings; update: U
           <div className="flex-1">
             <div className="text-sm text-ink">Ask before stopping a silent recording</div>
             <div className="text-xs text-ink-muted mt-0.5">
-              When the microphone and app audio have both been silent for a while (a call ended and Stop was
-              forgotten), MeetingNotes asks whether to stop or continue and shows a countdown. With no answer it
-              stops and saves the recording. Turn this off to keep recording until you stop it.
+              When both inputs go quiet, a countdown starts. Without a response, MeetingNotes stops and saves the recording. Turn this off to stop manually.
             </div>
           </div>
         </label>

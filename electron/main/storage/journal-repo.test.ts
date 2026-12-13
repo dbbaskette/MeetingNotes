@@ -4,6 +4,7 @@ import { MeetingsRepo } from './meetings-repo.js';
 import { ActionItemsRepo } from './action-items-repo.js';
 import { RecordingSessionsRepo } from './recording-sessions-repo.js';
 import {
+  matchedSeries,
   scheduleChanges,
   milestones,
   sections,
@@ -46,6 +47,44 @@ afterEach(() => {
   if (app?.db.open) app.db.close();
 });
 describe('meeting journal', () => {
+  it('only prepares a unique exact series match', () => {
+    const groups = [
+      { id: 'a', name: 'Design' },
+      { id: 'b', name: 'Product' },
+    ];
+    const history = [{ title: 'Weekly review', groupId: 'a' }];
+    expect(matchedSeries(' weekly   REVIEW ', groups, history)).toBe(groups[0]);
+    expect(matchedSeries('Product', groups, history)).toBe(groups[1]);
+    expect(matchedSeries('Weekly', groups, history)).toBeUndefined();
+    expect(matchedSeries('Design', groups, [{ title: 'Design', groupId: 'b' }])).toBeUndefined();
+  });
+  it('scopes shared meetings and assigned tasks by speaker identity and hides deleted meetings', () => {
+    app = setup();
+    const { db, insert, journal, actions } = app;
+    const me = { id: null, name: null };
+    for (const id of ['a', 'b']) {
+      insert(id);
+      db.prepare("INSERT INTO speakers(id,display_name,created_at) VALUES (?,'Sam','2026')").run(
+        id,
+      );
+      db.prepare(
+        "INSERT INTO meeting_speakers(meeting_id,local_label,roster_speaker_id) VALUES (?,'SPEAKER_00',?)",
+      ).run(id, id);
+      db.prepare(
+        "INSERT INTO action_items(id,meeting_id,text,owner_speaker_id,created_at) VALUES (?,?,'Check',?,'2026')",
+      ).run(id, id, id);
+    }
+    db.prepare(
+      "INSERT INTO action_items(id,meeting_id,text,created_at) VALUES ('u','a','Unassigned','2026')",
+    ).run();
+    expect(journal.recent(null, 0, 'a').map((m) => m.id)).toEqual(['a']);
+    expect(actions.live({ speakerId: 'a' }, me).items.map((i) => i.id)).toEqual(['a']);
+    expect(actions.live({ unassigned: true }, me).items.map((i) => i.id)).toEqual(['u']);
+    db.prepare("UPDATE meetings SET deleted_at='2026' WHERE id='a'").run();
+    expect(journal.recent(null, 0, 'a')).toEqual([]);
+    expect(actions.live({ speakerId: 'a' }, me).total).toBe(0);
+    expect(actions.live({ unassigned: true }, me).total).toBe(0);
+  });
   it('links live marks on ingestion, preserves edits and isolates deleted meetings', () => {
     app = setup();
     const { sessions, insert, journal, meetings } = app;
@@ -99,14 +138,15 @@ describe('meeting journal', () => {
     expect(journal.get('a').reviewed).toBe(false);
     actions.create('a', { text: 'Ship', ownerName: 'Jo' });
     actions.create('a', { text: 'Unassigned' });
-    expect(actions.live({ waiting: true }, { id: null, name: 'Al' }).items.map((t) => t.text)).toEqual([
-      'Ship',
-    ]);
+    expect(
+      actions.live({ waiting: true }, { id: null, name: 'Al' }).items.map((t) => t.text),
+    ).toEqual(['Ship']);
     journal.change('a', { op: 'resolve', source: 'Why?', value: true });
     expect(journal.resolved('a')).toEqual(['Why?']);
   });
   it('extracts sections, groups repeated questions and composes shareable drafts', () => {
-    const md = '## Overview\nPlanning\n## Decisions\n- Ship Friday\n## Open questions\n- What next?';
+    const md =
+      '## Overview\nPlanning\n## Decisions\n- Ship Friday\n## Open questions\n- What next?';
     const { decisions, questions } = sections(md);
     expect(decisions).toEqual(['Ship Friday']);
     const reading: Reading = {

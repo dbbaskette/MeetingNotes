@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
       }
       if (view === 'settings') { await click('Processing'); await until(`!!document.querySelector('[aria-label="Speech engine"]')`); }
       if (view === 'weekly') await until('document.body.innerText.includes("Saved report") && document.body.innerText.includes("Product quality")');
-      if (view === 'actions') await until('document.body.innerText.includes("1 open actions")');
+      if (view === 'actions') await until('document.body.innerText.includes("1 open action")');
       await screenshot(`${view}-${theme}`);
       win.setContentSize(780, 650); await settle();
       assert(await run('document.documentElement.scrollWidth <= innerWidth'), `${view}/${theme}: no horizontal overflow`);
@@ -90,7 +90,7 @@ app.whenReady().then(async () => {
   await run(`document.querySelector('button[aria-label="Options for Product & design"]').click()`);
   await click('Prepare next meeting'); await until('document.body.innerText.includes("When should we share the prototype?")');
   await screenshot('group-preparation-dark'); await click('Close');
-  await click('Actions'); await until('document.body.innerText.includes("1 open actions")');
+  await click('Actions'); await until('document.body.innerText.includes("1 open action")');
   await run('document.querySelector("input[type=checkbox]").click()');
   await until('document.body.innerText.includes("0 open actions")');
   await click('Library'); await until('document.querySelectorAll(".meeting-row").length === 8');
@@ -125,7 +125,7 @@ app.whenReady().then(async () => {
     })`), 'All three panes fit');
   }
   const tool = async label=>{
-    await run(`[...document.querySelectorAll('.mn-tools button,.mn-sheet button,.library-sidebar button')].find(b=>b.textContent.trim().startsWith("${label}")).click()`);
+    await run(`[...document.querySelectorAll('.mn-tools button,.mn-sheet button,.library-sidebar button,.desk button')].find(b=>b.textContent.trim().startsWith("${label}")).click()`);
     await settle();
   };
   // Exercise Chromium's real media element with an in-memory, silent PCM file.
@@ -153,18 +153,56 @@ app.whenReady().then(async () => {
   await run(`document.querySelector('[aria-label="Back 15 seconds"]').click()`);
   await until('document.querySelector(".audio-chrome audio").currentTime===2');
   await run(`(()=>{const audio=document.querySelector('.audio-chrome audio');URL.revokeObjectURL(audio.src);audio.currentTime=0;})()`);
-  await tool('Today');
-  await until('!!document.querySelector("#mn-today-title")');
-  await screenshot('today');
-  await tool('Customize');
-  await run('document.querySelector(".mn-sheet fieldset input").click()');
-  await until('!document.querySelector(".mn-sheet").innerText.includes("Up next")');
-  await run('document.querySelector(".mn-sheet section > details > summary").click()');
-  await run(`(() => {const el=document.querySelector('.mn-sheet input[type=search]');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'reminder');
+  const inputText = (selector,value) => run(`(() => {const el=document.querySelector('${selector}');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'${value}');
     el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  const closePalette = async()=>{
+    await run('document.querySelector("[role=combobox]").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');
+    await until('!document.querySelector("[role=dialog]")');
+  };
+  await run('window.resetActions();document.documentElement.classList.remove("dark")');
+  await tool('Today');
+  await until('document.querySelector(".prep-preview")?.innerText.includes("autumn release")');
+  await settle();await screenshot('today');
+  await tool('Customize');
+  await run('document.querySelector(".today fieldset input").click()');
+  await until('!document.querySelector(".today").innerText.includes("Up next")');
+  await tool('Search my notes');
+  await inputText('[role=combobox]','reminder');
   await until('document.body.innerText.includes("My private reminder")');
-  await tool('Close');
+  assert(!await run('document.querySelector("[role=dialog]").innerText.includes("Shift+Enter")'));
+  await run('document.querySelector("[role=combobox]").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",shiftKey:true,bubbles:true}))');
+  await click('All content');
+  assert(await run('document.querySelector("[role=combobox]").value===""&&!window.sharedQueries.includes("reminder")'));
+  await closePalette();
+  await tool('People');
+  await until('!!document.querySelector(".people-grid nav button:last-child")');
+  await run('document.querySelector(".people-grid nav button:last-child").click()');
+  await until('document.querySelector(".people-grid section")?.innerText.includes("Open commitments · 1")');
+  await screenshot('people');
+  await click('Search or ask');
+  await inputText('[role=combobox]','What changed in the release plan?');
+  await click('Ask');
+  await until('document.body.innerText.includes("Two meetings with Bob")');
+  assert(await run('window.askedWith.facets.speakerId==="bob"'));
+  await screenshot('ask');
+  await closePalette();
+  await tool('Collections');
+  await click('New collection');
+  await inputText('[role=combobox]','autumn');
+  await inputText('[aria-label="Saved filter name"]','Autumn release');
+  await click('Save collection');
+  await closePalette();
+  await until('document.querySelector(".desk")?.innerText.includes("Autumn release")');
+  await screenshot('collections');
+  await run('document.querySelector(".desk div > .collection-row").click()');
+  await until('document.querySelector("[role=option]")?.innerText.includes("0:17")');
+  await screenshot('search');
+  await run('document.querySelector("[role=combobox]").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",metaKey:true,bubbles:true}))');
+  await until('!!document.querySelector(".library-workspace .reader-heading")');
+  await until('document.querySelector("#detail-tab-transcript")?.getAttribute("aria-selected")==="true"');
+  await run('document.querySelector("#detail-tab-summary").click()');
+  await settle();
   await run('window.dispatchEvent(new KeyboardEvent("keydown",{key:"B",code:"KeyB",shiftKey:true,metaKey:true,bubbles:true}))');
   await until('document.querySelector(".timeline-toggle").textContent.includes("Timeline · 1")');
   await tool('Timeline');
@@ -175,7 +213,7 @@ app.whenReady().then(async () => {
   await tool('Review');
   await until('!!document.querySelector(".mn-decision")');
   await tool('Confirm');
-  await until('document.querySelector(".mn-tag")?.textContent==="Confirmed"');
+  await until('document.querySelector(".mn-decision .mn-tag")?.textContent==="Confirmed"');
   assert(await run(`document.querySelector('.reader-panel') && document.querySelector('.reader-panel').getBoundingClientRect().left>=document.querySelector('.meeting-reader').getBoundingClientRect().right-1`),'Inspector preserves the reading area');
   assert(await run(`document.querySelector('.meeting-reader .quote-time')?.textContent==='02:12'`),'Only exact quotes get playback links');
   await screenshot('meeting-review');
@@ -345,6 +383,6 @@ app.whenReady().then(async () => {
   assert.equal(await run('document.querySelector("#personal-notes").value'), 'A draft');
   assert.deepEqual(await run('window.fixture'), { captures: 0, preparations: 0, confirmations: 2 });
   assert.deepEqual(errors, []);
-  console.log('APPEARANCE PASS: six real screens, light/dark, desktop/narrow, Actions completion, group pin/preparation, detail tabs, navigation/disclosure/dialog/source picker, focus and opaque/reduced-effects fallback; no capture or setup.');
+  console.log('APPEARANCE PASS: Today, People, collections, scoped answers, private search, light/dark, desktop/narrow, Actions completion, group pin/preparation, detail tabs, navigation/disclosure/dialog/source picker, focus and opaque/reduced-effects fallback; no capture or setup.');
   win.destroy(); app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

@@ -61,12 +61,27 @@ window.api.journal.change=async(_id,edit)=>{
 };
 window.api.journal.wave=async()=>Array.from({length:512},(_,i)=>20+(i*23)%77);
 window.api.journal.recent=async()=>[{id:rows[0]!.id,title:meeting.title,groupId,groupName:meeting.groupName,startedAt:meeting.startedAt!,reviewed:journal.reviewed,decisions:['Keep expandable meeting groups in the Library.'],history:journal.history,questions:['When should we share the prototype?']}];
+window.api.permissions.calendar=async()=>({enabled:true,state:'fullAccess'});
+window.api.permissions.calendarCheck=async()=>({ok:true,source:'mac',now:null,next:{title:meeting.title,start:meeting.startedAt!,end:meeting.startedAt!,attendees:[]}});
+(window as any).resetActions=()=>{actionDone=false;};
+(window as any).sharedQueries=[];
+window.api.search.run=async(query,_limit,_group,request)=>{
+  (window as any).sharedQueries.push(query);
+  return {status:'complete',hits:request?.facets?.speakerId||query==='autumn'?[{meetingId:meeting.id,title:meeting.title,source:'transcript',snippet:'We will share the autumn release prototype.',seconds:17}]:[]};
+};
+window.api.search.ask=async(query,scope)=>{
+  (window as any).sharedQueries.push(query);
+  (window as any).askedWith=scope;
+  return {found:true,asked:true,endpoint:{local:true},scopeLabel:'Two meetings with Bob',answer:'The team kept expandable groups [1] and will share a prototype [2].',
+    sources:[{n:1,title:'Design review',meetingId:'review',kind:'summary',heading:'Decisions',startedAt:meeting.startedAt,startS:null,snippet:'Keep expandable groups.'},
+    {n:2,title:meeting.title,meetingId:meeting.id,kind:'transcript',heading:null,startedAt:meeting.startedAt,startS:17,snippet:'We will share the autumn release prototype.'}]};
+};
 window.api.journal.personal=async()=>[{id:rows[0]!.id,title:meeting.title,snippet:'My private reminder'}];
 const counts = { all: 8, pending: 0, processing: 0, done: 8, failed: 0 };
 window.api.groups.list = async () => ({ groups: [{ id: groupId, name: meeting.groupName!, count: 6, pinned }], allCount: 8, ungroupedCount: 2 }) as any;
 window.api.groups.pin = async (_id, value) => { pinned = value; };
 const task = { id: 'live-action', meetingId: 'design', meetingTitle: meeting.title, text: 'Share the revised design for feedback', ownerName: 'Bob', dueDate: '2026-10-30', groupName: meeting.groupName, processing: false };
-window.api.actionItems.list = async filter => ({ items: actionDone || filter.due === 'undated' ? [] : [task], total: actionDone || filter.due === 'undated' ? 0 : 1, owners: ['Bob'], identified: true });
+window.api.actionItems.list = async filter => ({ items: actionDone || filter.unassigned || filter.speakerId==='alice' || filter.due === 'undated' || filter.waiting ? [] : [task], total: actionDone || filter.unassigned || filter.speakerId==='alice' || filter.due === 'undated' || filter.waiting ? 0 : 1, owners: ['Bob'], identified: true });
 window.api.actionItems.reextract=async()=>({token:'fixture',changes:[
   {kind:'add',proposed:{text:'Invite the team',owner:'Bob',due_date:null}},
   {kind:'remove',previous:{id:'keep',text:'Call Pat',ownerName:null,dueDate:null,sourceQuote:null,status:'done',exportedTo:['fixture']}}

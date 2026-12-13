@@ -15,7 +15,7 @@ import { LazyMotion, MotionConfig } from 'motion/react';
 
 const loadMotionFeatures = () => import('./components/motion/features').then((module) => module.default);
 import { RecordingPill } from './components/motion/RecordingPill';
-import { SearchPalette, type PaletteTarget } from './components/SearchPalette';
+import { SearchPalette, type SearchSeed, type PaletteTarget } from './components/SearchPalette';
 import { PipelineStatusBar } from './components/PipelineStatusBar';
 import { Icon } from './components/icons';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -37,7 +37,13 @@ const WeeklyView = lazy(() => import('./views/WeeklyView').then((m) => ({ defaul
 const ActionsView = lazy(() => import('./views/ActionsView').then((m) => ({ default: m.ActionsView })));
 const OnboardingView = lazy(() => import('./views/OnboardingView').then((m) => ({ default: m.OnboardingView })));
 
+const Today = lazy(() => import('./components/Today').then(m=>({default:m.Today})));
+const ExploreView = lazy(() => import('./views/ExploreView').then(m=>({default:m.ExploreView})));
+
 type View =
+  | { kind: 'today' }
+  | { kind: 'people' }
+  | { kind: 'collections' }
   | { kind: 'library' }
   | {
       kind: 'detail';
@@ -146,7 +152,7 @@ function AppInner(): React.JSX.Element {
   // group's open actions, a meeting).
   useEffect(() => onNavigationRequest((link) => { void navigate(link); }), [navigate]);
   // Cmd+K global search palette state (#45). Opens over any view.
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState<SearchSeed | null>(null);
   // Drag-and-drop import state (#1 from the UX review). Tracks whether
   // a user is currently dragging files over the window so we can paint
   // an overlay; the actual file paths arrive via the drop handler.
@@ -227,7 +233,7 @@ function AppInner(): React.JSX.Element {
       );
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
-        setSearchOpen((v) => !v);
+        setSearchOpen(v => v ? null : {});
         return;
       }
       if (!editable && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'r') {
@@ -414,7 +420,7 @@ function AppInner(): React.JSX.Element {
           void goForward();
           break;
         case 'open-search':
-          setSearchOpen(true);
+          setSearchOpen({});
           break;
       }
     });
@@ -536,7 +542,7 @@ function AppInner(): React.JSX.Element {
     const current = viewRef.current;
     if (deleted && current.kind === 'detail' && ids.includes(current.id)) void navigate({ kind: 'library' });
   }), [navigate]);
-  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const openSearch = useCallback((seed: SearchSeed = {}) => setSearchOpen(seed), []);
   const visitedWeekly = useRef(false);
   if (view.kind === 'weekly') visitedWeekly.current = true;
   const readyForViews = onboardStatus === 'done' && permsOk;
@@ -577,9 +583,13 @@ function AppInner(): React.JSX.Element {
     <div className="flex items-center justify-center flex-col gap-2 bg-surface text-ink-muted">
       <h2 className="font-serif text-3xl text-ink">Select a meeting</h2>
       <p className="text-sm">Choose a recording to read its notes or transcript.</p>
-      <button className="btn-secondary mt-3" onClick={openSearch}>Search meetings ⌘K</button>
+      <button className="btn-secondary mt-3" onClick={()=>openSearch()}>Search meetings ⌘K</button>
     </div>
-  ) : view.kind === 'library' || view.kind === 'weekly' ? null : view.kind === 'actions' ? (
+  ) : view.kind === 'library' || view.kind === 'weekly' ? null : view.kind === 'today' ? (
+    <Today onNav={navFromLibrary} onSearch={openSearch} />
+  ) : view.kind === 'people' || view.kind === 'collections' ? (
+    <ExploreView kind={view.kind} onNav={navFromLibrary} onSearch={openSearch} />
+  ) : view.kind === 'actions' ? (
     <ActionsView key={view.groupId ?? 'all'} initialGroupId={view.groupId} onNav={target => void navigate({ kind: target })} onOpen={id => void navigate({ kind: 'detail', id })} />
   ) : view.kind === 'detail' ? (
     <MeetingDetailView key={view.id} embedded={workspace} focused={panes.focused} onToggleFocus={panes.toggle}
@@ -602,7 +612,7 @@ function AppInner(): React.JSX.Element {
   const activeLabel = view.kind === 'detail' ? 'This meeting' : view.kind === 'settings' ? 'Settings' : 'This screen';
   const body = <Suspense fallback={<div className="p-8 text-sm text-ink-muted" role="status">Loading view…</div>}>{readyForViews && libraryView}{readyForViews && weeklyView}
     {activeView && <ErrorBoundary scope={activeScope} label={activeLabel} resetKey={view.kind === 'detail' ? `detail:${view.id}` : activeScope}
-      onLeave={activeScope === 'detail' || activeScope === 'settings' || activeScope === 'actions' ? () => void navigate({ kind: 'library' }) : undefined}>{activeView}</ErrorBoundary>}</Suspense>;
+      onLeave={readyForViews ? () => void navigate({ kind: 'library' }) : undefined}>{activeView}</ErrorBoundary>}</Suspense>;
 
   // Compact recording pill on views that don't show the LibraryView's inline
   // live row. Keeps the user aware that capture is still going even when
@@ -651,11 +661,10 @@ function AppInner(): React.JSX.Element {
           <PipelineStatusBar onOpenMeeting={(id) => void navigate({ kind: 'detail', id })} />
         )}
       </div>
-      <SearchPalette
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
+      {searchOpen && <SearchPalette open seed={searchOpen} onNav={navFromLibrary}
+        onClose={() => setSearchOpen(null)}
         onOpenMeeting={onPaletteOpen}
-      />
+      />}
       {renameAfterStop&&<RenameDialog meeting={renameAfterStop} onClose={()=>setRenameAfterStop(null)} onSaved={()=>{setRenameAfterStop(null);}}/>}
       {dragActive && <DropOverlay />}
     </>

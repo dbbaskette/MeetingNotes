@@ -40,7 +40,12 @@ export class ActionItemsRepo {
     const conditions = ["a.status!='done'", 'm.deleted_at IS NULL'];
     const params: Record<string, string | number | null> = {};
     const owner = "COALESCE(a.owner_name,sp.display_name)";
-    if (parsed.waiting) {
+    if (parsed.speakerId) {
+      conditions.push('a.owner_speaker_id=@speakerId');
+      params.speakerId = parsed.speakerId;
+    } else if (parsed.unassigned) {
+      conditions.push("a.owner_speaker_id IS NULL AND trim(coalesce(a.owner_name,''))=''");
+    } else if (parsed.waiting) {
       // Assigned to someone else. Nulls must never make an unassigned item look delegated.
       conditions.push(`${owner} IS NOT NULL AND trim(${owner})<>'' AND
         ((a.owner_speaker_id IS NOT NULL AND a.owner_speaker_id IS NOT @me)

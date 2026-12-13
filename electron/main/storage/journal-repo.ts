@@ -107,15 +107,17 @@ export class JournalRepo {
       .pluck()
       .all(id) as string[];
   }
-  recent(groupId: string | null, offset: number) {
+  recent(groupId: string | null, offset: number, speakerId: string | null = null) {
     return this.db
       .prepare(
         `SELECT m.id,m.slug,m.title,m.started_at startedAt,m.group_id groupId,g.name groupName,r.meeting_id AS reviewed
     FROM meetings m LEFT JOIN groups g ON m.group_id=g.id LEFT JOIN reviewed_meetings r ON m.id=r.meeting_id
     WHERE m.deleted_at IS NULL AND m.status='done' AND (? IS NULL OR m.group_id=?)
+    AND (? IS NULL OR EXISTS (SELECT 1 FROM meeting_speakers sp
+      WHERE sp.meeting_id=m.id AND sp.roster_speaker_id=?))
     ORDER BY coalesce(m.started_at,m.created_at) DESC,m.id LIMIT 25 OFFSET ?`,
       )
-      .all(groupId, groupId, offset) as {
+      .all(groupId, groupId, speakerId, speakerId, offset) as {
       id: string;
       slug: string;
       title: string;
