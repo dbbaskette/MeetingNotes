@@ -102,11 +102,11 @@ app.whenReady().then(async () => {
   // An unchanged search must rehydrate titles, rather than keeping old hits.
   await win.loadURL(base + '?rename');
   await until('window.fixture?.store.getState().items.length === 50');
-  await input('input[placeholder^="Search titles"]', 'synthetic');
+  await input('input[aria-label="Search meetings"]', 'synthetic');
   await until(`!!${row('Synthetic meeting 110')}`);
   await open('Synthetic meeting 110'); await inlineRename('Updated search title'); await click('Back');
   await until(`!!${row('Updated search title')}`);
-  assert.equal(await run(`document.querySelector('input[placeholder^="Search titles"]').value`), 'synthetic');
+  assert.equal(await run(`document.querySelector('input[aria-label="Search meetings"]').value`), 'synthetic');
   // One real click on the group button while the title is being edited saves
   // the title and opens the group dialog. The header used to move between
   // mouse-down and mouse-up, so the click was lost.

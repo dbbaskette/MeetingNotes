@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const click = async (label) => { await until(`!!${button(label)} && !${button(label)}.disabled`); await run(`${button(label)}.click()`); };
   const selected = () => run('[...window.fixture.selection.getState().selected].sort()');
   const setSearch = async (value) => {
-    await run(`(() => { const input = document.querySelector('input[placeholder^="Search titles"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await run(`(() => { const input = document.querySelector('input[aria-label="Search meetings"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   };
   const ids = (start, end) => Array.from({ length: end - start }, (_, index) => `selection-${start + index}`).sort();
   await win.loadURL(base);
