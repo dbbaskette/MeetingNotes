@@ -191,7 +191,7 @@ app
       patch: { dueDate: '2026-10-10' },
     });
     await run(
-      'Array.from(document.querySelectorAll("button")).find(button=>button.textContent==="Snooze 1 week").click()',
+      'Array.from(document.querySelectorAll("button")).find(button=>button.textContent==="Extend deadline 1 week").click()',
     );
     await settle();
     assert.match(await run('fixture.taskCalls.at(-1).patch.dueDate'), /^\d{4}-\d{2}-\d{2}$/);

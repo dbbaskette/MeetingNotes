@@ -4,6 +4,11 @@
  *  overdue even if the user is looking at last week's rollup. */
 export type DueTier = 'overdue' | 'this-week' | 'later' | 'none';
 
+/** Advance the later of today and the existing deadline by a calendar week. */
+export function postpone(due: string | null, now = new Date()): string {
+  return new Date(Math.max(dateOnly(now), due ? Date.parse(due) || 0 : 0) + 7 * 86400000).toISOString().slice(0,10);
+}
+
 export interface DueLabel {
   label: string;
   tier: DueTier;

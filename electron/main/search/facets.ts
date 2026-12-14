@@ -88,9 +88,4 @@ export class FacetedMeetings {
       groupName: string | null;
     }[];
   }
-  matchesSlug(slug: string, scope: ReturnType<typeof searchScope>): boolean {
-    return !!this.db
-      .prepare(`SELECT 1 FROM meetings m WHERE m.slug=@slug AND ${scope.sql}`)
-      .get({ ...scope.params, slug });
-  }
 }

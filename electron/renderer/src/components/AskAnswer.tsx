@@ -65,7 +65,7 @@ export function AskAnswer({ question, scope, onOpen, onBack, backLabel = 'Back t
       {state.kind === 'done' && (
         <>
           <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-ink">
-            {answerParts(state.result.answer, Math.max(0, ...sources.map((s) => s.n))).map((part, i) => {
+            {answerParts(state.result.asked && (!state.result.found || !sources.length) ? 'I couldn’t verify an answer from these meetings. Try a more specific question or check the search results.' : state.result.answer, Math.max(0, ...sources.map((s) => s.n))).map((part, i) => {
               if ('text' in part) return <span key={i}>{part.text}</span>;
               const source = byNumber.get(part.cite);
               return source

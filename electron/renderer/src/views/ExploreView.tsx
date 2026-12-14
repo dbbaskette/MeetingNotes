@@ -104,10 +104,13 @@ function Collections({ search }: { search: Search }) {
   );
 }
 
+// Preserve this window’s return location without writing names to disk.
+let lastPerson = { query:'', id:'' };
 function People({ search }: { search: Search }) {
   const [people, setPeople] = useState<Person[]>();
-  const [query, setQuery] = useState('');
-  const [id, setId] = useState('');
+  const [query, setQuery] = useState(lastPerson.query);
+  const [id, setId] = useState(lastPerson.id);
+  useEffect(() => { lastPerson = {query,id}; }, [query,id]);
   const [error, setError] = useState(false);
   useEffect(() => {
     let live = true;

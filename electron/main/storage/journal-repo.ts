@@ -107,6 +107,14 @@ export class JournalRepo {
       .pluck()
       .all(id) as string[];
   }
+  pending(group: string | null, speaker: string | null) {
+    return this.db.prepare(`SELECT m.id,m.title,coalesce(m.started_at,'') startedAt FROM meetings m
+      WHERE m.deleted_at IS NULL AND m.status='done'
+      AND NOT EXISTS (SELECT 1 FROM reviewed_meetings r WHERE r.meeting_id=m.id)
+      AND (@group IS NULL OR m.group_id=@group)
+      AND (@speaker IS NULL OR EXISTS (SELECT 1 FROM meeting_speakers sp WHERE sp.meeting_id=m.id AND sp.roster_speaker_id=@speaker))
+      ORDER BY coalesce(m.started_at,m.created_at) DESC,m.id`).all({group,speaker}) as {id:string;title:string;startedAt:string}[];
+  }
   recent(groupId: string | null, offset: number, speakerId: string | null = null) {
     return this.db
       .prepare(

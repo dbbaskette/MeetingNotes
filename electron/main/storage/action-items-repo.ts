@@ -89,7 +89,7 @@ export class ActionItemsRepo {
     })();
   }
   /** Roster speakers linked to this meeting, keyed by lower-cased display
-   *  name (first link wins). */
+   *  name. Never guess between two people with the same name. */
   private linkedSpeakersByName(meetingId: string): Map<string, string> {
     const linkedSpeakers = this.db.prepare(`
       SELECT sp.id, sp.display_name
@@ -100,8 +100,11 @@ export class ActionItemsRepo {
     const speakerByName = new Map<string, string>();
     for (const sp of linkedSpeakers) {
       const key = sp.display_name.trim().toLowerCase();
-      if (key && !speakerByName.has(key)) speakerByName.set(key, sp.id);
+      if (!key) continue;
+      const existing = speakerByName.get(key);
+      speakerByName.set(key, existing === undefined || existing === sp.id ? sp.id : '');
     }
+    for (const [key, id] of speakerByName) if (!id) speakerByName.delete(key);
     return speakerByName;
   }
   findById(id:string):ActionItemRow|null{const found=this.db.prepare('SELECT * FROM action_items WHERE id=?').get(id) as Record<string,unknown>|undefined;return found?row(found):null;}
@@ -220,7 +223,9 @@ export class ActionItemsRepo {
     const ownerName = patch.ownerName !== undefined ? patch.ownerName : ((current.owner_name as string | null) ?? null);
     const dueDate = patch.dueDate !== undefined ? patch.dueDate : ((current.due_date as string | null) ?? null);
     this.db.prepare('UPDATE action_items SET text = ?, owner_name = ?, owner_speaker_id = ?, due_date = ? WHERE id = ?')
-      .run(text, ownerName, patch.ownerName !== undefined && ownerName!==current.owner_name ? null : current.owner_speaker_id, dueDate, id);
+      .run(text, ownerName, patch.ownerName !== undefined && ownerName!==current.owner_name
+        ? this.linkedSpeakersByName(current.meeting_id as string).get(ownerName?.trim().toLowerCase() ?? '') ?? null
+        : current.owner_speaker_id, dueDate, id);
     const updated = this.db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as Record<string, unknown>;
     return row(updated);
   }
@@ -265,8 +270,8 @@ export class ActionItemsRepo {
     const now = new Date().toISOString();
     this.db.prepare(`
       INSERT INTO action_items (id, meeting_id, text, owner_speaker_id, owner_name, due_date, status, exported_to, created_at)
-      VALUES (?, ?, ?, NULL, ?, ?, 'open', '[]', ?)
-    `).run(id, meetingId, patch.text, patch.ownerName ?? null, patch.dueDate ?? null, now);
+      VALUES (?, ?, ?, ?, ?, ?, 'open', '[]', ?)
+    `).run(id, meetingId, patch.text, this.linkedSpeakersByName(meetingId).get(patch.ownerName?.trim().toLowerCase() ?? '') ?? null, patch.ownerName ?? null, patch.dueDate ?? null, now);
     const row_ = this.db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as Record<string, unknown>;
     return row(row_);
   }

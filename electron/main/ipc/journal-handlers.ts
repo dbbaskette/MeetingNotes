@@ -11,6 +11,7 @@ import type { IpcServices } from './handlers.js';
 
 export function registerJournalHandlers(ipc: IpcMain, s: IpcServices) {
   const envelopes = new Map<string, Promise<number[]>>();
+  ipc.handle(IPC_CHANNELS.journalPending, (_, group: string | null, speaker: string | null) => s.meetings.journal.pending(group, speaker));
   ipc.handle(IPC_CHANNELS.journalRead, (_, id: string) => s.meetings.journal.get(id));
   ipc.handle(IPC_CHANNELS.journalEdit, (_, id: string, edit: JournalEdit) =>
     s.meetings.journal.change(id, edit),

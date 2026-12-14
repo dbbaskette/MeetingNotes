@@ -19,7 +19,18 @@ export class AskIndex {
         body, meeting_id UNINDEXED, kind UNINDEXED, start_s UNINDEXED, heading UNINDEXED,
         tokenize = 'porter unicode61 remove_diacritics 2');
       CREATE TABLE IF NOT EXISTS ask_indexed (meeting_id TEXT PRIMARY KEY, stamp TEXT NOT NULL);
+      CREATE TRIGGER IF NOT EXISTS purge_ask AFTER DELETE ON meetings BEGIN
+        DELETE FROM ask_passages WHERE meeting_id=OLD.id;
+        DELETE FROM ask_indexed WHERE meeting_id=OLD.id;
+      END;
     `);
+    // Repair stale cache entries left by earlier versions without reading meeting files.
+    if (db.prepare('SELECT 1 FROM ask_indexed WHERE meeting_id NOT IN (SELECT id FROM meetings) LIMIT 1').get()) {
+      db.transaction(() => {
+        db.exec('DELETE FROM ask_passages WHERE meeting_id NOT IN (SELECT id FROM meetings)');
+        db.exec('DELETE FROM ask_indexed WHERE meeting_id NOT IN (SELECT id FROM meetings)');
+      })();
+    }
   }
 
   /** Size and modified time of the two source files; changes when either does. */

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../ipc/client';
 import type { WeeklyActionItem } from '../../../main/ipc/contracts';
-import { fmtDueLabel } from '../lib/due-date';
+import { fmtDueLabel, postpone } from '../lib/due-date';
 type Patch = { status?: string; ownerName?: string | null; dueDate?: string | null };
 export function WeeklyTaskRow({
   item,
@@ -58,10 +58,8 @@ export function WeeklyTaskRow({
     }
     setBusy(false);
   }
-  function snooze(): void {
-    const date = new Date();
-    date.setDate(date.getDate() + 7);
-    const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  function moveDeadline(): void {
+    const value = postpone(due);
     setDue(value);
     void save({ dueDate: value });
   }
@@ -125,8 +123,8 @@ export function WeeklyTaskRow({
         >
           Save
         </button>
-        <button className="btn-secondary" disabled={busy} onClick={snooze}>
-          Snooze 1 week
+        <button className="btn-secondary" disabled={busy} title={'Move deadline to ' + postpone(due)} onClick={moveDeadline}>
+          Extend deadline 1 week
         </button>
       </div>}
       {item.sourceQuote && (

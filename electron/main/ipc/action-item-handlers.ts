@@ -85,7 +85,7 @@ export function registerActionItemHandlers(ipc: IpcMain, s: IpcServices): void {
   ipc.handle(IPC_CHANNELS.actionItemsReextract, async (event, meetingId: string) => {
     const revision=revisionOf(meetingId);
     const folder=meetingFolderPath(s.libraryRoot,s.meetings.findById(meetingId)!.slug);
-    const items=await proposeActionItems(s,meetingId,folder,'save your notes before looking for tasks.');
+    const items=await proposeActionItems(s,folder,'save your notes before looking for tasks.');
     if(revisionOf(meetingId)!==revision)throw new Error('Meeting changed. Review the latest notes and tasks.');
     const review={token:randomUUID(),changes:planActions(s.actionItems.listByMeeting(meetingId),items)};
     pending.set(event.sender,{...review,meetingId,revision,expires:Date.now()+600_000});
