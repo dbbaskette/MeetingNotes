@@ -100,6 +100,8 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   ])]),
   [C.journalWave]:z.tuple([Id]),
   [C.journalSeries]:z.tuple([z.string().min(1).max(500)]),
+  [C.journalCompare]:z.tuple([z.array(Id).length(2).refine(ids=>ids[0]!==ids[1])]),
+  [C.journalSaveBrief]:z.tuple([z.string().min(1).max(80000)]),
   [C.journalMemory]:z.tuple([Id]),
   [C.journalContinue]:z.tuple([Id,Id,Id,z.boolean()]),
   [C.journalPending]:z.tuple([Id.nullable(),Id.nullable()]),

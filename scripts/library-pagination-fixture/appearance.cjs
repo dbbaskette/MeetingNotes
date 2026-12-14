@@ -89,7 +89,12 @@ app.whenReady().then(async () => {
   await click('Pin group'); await until('document.body.innerText.includes("Pinned")');
   await run(`document.querySelector('button[aria-label="Options for Product & design"]').click()`);
   await click('Prepare next meeting'); await until('document.body.innerText.includes("When should we share the prototype?")');
-  await screenshot('group-preparation-dark'); await click('Close');
+  await screenshot('group-preparation-dark');
+  await run('document.querySelector(".brief-disclosure summary").click()');
+  await run('document.querySelector(".brief-editor .btn-primary").click()');
+  await until('!!document.querySelector(".brief-editor textarea")');
+  assert(await run('document.querySelector(".brief-editor textarea").value.includes("When should we share the prototype?")'));
+  await screenshot('agenda-preview'); await click('Close');
   await click('Actions'); await until('document.body.innerText.includes("1 open action")');
   await run('document.querySelector("input[type=checkbox]").click()');
   await until('document.body.innerText.includes("0 open actions")');

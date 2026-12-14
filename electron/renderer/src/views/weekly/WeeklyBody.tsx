@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { BriefEditor } from '../../components/BriefEditor';
+import { weeklyFocus } from '../../../../shared/briefing';
 import { WeeklyTaskRow } from '../../components/WeeklyTaskRow';
 import type { WeeklyStructured, WeeklyNarrative as WeeklyNarrativeResult } from '../../../../main/ipc/contracts';
 import { NarrativeCard } from './NarrativeCard';
@@ -80,6 +82,15 @@ export function WeeklyBody({
           {data.legacySnapshot && ' Older versions saved only the generated text; meeting and action sections were captured when this report was first opened after upgrading.'}
         </p>}
       </div>
+
+      {!empty&&<details className="brief-disclosure mb-5">
+        <summary>{data.savedAt?'Priorities in this saved report':'My priorities this week'} · Build a brief</summary>
+        <BriefEditor key={data.rangeStart+(data.savedAt??'')+data.openActionCount} title={'Week of '+data.rangeStart.slice(0,10)}
+          lines={[...weeklyFocus(data.openActionGroups.flatMap(g=>g.items),todayString),
+            ...(narrative?.decisions??[]).map(text=>({topic:'Weekly decision',text,source:'Weekly summary',meetingId:''})),
+            ...data.meetings.filter(m=>m.highlight).map(m=>({topic:'Highlight',text:m.highlight!,source:m.title,meetingId:m.id}))]}
+          open={row=>{if(row.meetingId)onOpenMeeting(row.meetingId);}}/>
+      </details>}
 
       {empty && (
         <div className="report-section bg-surface rounded-xl shadow-card border border-surface-border p-10 text-center">
