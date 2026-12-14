@@ -156,6 +156,29 @@ export function ReadingList({
                 </button>
               </div>
             ))}
+          {decisions
+            .filter((d) => d.entry.version > 1)
+            .map(({ meeting, entry }) => (
+              <details key={'history-' + meeting.id + entry.source}>
+                <summary>Decision history · {entry.text}</summary>
+                {meeting.history
+                  .filter((e) => e.source === entry.source)
+                  .sort((a, b) => a.version - b.version)
+                  .map((e) => (
+                    <button
+                      key={e.version}
+                      className="mn-line mn-link w-full"
+                      onClick={() => open(meeting, e.source)}
+                    >
+                      <time>{new Date(e.at).toLocaleDateString()}</time>
+                      <span>
+                        {e.status} · {e.text}
+                        <small>{meeting.title}</small>
+                      </span>
+                    </button>
+                  ))}
+              </details>
+            ))}
           {changes.map(({ entry, meeting }) => (
             <button
               key={meeting.id + entry.source}

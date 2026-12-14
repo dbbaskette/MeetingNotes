@@ -211,7 +211,7 @@ export class CalendarService {
     this.deps.logger?.info('calendar:check', { source, events: events.length, current: current ? 1 : 0, next: next ? 1 : 0 });
     const upcoming = events.filter(e=>!e.allDay&&!e.declined&&Date.parse(e.end)>now.getTime()&&Number.isFinite(Date.parse(e.start)))
       .sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))
-      .map(e=>({title:cleanTitle(e.title),start:new Date(e.start).toISOString(),end:new Date(e.end).toISOString(),attendees:cleanAttendees(e.attendees)}));
+      .map(e=>({...(e.seriesId?{seriesId:e.seriesId.slice(0,500)}:{}),title:cleanTitle(e.title),start:new Date(e.start).toISOString(),end:new Date(e.end).toISOString(),attendees:cleanAttendees(e.attendees)}));
     return { ok: true, source, now: current && checkEvent(current), next, ...(upcoming.length>2?{upcoming}:{}) };
   }
 
@@ -283,7 +283,7 @@ export const CHECK_WINDOW_MS = 24 * 60 * 60_000;
 const CHECK_TIMEOUT_MS = 10_000;
 
 /** An event as "Check calendar now" shows it. */
-export interface CalendarCheckEvent { title: string; start: string; end: string; attendees: string[] }
+export interface CalendarCheckEvent { seriesId?:string; title: string; start: string; end: string; attendees: string[] }
 
 export type CalendarCheck =
   | { ok: true; source: CalendarSource; now: CalendarCheckEvent | null; next: CalendarCheckEvent | null; upcoming?: CalendarCheckEvent[] }
@@ -292,7 +292,7 @@ export type CalendarCheck =
   | { ok: false; source: CalendarSource; state: CalendarState; reason: string };
 
 function checkEvent(e: CalendarEventSnapshot): CalendarCheckEvent {
-  return { title: e.title, start: e.start, end: e.end, attendees: e.attendees };
+  return { ...(e.seriesId?{seriesId:e.seriesId}:{}), title: e.title, start: e.start, end: e.end, attendees: e.attendees };
 }
 
 /** The first meeting starting after `now` (all-day and declined events
@@ -309,6 +309,7 @@ export function nextEventAfter(events: readonly HelperCalendarEvent[], now: Date
   }
   if (!best) return null;
   return {
+    ...(best.event.seriesId?{seriesId:best.event.seriesId.slice(0,500)}:{}),
     title: cleanTitle(best.event.title),
     start: new Date(best.start).toISOString(),
     end: new Date(Date.parse(best.event.end)).toISOString(),

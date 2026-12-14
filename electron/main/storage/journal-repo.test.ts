@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { possibleCarryovers } from '../../shared/memory.js';
 import { openDb } from './db.js';
 import { MeetingsRepo } from './meetings-repo.js';
 import { ActionItemsRepo } from './action-items-repo.js';
@@ -66,6 +67,32 @@ describe('meeting journal', () => {
     expect(app.actions.live({owner:'all',due:'reminders'},{id:null,name:null}).items[0]?.dueDate).toBe('2030-01-01');
     app.actions.update(task.id,{reminderDate:null});
     expect(app.actions.live({owner:'all',due:'reminders'},{id:null,name:null}).total).toBe(0);
+  });
+  it('links only on approval, preserves revisions, scopes recurring meetings and purges deleted history',()=>{
+    app=setup();
+    const {insert,db,journal,actions,meetings}=app;
+    db.exec("INSERT INTO groups(id,name,name_key,created_at,updated_at) VALUES ('g','Sales','sales','a','a'),('h','Design','design','b','b')");
+    for(const id of ['01','02']){
+      insert(id);
+      db.prepare("UPDATE meetings SET group_id='g',started_at=? WHERE id=?").run('2026-12-'+id,id);
+      meetings.setCalendarEvent(id,{seriesId:'series',start:'2026',end:'2026',title:'Same series',attendees:[]});
+    }
+    expect(journal.seriesGroup('series')).toBe('g');
+    const prior=actions.create('01',{text:'Send pricing proposal',ownerName:'Pat'});
+    const current=actions.create('02',{text:'Send pricing proposal',ownerName:'Lee'});
+    actions.update(current.id,{dueDate:'2027-01-15'});
+    expect(possibleCarryovers(journal.memory('g'))).toHaveLength(1);
+    expect(()=>journal.continueTask('h',prior.id,current.id,false)).toThrow();
+    expect(actions.findById(prior.id)?.status).toBe('open');
+    journal.continueTask('g',prior.id,current.id,false);
+    expect(journal.memory('g')[0]).toMatchObject({previous:prior.id,history:[{deadline:null}]});
+    expect(actions.findById(prior.id)?.status).toBe('done');
+    journal.continueTask('g',prior.id,current.id,true);
+    expect(actions.findById(prior.id)?.status).toBe('open');
+    db.exec("UPDATE meetings SET group_id='h' WHERE id='01'");
+    expect(journal.seriesGroup('series')).toBeNull();
+    meetings.hardDelete('02');
+    expect(db.prepare('SELECT * FROM task_revisions WHERE task_id=?').all(current.id)).toEqual([]);
   });
   it('only prepares a unique exact series match', () => {
     const groups = [

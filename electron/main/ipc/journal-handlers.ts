@@ -11,6 +11,14 @@ import type { IpcServices } from './handlers.js';
 
 export function registerJournalHandlers(ipc: IpcMain, s: IpcServices) {
   const envelopes = new Map<string, Promise<number[]>>();
+  ipc.handle(IPC_CHANNELS.journalSeries,(_,series:string)=>s.meetings.journal.seriesGroup(series));
+  ipc.handle(IPC_CHANNELS.journalMemory,(_,group:string)=>s.meetings.journal.memory(group));
+  ipc.handle(IPC_CHANNELS.journalContinue,(_,group:string,previous:string,current:string,undo:boolean)=>{
+    const task=s.actionItems.findById(previous);
+    if(!task)throw new Error('Task no longer available.');
+    s.notesHistory?.capture(task.meetingId,'Before changing a commitment link');
+    s.meetings.journal.continueTask(group,previous,current,undo);
+  });
   ipc.handle(IPC_CHANNELS.journalPending, (_, group: string | null, speaker: string | null) => s.meetings.journal.pending(group, speaker));
   ipc.handle(IPC_CHANNELS.journalRead, (_, id: string) => s.meetings.journal.get(id));
   ipc.handle(IPC_CHANNELS.journalEdit, (_, id: string, edit: JournalEdit) =>

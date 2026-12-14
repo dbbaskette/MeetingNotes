@@ -1,6 +1,13 @@
+import type { MemoryTask, TaskRevision } from '../../shared/memory.js';
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import type { Journal, JournalEdit, Bookmark, DecisionEvent, PrivateMatch } from '../../shared/journal.js';
+import type {
+  Journal,
+  JournalEdit,
+  Bookmark,
+  DecisionEvent,
+  PrivateMatch,
+} from '../../shared/journal.js';
 
 export class JournalRepo {
   constructor(private readonly db: Database.Database) {}
@@ -61,14 +68,17 @@ export class JournalRepo {
           .run(id, meeting.audio_path);
         const result =
           edit.op === 'remove'
-            ? this.db.prepare('DELETE FROM meeting_marks WHERE id=? AND meeting_id=?').run(edit.id, id)
+            ? this.db
+                .prepare('DELETE FROM meeting_marks WHERE id=? AND meeting_id=?')
+                .run(edit.id, id)
             : this.db
                 .prepare('UPDATE meeting_marks SET kind=?,note=? WHERE id=? AND meeting_id=?')
                 .run(edit.kind, edit.note, edit.id, id);
         if (!result.changes) throw new Error('That bookmark is no longer available');
       }
       if (edit.op === 'review') {
-        if (edit.value && meeting.status !== 'done') throw new Error('Wait for processing to finish.');
+        if (edit.value && meeting.status !== 'done')
+          throw new Error('Wait for processing to finish.');
         if (edit.value)
           this.db.prepare('INSERT OR IGNORE INTO reviewed_meetings(meeting_id) VALUES(?)').run(id);
         else this.invalidate(id);
@@ -89,7 +99,9 @@ export class JournalRepo {
       }
       if (edit.op === 'resolve') {
         if (edit.value)
-          this.db.prepare('INSERT OR IGNORE INTO resolved_questions VALUES(?,?)').run(id, edit.source);
+          this.db
+            .prepare('INSERT OR IGNORE INTO resolved_questions VALUES(?,?)')
+            .run(id, edit.source);
         else
           this.db
             .prepare('DELETE FROM resolved_questions WHERE meeting_id=? AND source=?')
@@ -107,16 +119,93 @@ export class JournalRepo {
       .pluck()
       .all(id) as string[];
   }
+  seriesGroup(series: string) {
+    const candidates = this.db
+      .prepare(
+        `SELECT DISTINCT m.group_id FROM meetings m JOIN meeting_calendar_events e ON e.meeting_id=m.id
+      WHERE m.deleted_at IS NULL AND e.series_id=? AND m.group_id IS NOT NULL LIMIT 2`,
+      )
+      .pluck()
+      .all(series) as string[];
+    return candidates.length === 1 ? candidates[0]! : null;
+  }
+
+  memory(groupId: string) {
+    const tasks = this.db
+      .prepare(
+        `SELECT a.id,a.meeting_id meetingId,m.title meeting,coalesce(m.started_at,m.created_at) startedAt,
+      a.text,a.owner_name owner,a.due_date deadline,a.status,
+      (SELECT tc.previous_id FROM task_continuations tc JOIN action_items prev ON prev.id=tc.previous_id JOIN meetings pm ON pm.id=prev.meeting_id
+        WHERE tc.current_id=a.id AND pm.deleted_at IS NULL AND pm.group_id=m.group_id) previous
+      FROM action_items a JOIN meetings m ON a.meeting_id=m.id
+      WHERE m.deleted_at IS NULL AND m.status='done' AND m.group_id=?
+      ORDER BY startedAt DESC,m.id,a.created_at DESC LIMIT 250`,
+      )
+      .all(groupId) as Omit<MemoryTask, 'history'>[];
+    const byId = new Map<string, TaskRevision[]>();
+    const revisions = this.db
+      .prepare(
+        `SELECT task_id id,at,text,owner,deadline,status FROM task_revisions
+      WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY seq DESC`,
+      )
+      .all(JSON.stringify(tasks.map((t) => t.id))) as (TaskRevision & { id: string })[];
+    for (const { id, ...entry } of revisions) {
+      const list = byId.get(id) ?? [];
+      list.push(entry);
+      byId.set(id, list);
+    }
+    return tasks.map((t) => ({ ...t, history: byId.get(t.id) ?? [] }));
+  }
+
+  continueTask(group: string, previous: string, current: string, undo: boolean) {
+    this.db.transaction(() => {
+      const tasks = this.memory(group);
+      const a = tasks.find((t) => t.id === previous),
+        b = tasks.find((t) => t.id === current);
+      if (
+        !a ||
+        !b ||
+        a.meetingId === b.meetingId ||
+        Date.parse(a.startedAt) >= Date.parse(b.startedAt)
+      )
+        throw new Error('Meeting history changed. Reopen preparation.');
+      if (undo) {
+        if (b.previous !== a.id || a.status !== 'done')
+          throw new Error('Link has already changed.');
+        this.db.prepare('DELETE FROM task_continuations WHERE current_id=?').run(current);
+        this.db.prepare("UPDATE action_items SET status='open' WHERE id=?").run(previous);
+      } else {
+        if (a.status !== 'open' || b.status !== 'open' || b.previous)
+          throw new Error('This task is no longer available.');
+        this.db
+          .prepare('INSERT INTO task_continuations(current_id,previous_id) VALUES(?,?)')
+          .run(current, previous);
+        this.db.prepare("UPDATE action_items SET status='done' WHERE id=?").run(previous);
+      }
+    })();
+  }
+
   reviewedIds(ids: string[]) {
-    return new Set(this.db.prepare('SELECT meeting_id FROM reviewed_meetings WHERE meeting_id IN (SELECT value FROM json_each(?))').pluck().all(JSON.stringify(ids)) as string[]);
+    return new Set(
+      this.db
+        .prepare(
+          'SELECT meeting_id FROM reviewed_meetings WHERE meeting_id IN (SELECT value FROM json_each(?))',
+        )
+        .pluck()
+        .all(JSON.stringify(ids)) as string[],
+    );
   }
   pending(group: string | null, speaker: string | null) {
-    return this.db.prepare(`SELECT m.id,m.title,coalesce(m.started_at,'') startedAt FROM meetings m
+    return this.db
+      .prepare(
+        `SELECT m.id,m.title,coalesce(m.started_at,'') startedAt FROM meetings m
       WHERE m.deleted_at IS NULL AND m.status='done'
       AND NOT EXISTS (SELECT 1 FROM reviewed_meetings r WHERE r.meeting_id=m.id)
       AND (@group IS NULL OR m.group_id=@group)
       AND (@speaker IS NULL OR EXISTS (SELECT 1 FROM meeting_speakers sp WHERE sp.meeting_id=m.id AND sp.roster_speaker_id=@speaker))
-      ORDER BY coalesce(m.started_at,m.created_at) DESC,m.id`).all({group,speaker}) as {id:string;title:string;startedAt:string}[];
+      ORDER BY coalesce(m.started_at,m.created_at) DESC,m.id`,
+      )
+      .all({ group, speaker }) as { id: string; title: string; startedAt: string }[];
   }
   recent(groupId: string | null, offset: number, speakerId: string | null = null) {
     return this.db

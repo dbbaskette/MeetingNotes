@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../ipc/client';
+import {TaskMemory} from './TaskMemory';
 import {ReadingList} from './ReadingList';
 import { ModalShell } from './ModalShell';
 import { Icon, IconLabel } from './icons';
@@ -57,6 +58,7 @@ export function GroupBrief({ id, name, onClose, onOpen, onRecord }: {
       {error && <p role="alert" className="text-sm text-danger">{error} <button className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
       {!data && !error && <p role="status" className="text-sm text-ink-muted">Loading preparation…</p>}
       {data && <>
+        <TaskMemory key={id+retry+data.openActionCount} groupId={id} open={open} reload={()=>setRetry(n=>n+1)}/>
         <ReadingList key={id} groupId={id} showReview={false} onClose={onClose}/>
         <section>
           <div className="flex items-center justify-between gap-3 mb-2">
