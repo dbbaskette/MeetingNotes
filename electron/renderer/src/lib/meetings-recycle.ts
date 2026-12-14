@@ -27,6 +27,7 @@ export interface MeetingRowLike {
   stageEtaRough: boolean;
   unidentifiedCount: number;
   actionItemsCount: number;
+  reviewed?: boolean;
   preview?: string;
   speakers: {
     localLabel: string;
@@ -52,6 +53,7 @@ function rowsEqual(a: MeetingRowLike, b: MeetingRowLike): boolean {
     a.stageStartedAt !== b.stageStartedAt ||
     a.stageEtaMs !== b.stageEtaMs ||
     a.stageEtaRough !== b.stageEtaRough ||
+    a.reviewed !== b.reviewed ||
     a.unidentifiedCount !== b.unidentifiedCount ||
     a.actionItemsCount !== b.actionItemsCount ||
     a.preview !== b.preview ||

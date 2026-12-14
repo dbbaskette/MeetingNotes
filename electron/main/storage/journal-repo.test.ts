@@ -59,6 +59,14 @@ describe('meeting journal', () => {
       expect(actions.create('z',{text:id,ownerName:'Sam'}).ownerSpeakerId).toBe(id==='a'?'a':null);
     }
   });
+  it('keeps in-app reminders independent of deadlines',()=>{
+    app=setup();app.insert('m');
+    const task=app.actions.create('m',{text:'Check',dueDate:'2030-01-01'});
+    app.actions.update(task.id,{reminderDate:'2020-01-01'});
+    expect(app.actions.live({owner:'all',due:'reminders'},{id:null,name:null}).items[0]?.dueDate).toBe('2030-01-01');
+    app.actions.update(task.id,{reminderDate:null});
+    expect(app.actions.live({owner:'all',due:'reminders'},{id:null,name:null}).total).toBe(0);
+  });
   it('only prepares a unique exact series match', () => {
     const groups = [
       { id: 'a', name: 'Design' },

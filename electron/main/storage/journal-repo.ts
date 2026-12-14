@@ -107,6 +107,9 @@ export class JournalRepo {
       .pluck()
       .all(id) as string[];
   }
+  reviewedIds(ids: string[]) {
+    return new Set(this.db.prepare('SELECT meeting_id FROM reviewed_meetings WHERE meeting_id IN (SELECT value FROM json_each(?))').pluck().all(JSON.stringify(ids)) as string[]);
+  }
   pending(group: string | null, speaker: string | null) {
     return this.db.prepare(`SELECT m.id,m.title,coalesce(m.started_at,'') startedAt FROM meetings m
       WHERE m.deleted_at IS NULL AND m.status='done'

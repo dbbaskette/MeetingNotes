@@ -60,12 +60,14 @@ export class ActionItemsRepo {
     if (parsed.due === 'undated') conditions.push('a.due_date IS NULL');
     else if (parsed.due === 'overdue') conditions.push("a.due_date < date('now','localtime')");
     else if (parsed.due === 'soon') conditions.push("a.due_date BETWEEN date('now','localtime') AND date('now','localtime','+7 days')");
+    else if (parsed.due === 'today') conditions.push("a.due_date=date('now','localtime')");
+    else if (parsed.due === 'reminders') conditions.push("a.reminder_date<=date('now','localtime')");
     const baseJoin = 'FROM action_items a JOIN meetings m ON m.id=a.meeting_id LEFT JOIN speakers sp ON sp.id=a.owner_speaker_id';
     const join = `${baseJoin} LEFT JOIN groups g ON g.id=m.group_id`;
     const where = conditions.join(' AND ');
     const total = (this.db.prepare(`SELECT COUNT(*) AS n ${baseJoin} WHERE ${where}`).get(params) as { n: number }).n;
     const rows = this.db.prepare(`SELECT a.id,a.meeting_id AS meetingId,m.title AS meetingTitle,a.text,
-      ${owner} AS ownerName,a.due_date AS dueDate,g.name AS groupName,m.status='processing' AS processing
+      ${owner} AS ownerName,a.owner_speaker_id AS ownerSpeakerId,a.source_quote AS sourceQuote,a.reminder_date AS reminderDate,a.due_date AS dueDate,g.name AS groupName,m.status='processing' AS processing
       ${join} WHERE ${where} ORDER BY a.due_date IS NULL,a.due_date,m.started_at DESC,a.id LIMIT 100 OFFSET @offset`).all({ ...params, offset: parsed.offset }) as (Omit<ActionPage['items'][number], 'processing'> & { processing: number })[];
     const owners = (this.db.prepare(`SELECT DISTINCT ${owner} AS name ${baseJoin} WHERE a.status!='done' AND m.deleted_at IS NULL AND ${owner} IS NOT NULL ORDER BY name COLLATE NOCASE`).all() as { name: string }[]).map(row => row.name);
     return { items: rows.map(row => ({ ...row, processing: !!row.processing })), total, owners, identified: !!(me.id || me.name) };
@@ -216,16 +218,16 @@ export class ActionItemsRepo {
   /** User-edited single-field update for #44. text / ownerName / dueDate
    *  are each optional; passing undefined leaves the existing value
    *  untouched, passing null clears it (useful to remove a wrong owner). */
-  update(id: string, patch: { text?: string; ownerName?: string | null; dueDate?: string | null }): ActionItemRow | null {
+  update(id: string, patch: { reminderDate?: string | null; text?: string; ownerName?: string | null; dueDate?: string | null }): ActionItemRow | null {
     const current = this.db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as Record<string, unknown> | undefined;
     if (!current) return null;
     const text = patch.text !== undefined ? patch.text : (current.text as string);
     const ownerName = patch.ownerName !== undefined ? patch.ownerName : ((current.owner_name as string | null) ?? null);
     const dueDate = patch.dueDate !== undefined ? patch.dueDate : ((current.due_date as string | null) ?? null);
-    this.db.prepare('UPDATE action_items SET text = ?, owner_name = ?, owner_speaker_id = ?, due_date = ? WHERE id = ?')
+    this.db.prepare('UPDATE action_items SET text = ?, owner_name = ?, owner_speaker_id = ?, due_date = ?, reminder_date = ? WHERE id = ?')
       .run(text, ownerName, patch.ownerName !== undefined && ownerName!==current.owner_name
         ? this.linkedSpeakersByName(current.meeting_id as string).get(ownerName?.trim().toLowerCase() ?? '') ?? null
-        : current.owner_speaker_id, dueDate, id);
+        : current.owner_speaker_id, dueDate, patch.reminderDate === undefined ? current.reminder_date : patch.reminderDate, id);
     const updated = this.db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as Record<string, unknown>;
     return row(updated);
   }

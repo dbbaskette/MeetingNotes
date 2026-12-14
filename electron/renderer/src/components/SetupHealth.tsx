@@ -28,7 +28,7 @@ export function SetupHealth(): React.JSX.Element {
     }
     finally { setBusy(false); }
   }
-  return <div className="shrink-0 px-8 py-3 border-b border-surface-border text-xs">
+  return <div className="setup-health shrink-0 px-4 py-2 border-b border-surface-border text-xs">
     <details><summary className="cursor-pointer font-semibold text-sm">Setup &amp; health{rows.some(row => row.state === 'blocked') ? ' · Needs attention' : ''}</summary>
       <p className="text-ink-muted mt-2">Recording and processing are required. Exporters are optional. These checks do not start a recording or wake model services.</p>
       <ul className="mt-2 space-y-2">{rows.map(row => <li key={row.label}>

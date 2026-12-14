@@ -478,6 +478,7 @@ export const MIGRATIONS: Migration[] = [
       PRIMARY KEY(meeting_id, kind)
     );
   ` },
+  { version: 34, up: `ALTER TABLE action_items ADD COLUMN reminder_date TEXT;` },
 ];
 
 export function runMigrations(db: Database.Database): void {

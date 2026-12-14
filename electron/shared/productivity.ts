@@ -7,13 +7,14 @@ export const ActionFilterSchema = z.object({
   speakerId: z.string().min(1).max(200).optional(),
   unassigned: z.boolean().optional(),
   waiting: z.boolean().optional(),
-  due: z.enum(['all', 'overdue', 'soon', 'undated']).default('all'),
+  due: z.enum(['all', 'overdue', 'soon', 'undated', 'today', 'reminders']).default('all'),
   offset: z.number().int().min(0).max(1_000_000).default(0),
 });
 export type ActionFilter = z.input<typeof ActionFilterSchema>;
 export interface LiveAction {
   id: string; meetingId: string; meetingTitle: string; text: string;
   ownerName: string | null; dueDate: string | null; groupName: string | null;
+  reminderDate?: string | null; sourceQuote?: string | null; ownerSpeakerId?: string | null;
   processing: boolean;
 }
 export interface ActionPage { items: LiveAction[]; total: number; owners: string[]; identified: boolean }

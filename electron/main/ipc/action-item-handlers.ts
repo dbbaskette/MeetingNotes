@@ -35,7 +35,12 @@ export function registerActionItemHandlers(ipc: IpcMain, s: IpcServices): void {
   ipc.handle(IPC_CHANNELS.actionItemsUpdate, (_e, id: unknown, patch: unknown) => {
     if (typeof id !== 'string' || !patch || typeof patch !== 'object') throw new Error('invalid args');
     const { text, ownerName, dueDate } = patch as { text?: unknown; ownerName?: unknown; dueDate?: unknown };
-    const normalized: { text?: string; ownerName?: string | null; dueDate?: string | null } = {};
+    const normalized: { reminderDate?: string | null; text?: string; ownerName?: string | null; dueDate?: string | null } = {};
+    const { reminderDate } = patch as { reminderDate?: unknown };
+    if (reminderDate !== undefined) {
+      if (reminderDate !== null && (typeof reminderDate !== 'string' || !validCalendarDate(reminderDate))) throw new Error('Invalid reminder date');
+      normalized.reminderDate = reminderDate;
+    }
     if (text !== undefined) {
       if (typeof text !== 'string' || text.trim() === '') throw new Error('text must be a non-empty string');
       normalized.text = text.trim().slice(0, 2000);
