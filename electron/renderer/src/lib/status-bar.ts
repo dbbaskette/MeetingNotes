@@ -64,7 +64,7 @@ const STEP_LABEL: Partial<Record<(typeof USER_STEPS)[number], string>> = {
   extract: 'Extracting',
 };
 
-function stageLabelFor(pipelineStage: string | undefined): string {
+export function stageLabelFor(pipelineStage: string | undefined): string {
   if (!pipelineStage) return 'Processing';
   const idx = stepIndexFor(pipelineStage);
   const step = idx >= 0 ? USER_STEPS[idx] : undefined;
@@ -85,8 +85,7 @@ export function deriveStatusBar(
   return {
     kind: status.paused ? 'paused' : 'processing',
     meetingId: status.currentId,
-    // currentId set but the summary row hasn't landed yet → "…", same fallback
-    // the QueueBanner uses.
+    // The summary may arrive after the current ID.
     title: hasCurrent ? current?.title ?? '…' : null,
     stageLabel: hasCurrent ? stageLabelFor(current?.pipelineStage) : null,
     stageStartedAt: current?.stageStartedAt ?? null,

@@ -189,7 +189,9 @@ export const LibraryRow = memo(function LibraryRow({
           {showGroup && <span className="row-group truncate">{meeting.groupName ?? 'Ungrouped'}</span>}
           {isNew && <span className="text-brand-indigo">New</span>}
           {status === 'done' && meeting.unidentifiedCount > 0 && (
-            <span className="shrink-0 text-status-warnText">{meeting.unidentifiedCount} to identify</span>
+            <span className="shrink-0" title="You can name voices in the Speakers panel">
+              {meeting.unidentifiedCount} unnamed {meeting.unidentifiedCount === 1 ? 'voice' : 'voices'}
+            </span>
           )}
           {status === 'done' && meeting.reviewed !== undefined && !meeting.unidentifiedCount &&
             <span className="row-review" title={meeting.reviewed ? 'Reviewed' : 'Awaiting review'}>{meeting.reviewed ? '✓ Reviewed' : 'Review'}</span>}

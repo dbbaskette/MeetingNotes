@@ -211,7 +211,7 @@ describe('paginated meeting summaries', () => {
     expect(scopedCounts).not.toHaveBeenCalled();
   });
 
-  it('lists finished meetings with voices to name for Needs attention (#252)', () => {
+  it('can look up finished meetings with unnamed voices independently of processing', () => {
     for (const id of ['named', 'unnamed', 'pending-unnamed', 'deleted-unnamed', 'none']) insert(id, id === 'pending-unnamed' ? 'pending' : 'done');
     db.prepare('UPDATE meetings SET deleted_at = ? WHERE id = ?').run('2026-09-08', 'deleted-unnamed');
     const rosterId = speakers.create({ displayName: 'Alex' });

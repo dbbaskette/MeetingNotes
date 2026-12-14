@@ -36,8 +36,9 @@ Paths below use the default Library, `~/Documents/MeetingNotes`. If **Settings �
 
 ### Cancel a run
 
-- [ ] Start processing a meeting, then click **Cancel processing** on its page. A toast says only this meeting is stopping and its audio is retained. The recording is still playable and can be processed again.
-- [ ] Start another and cancel it from the status bar at the bottom of a different view (**Cancel**), and once from the Library queue banner (**Cancel current**). Other queued meetings are not cancelled.
+- [ ] Queue two meetings. Open the current meeting from the purple card with a click or Enter. At the narrowest list width, confirm the stage, title and controls have separate space. Pause the queue and check the current meeting continues. Resume, expand the queued count and dismiss **Clear queue…**.
+- [ ] Try **Cancel processing…** on the meeting page and **Cancel run…** from both the bottom status bar and Library card. Confirm each dialog names the meeting, starts on **Keep processing** and dismisses on Escape. If the queue advances, the old confirmation must close.
+- [ ] Confirm **Stop processing**. Check the recording is still playable, can be retried and other queued meetings continue.
 
 ### Notes before names
 

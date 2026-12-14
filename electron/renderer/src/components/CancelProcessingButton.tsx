@@ -1,0 +1,50 @@
+import { useState } from 'react';
+import { api } from '../ipc/client';
+import { ConfirmDialog } from './ConfirmDialog';
+import { useToast } from './Toasts';
+
+/** The Library, status bar and detail header all use the same safe default.
+ * Key by meeting ID so a queue advance dismisses the old confirmation. */
+export function CancelProcessingButton({
+  meetingId, title, cancelling, onStopped, placement,
+}: {
+  meetingId: string;
+  title?: string | null;
+  cancelling?: boolean;
+  onStopped?: () => Promise<void>;
+  placement: 'card' | 'bar' | 'detail';
+}) {
+  const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const label = placement === 'detail' ? 'Cancel processing…' : 'Cancel run…';
+
+  async function stop(): Promise<void> {
+    setConfirming(false);
+    setBusy(true);
+    try {
+      await api.pipeline.cancel(meetingId);
+      toast.show({ message: 'Stopping this run. Your recording is saved.', durationMs: 4000 });
+      await onStopped?.();
+    } catch (error) {
+      toast.show({ message: error instanceof Error ? error.message : String(error), variant: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <button type="button" aria-haspopup="dialog" disabled={busy || cancelling}
+      className={`shrink-0 rounded-md border border-danger-border bg-surface text-xs font-semibold text-danger-text hover:bg-danger-bg disabled:opacity-50 ${placement === 'bar' ? 'px-2 py-0.5' : 'px-1.5 py-1.5'}`}
+      onClick={() => setConfirming(true)}>
+      {busy || cancelling ? 'Cancelling…' : label}
+    </button>
+    <ConfirmDialog open={confirming && !cancelling} title="Stop processing this meeting?"
+      body={<>
+        {title && title !== '…' && <p className="mb-2 font-medium text-ink [overflow-wrap:anywhere]">{title}</p>}
+        You’ll lose progress on this run. The original audio stays in your Library and you can retry later. Other meetings stay in the queue.
+      </>}
+      cancelLabel="Keep processing" confirmLabel="Stop processing" destructive
+      onCancel={() => setConfirming(false)} onConfirm={() => void stop()} />
+  </>;
+}

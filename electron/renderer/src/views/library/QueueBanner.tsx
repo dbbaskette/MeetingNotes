@@ -1,125 +1,152 @@
-// electron/renderer/src/views/library/QueueBanner.tsx
-//
-// Pipeline queue banner at the top of the Library, moved out of
-// LibraryView.tsx unchanged (#256).
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { CancelProcessingButton } from '../../components/CancelProcessingButton';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { Icon } from '../../components/icons';
 import type { useToast } from '../../components/Toasts';
 import { api } from '../../ipc/client';
-import type { PipelineStatusSnapshot } from '../../lib/status-bar';
+import { stageLabelFor, type PipelineStatusSnapshot, type StatusBarMeeting } from '../../lib/status-bar';
+import type { LibraryOpen } from './types';
 
-/** Live status of the pipeline queue. Renders only when there's
- *  actual activity (current meeting in flight, or queued items) — no
- *  permanent chrome on a quiet library.
- *
- *  Three buttons:
- *    Pause       — stop pulling new items off the queue. The currently
- *                  in-flight meeting keeps going (we deliberately don't
- *                  abort mid-stage so long transcription passes
- *                  aren't wasted).
- *    Resume      — start pulling again. Visible only while paused.
- *    Clear queue — drop everything that hasn't started yet. Cleared
- *                  meetings flip back to 'pending' so the user can see
- *                  them and decide whether to re-process. The current
- *                  in-flight meeting is NOT touched.
- */
-export function QueueBanner({
-  status, meetings, onChanged, toast,
-}: {
+type QueueProps = {
   status: PipelineStatusSnapshot;
-  meetings: { id: string; title: string }[];
+  meetings: readonly StatusBarMeeting[];
+  onOpen: LibraryOpen;
   onChanged: () => void;
   toast: ReturnType<typeof useToast>;
-}): React.JSX.Element | null {
-  const titleById = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const x of meetings) m.set(x.id, x.title);
-    return m;
-  }, [meetings]);
+};
 
-  // Hide entirely when nothing is in flight or waiting. Avoids
-  // permanent chrome — the banner only appears when the user actually
-  // needs to make a decision.
-  if (!status.currentId && status.queueLength === 0) return null;
+// The organized Library refreshes its inbox on queue changes. A single run
+// can cross several stages without changing queue IDs, so refresh only its
+// lightweight row on a stage event. Percentage ticks need no database read.
+function useCurrentRun(currentId: string | null, meetings: readonly StatusBarMeeting[]) {
+  const [live, setLive] = useState<StatusBarMeeting | null>(null);
+  useEffect(() => {
+    if (!currentId) return;
+    let generation = 0;
+    const refresh = (id: string) => {
+      if (id !== currentId) return;
+      const request = ++generation;
+      void api.meetings.getMany([id], { shell: true }).then(([row]) => {
+        if (request === generation && row) setLive(row);
+      }).catch(() => { /* retain the last stage until the next update */ });
+    };
+    const off = api.pipeline.onMeetingStageChange(refresh);
+    refresh(currentId);
+    return () => { generation++; off(); };
+  }, [currentId]);
+  const cached = useMemo(() => currentId ? meetings.find(m => m.id === currentId) : undefined, [currentId, meetings]);
+  return live && live.id === currentId ? { ...live, title: cached?.title ?? live.title } : cached;
+}
 
-  const currentTitle = status.currentId ? (titleById.get(status.currentId) ?? '…') : null;
+export function QueueBanner({ status, meetings, onOpen, onChanged, toast }: QueueProps) {
+  const [busy, setBusy] = useState(false);
+  const { currentId, paused, cancelling, speechWork, queueLength } = status;
+  const current = useCurrentRun(currentId, meetings);
+  if (!currentId && !queueLength) return null;
 
-  async function pause(): Promise<void> {
-    await api.pipeline.pause();
-    toast.show({ message: 'Queue paused — current meeting will finish, then stop.', durationMs: 3500 });
+  const stage = cancelling ? 'Cancelling…'
+    : speechWork?.transcription === 'running' ? 'Transcribing'
+      : speechWork?.speakers === 'running' ? 'Analyzing voices' : stageLabelFor(current?.pipelineStage);
+  const percent = !cancelling && speechWork?.transcription === 'running' &&
+    speechWork.transcriptionFraction !== undefined
+    ? Math.floor(speechWork.transcriptionFraction * 100) : null;
+  const title = current?.title || 'Current meeting';
+
+  async function togglePause() {
+    setBusy(true);
+    try {
+      if (paused) await api.pipeline.resume();
+      else {
+        await api.pipeline.pause();
+        toast.show({ message: currentId ? 'Queue paused. This meeting will keep processing.' : 'Queue paused.', durationMs: 3500 });
+      }
+    } catch (error) {
+      toast.show({ message: String(error), variant: 'error' });
+    } finally {
+      setBusy(false);
+    }
   }
-  async function resume(): Promise<void> {
-    await api.pipeline.resume();
-  }
-  async function clear(): Promise<void> {
-    const r = await api.pipeline.clear();
-    toast.show({
-      message: r.cleared.length > 0
-        ? `Cleared ${r.cleared.length} from queue. Current meeting still finishing.`
-        : 'Queue was already empty.',
-      durationMs: 4000,
-    });
-    onChanged();
-  }
-
-  const queuedCount = status.queueLength;
-  const tone = status.paused
-    ? 'bg-status-warnBg border-status-warn text-status-warnText'
-    : 'bg-brand-indigo/5 border-brand-indigo/30 text-ink';
-  const dotTone = status.paused
-    ? 'bg-status-warn'
-    : 'bg-brand-solid animate-pulse';
 
   return (
-    <div className={`mb-4 rounded-xl border px-4 py-3 flex items-center gap-3 ${tone}`}>
-      <span className={`w-2 h-2 rounded-full shrink-0 ${dotTone}`} />
-      <div className="flex-1 min-w-0">
-        <div className="text-sm font-semibold truncate">
-          {status.paused
-            ? (status.currentId
-              ? <>Paused — finishing <span className="opacity-80">&quot;{currentTitle}&quot;</span></>
-              : <>Paused</>
-            )
-            : (status.currentId
-              ? <>Processing <span className="opacity-80">&quot;{currentTitle}&quot;</span></>
-              : <>Queue holding</>
-            )}
+    <section aria-label="Processing queue" className="mb-4 rounded-xl border border-brand-indigo/25 bg-brand-indigo/5 text-ink">
+      {currentId && (
+        <button type="button" className="group block w-full rounded-t-xl px-3 py-2.5 text-left hover:bg-brand-indigo/5"
+          title={title} aria-label={`Open ${title} — ${stage}${percent === null ? '' : `, ${percent}% of audio`}`}
+          onClick={() => onOpen(currentId, { title: current?.title, pipelineStage: current?.pipelineStage, status: 'processing' })}>
+          <span className="flex items-center gap-2 text-xs font-semibold text-brand-indigo">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-brand-indigo motion-safe:animate-pulse" />
+            <span>{stage}{percent !== null && <span className="tabular-nums"> · {percent}% of audio</span>}</span>
+            <span className="ml-auto inline-flex items-center gap-0.5 group-hover:underline">
+              Open <Icon name="chevron-right" className="h-3.5 w-3.5" />
+            </span>
+          </span>
+          <span className="mt-1 line-clamp-2 text-sm font-semibold [overflow-wrap:anywhere]">{title}</span>
+          {percent !== null && <span aria-hidden="true" className="mt-2 block h-1 rounded-full bg-brand-indigo/15">
+            <span className="block h-full rounded-full bg-brand-indigo" style={{ width: `${percent}%` }} />
+          </span>}
+        </button>
+      )}
+      {paused && <p className="px-3 py-2 text-xs font-medium bg-status-warnBg text-status-warnText">
+        Queue paused{currentId && !cancelling ? ' · Current meeting will finish' : ''}
+      </p>}
+      <div className={`flex flex-wrap items-center gap-1 px-2 py-2 ${currentId ? 'border-t border-brand-indigo/15' : ''}`}>
+        {queueLength > 0 && <WaitingMeetings status={status} meetings={meetings} onChanged={onChanged} toast={toast} />}
+        <div className="ml-auto flex items-center gap-1.5">
+          <button type="button" disabled={busy} onClick={() => void togglePause()}
+            title={paused ? 'Resume queued meetings' : 'Pause the queue after the current meeting'}
+            className={`text-xs !px-1.5 !py-1.5 ${paused ? 'btn-primary' : 'btn-secondary'}`}>
+            {paused ? 'Resume' : 'Pause queue'}
+          </button>
+          {currentId && <CancelProcessingButton key={currentId} meetingId={currentId} title={current?.title}
+            cancelling={cancelling} placement="card" />}
         </div>
-        {queuedCount > 0 && (
-          <div className="text-[11px] text-ink-muted mt-0.5">
-            {queuedCount} more {queuedCount === 1 ? 'meeting' : 'meetings'} queued{status.paused ? ' — won’t start until you resume' : ''}.
-          </div>
-        )}
       </div>
-      {status.currentId && <button type="button" className="text-xs font-semibold px-3 py-1.5 rounded-lg text-danger-text hover:bg-danger-bg transition shrink-0 disabled:opacity-50" disabled={status.cancelling} onClick={() => {
-        void api.pipeline.cancel(status.currentId!).then(() => toast.show({ message: 'Stopping this meeting only. Original audio is retained.', durationMs: 4000 }))
-          .catch(error => toast.show({ message: String(error), variant: 'error' }));
-      }}>{status.cancelling ? 'Cancelling…' : 'Cancel current'}</button>}
-      {status.paused ? (
-        <button
-          type="button"
-          onClick={() => void resume()}
-          className="btn-primary text-xs px-3 py-1.5 shrink-0"
-        >
-          Resume
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => void pause()}
-          className="btn-secondary !px-3 !py-1.5 shrink-0"
-        >
-          Pause
-        </button>
-      )}
-      {queuedCount > 0 && (
-        <button
-          onClick={() => void clear()}
-          className="text-xs font-semibold px-3 py-1.5 rounded-lg text-ink-muted hover:text-danger-text hover:bg-danger-bg transition shrink-0"
-          title="Drop queued meetings (current one keeps running)"
-        >
-          Clear queue
-        </button>
-      )}
-    </div>
+    </section>
   );
+}
+
+// The details follow the controls visually so expanding never moves a button
+// under the pointer. Keep long queues bounded and avoid extra meeting fetches.
+function WaitingMeetings({ status, meetings, onChanged, toast }: Omit<QueueProps, 'onOpen'>) {
+  const [expanded, setExpanded] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { queueLength, queueIds } = status;
+  const titles = useMemo(() => expanded ? new Map(meetings.map(m => [m.id, m.title])) : null, [expanded, meetings]);
+  const preview = queueIds.slice(0, 3);
+
+  async function clear() {
+    setConfirming(null);
+    setBusy(true);
+    try {
+      const { cleared } = await api.pipeline.clear();
+      toast.show({ message: `Removed ${cleared.length} from the queue. Recordings are still in the Library.`, durationMs: 4000 });
+      onChanged();
+    } catch (error) {
+      toast.show({ message: String(error), variant: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+      className="flex items-center gap-0.5 py-1.5 text-xs font-medium text-ink-soft hover:text-brand-indigo">
+      {queueLength} queued <Icon name={expanded ? 'chevron-down' : 'chevron-right'} className="w-3 h-3" />
+    </button>
+    {expanded && <div className="order-last min-w-0 basis-full border-t border-brand-indigo/15 pt-2 text-xs">
+      <ol className="list-decimal list-inside space-y-1 text-ink-soft">
+        {preview.map(id => <li key={id} className="truncate" title={titles?.get(id)}>{titles?.get(id) || 'Queued meeting'}</li>)}
+      </ol>
+      <div className="mt-2 flex items-center justify-between">
+        <span className="text-ink-muted">{queueLength > preview.length && `+${queueLength - preview.length} more`}</span>
+        <button type="button" className="btn-secondary" disabled={busy} aria-haspopup="dialog"
+          onClick={() => setConfirming(JSON.stringify(queueIds))}>Clear queue…</button>
+      </div>
+      <ConfirmDialog open={confirming !== null && confirming === JSON.stringify(queueIds)}
+        title="Clear the queue?" destructive confirmLabel="Clear queue" cancelLabel="Keep queued"
+        body={`Remove ${queueLength} waiting ${queueLength === 1 ? 'meeting' : 'meetings'} from the queue? The recordings stay in your Library.${status.currentId ? ' The current meeting will keep processing.' : ''}`}
+        onCancel={() => setConfirming(null)} onConfirm={() => void clear()} />
+    </div>}
+  </>;
 }

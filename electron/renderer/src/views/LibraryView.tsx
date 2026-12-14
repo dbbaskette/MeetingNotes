@@ -368,6 +368,7 @@ export function LibraryView({
       <div className="shrink-0">
         <QueueBanner
           status={pipelineStatus}
+          onOpen={onOpen}
           meetings={attentionMeetings}
           onChanged={() => void invalidate()}
           toast={toast}

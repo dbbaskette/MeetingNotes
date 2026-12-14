@@ -9,7 +9,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({show: false, width: 900, height: 600,
     webPreferences: {contextIsolation: true, nodeIntegration: false, backgroundThrottling: false}});
   const errors = [];
-  win.webContents.on('console-message', (_event, level, message) => {if (level >= 3) errors.push(message);});
+  win.webContents.on('console-message', event => { if (event.level === 'error') errors.push(event.message); });
   const run = code => win.webContents.executeJavaScript(code, true).catch(error => { throw new Error(`${code}: ${error.message}\nRenderer errors: ${errors.join('\n')}`); });
   const settle = () => run('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 150))))');
   const until = async code => {
@@ -64,7 +64,7 @@ app.whenReady().then(async () => {
     }
   }
   // Routine feedback auto-clears, never sets inert or captures keyboard focus.
-  await run(`${button('Pause')}.click()`); await settle();
+  await run(`${button('Pause queue')}.click()`); await settle();
   assert.ok(await run('document.body.innerText.includes("Queue paused")'));
   assert.equal(await run('document.querySelector("#root").inert'), false);
   assert.equal(await run('!!document.querySelector("[aria-modal=true]")'), false);
@@ -91,7 +91,11 @@ app.whenReady().then(async () => {
   await until('!document.body.innerText.includes("not queued; still selected for retry")');
   // Starting from Needs attention also relies only on the inline queue status.
   await run(`${scroller}.scrollTop=0; document.querySelector('[aria-label="Process: Synthetic meeting 4"]').click()`);
-  await until(`document.body.innerText.includes(${JSON.stringify('Processing "Synthetic meeting 4"')})`);
+  const openCard = `document.querySelector('[aria-label="Processing queue"] button[aria-label^="Open "]')`;
+  await until(`${openCard}?.textContent.includes('Synthetic meeting 4')`);
+  await run(`${openCard}.click()`);
+  assert.equal(await run('window.fixture.calls.opened.at(-1)'), 'selection-4');
+  assert.deepEqual(await run('[...window.fixture.selection.getState().selected]'), ['selection-3']);
   assert.equal(await run('document.body.innerText.includes("Meeting added to the processing queue")'), false);
   await showFirstRows();
   if (process.env.MN_FIXTURE_RESULTS) fs.writeFileSync(path.join(process.env.MN_FIXTURE_RESULTS, 'processing-after.png'), (await win.webContents.capturePage()).toPNG());
@@ -101,6 +105,65 @@ app.whenReady().then(async () => {
   await run(`${scroller}.scrollTop=1700`); await settle();
   assert.ok(await run(`(() => { const stop=${stopButton}, rect=stop.getBoundingClientRect(); return rect.top>=0 && rect.bottom<innerHeight && stop.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)); })()`), 'Capture Stop remains reachable while meetings scroll');
   assert.equal(await run(`document.documentElement.scrollHeight > innerHeight + 1`), false);
+  // Match the three-pane Library, including the user's minimum list width.
+  win.setSize(1280, 900);
+  await win.loadURL(new URL('appearance.html', base).href);
+  await until('!!window.showView');
+  await run('localStorage.clear();window.showView("workspace")');
+  await until('!!document.querySelector(".library-workspace .reader-heading")');
+  const click = async label => { await run(`${button(label)}.click()`); await settle(); };
+  const card = `document.querySelector('[aria-label="Processing queue"]')`;
+  await run('window.queueTest.start()');
+  await until(`${card}?.innerText.includes('Customer feedback') && ${card}.innerText.includes('62% of audio')`);
+  await run(`${card}.scrollIntoView({block:'start'})`);
+  for (const [width,dark] of [[312,false],[380,true]]) {
+    await run(`document.querySelector('.library-workspace').style.setProperty('--list-size','${width}px');document.documentElement.classList.toggle('dark',${dark})`);
+    await settle();
+    if (process.env.MN_FIXTURE_RESULTS) fs.writeFileSync(path.join(process.env.MN_FIXTURE_RESULTS, 'processing-'+width+'.png'), (await win.webContents.capturePage()).toPNG());
+    assert(await run(`(() => {
+      const card = ${card}, [open,queued,pause,cancel] = card.querySelectorAll('button');
+      const buttons = [queued,pause,cancel].map(b=>b.getBoundingClientRect());
+      return card.scrollWidth <= card.clientWidth + 1 && open.clientWidth >= card.clientWidth - 1 &&
+        buttons.every(r => r.top >= open.getBoundingClientRect().bottom && r.height >= 28) &&
+        buttons[0].right <= buttons[1].left && buttons[1].right <= buttons[2].left;
+    })()`),'Meeting title gets its own row and controls fit without overlapping');
+  }
+  await run(`${card}.querySelector('button').click()`);
+  await until(`document.querySelector('.reader-heading h1')?.textContent.includes('Customer feedback')`);
+  if (process.env.MN_FIXTURE_RESULTS) fs.writeFileSync(path.join(process.env.MN_FIXTURE_RESULTS, 'processing-reader.png'), (await win.webContents.capturePage()).toPNG());
+  await run('window.queueTest.summarize()');
+  await until(`${card}.innerText.includes('Summarizing') && !${card}.innerText.includes('% of audio')`);
+  await click('1 queued');
+  await until(`${card}.innerText.includes('Release readiness')`);
+  await click('Clear queue…');
+  assert.equal(await run('window.queueTest.calls.clear'),0);
+  await click('Keep queued');
+  await click('Clear queue…');
+  await click('Clear queue');
+  assert.equal(await run('window.queueTest.calls.clear'),1);
+  assert(await run(`${card}.innerText.includes('Customer feedback')`));
+  for (const which of ['card','detail','bar']) {
+    const trigger = which==='card' ? `${card}.querySelector('[aria-haspopup=dialog]')`
+      : which==='detail' ? `Array.from(document.querySelectorAll('.detail-chrome button')).find(b=>b.textContent==='Cancel processing…')`
+        : `Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Cancel run…' && !${card}.contains(b))`;
+    await run(`${trigger}.focus(); ${trigger}.click()`);
+    await until(`document.activeElement.textContent==='Keep processing'`);
+    assert(await run(`document.querySelector('[aria-modal=true]').innerText.includes('Customer feedback')`));
+    await run(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await until(`!document.querySelector('[aria-modal=true]')`);
+    assert.deepEqual(await run('window.queueTest.calls.cancel'),[]);
+  }
+  await click('Cancel run…');
+  await run(`window.queueTest.publish({currentId:'design-2',speechWork:undefined})`);
+  await until(`!document.querySelector('[aria-modal=true]') && ${card}.innerText.includes('Release readiness')`);
+  assert.deepEqual(await run('window.queueTest.calls.cancel'),[],'An old confirmation cannot cancel the next run');
+  assert.equal(await run(`!!${button('Cancel processing…')}`), false, 'Detail drops stale cancellation when another meeting starts');
+  await click('Cancel run…');
+  await click('Stop processing');
+  assert.deepEqual(await run('window.queueTest.calls.cancel'),['design-2']);
+  assert(await run(`${card}.querySelector('[aria-haspopup=dialog]').disabled`));
+  await run(`window.queueTest.publish({currentId:null, cancelling:false, paused:true, queueLength:1, queueIds:['design-1']})`);
+  await until(`${card}.innerText.includes('Resume') && !${card}.querySelector('[aria-label^=Open], [aria-haspopup=dialog]')`);
   console.log('PROCESSING PASS: no blocking/redundant popup, processing rows open with selection, single scroll at three sizes/zoom in both views, stable refresh, bounded rows, slow/failed queue and auto-clearing feedback');
   win.destroy(); app.quit();
 }).catch(error => {console.error(error); app.exit(1);});

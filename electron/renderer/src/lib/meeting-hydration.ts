@@ -25,10 +25,9 @@ export function pipelineMeetingIds(status: Pick<PipelineStatusSnapshot, 'current
   return [...new Set([...(status.currentId ? [status.currentId] : []), ...status.queueIds])];
 }
 
-/** Snapshots Needs Attention reads. `processing` includes awaiting_user
- *  speaker gates; `unnamedVoices` is only the finished meetings that still
- *  have voices to name (#252), never every completed meeting. */
-export const ATTENTION_FILTERS = ['pending', 'failed', 'processing', 'unnamedVoices'] as const;
+/** Processing includes meetings waiting for required speaker review.
+ * Finished meetings never need to be fetched for the inbox. */
+export const ATTENTION_FILTERS = ['pending', 'failed', 'processing'] as const;
 export type AttentionFilter = typeof ATTENTION_FILTERS[number];
 
 /** Preserve global Needs Attention coverage without materializing completed
