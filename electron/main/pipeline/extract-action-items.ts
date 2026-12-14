@@ -71,7 +71,6 @@ export function summaryClaimsActionItems(summary: string): boolean {
  *  re-extract button: save a summary first). */
 export async function proposeActionItems(
   deps: ExtractActionItemsDeps,
-  meetingId: string,
   folder: string,
   missingSummaryHint: string,
 ): Promise<ActionItemWithSource[]> {
@@ -119,7 +118,7 @@ export async function proposeActionItems(
 }
 
 export async function extractActionItemsFromSummary(deps: ExtractActionItemsDeps,meetingId:string,folder:string,missingSummaryHint:string): Promise<{count:number}>{
-  const items=await proposeActionItems(deps,meetingId,folder,missingSummaryHint);
+  const items=await proposeActionItems(deps,folder,missingSummaryHint);
   deps.signal?.throwIfAborted();
   deps.beforeReplace?.();
   fs.writeFileSync(path.join(folder, 'action-items.json'), JSON.stringify(items, null, 2));

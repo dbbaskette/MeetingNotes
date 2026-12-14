@@ -99,6 +99,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
     z.object({op:z.literal('resolve'),source:z.string().min(1).max(4000),value:z.boolean()})
   ])]),
   [C.journalWave]:z.tuple([Id]),
+  [C.journalPending]:z.tuple([Id.nullable(),Id.nullable()]),
   [C.journalRecent]:z.tuple([Id.nullable(),z.number().int().min(0).max(1000000),Id.nullable()]),
   [C.journalPrivate]:z.tuple([z.string().trim().min(1).max(200)]),
   [C.meetingsSaveDraft]: z.tuple([Id,z.enum(['summary','personal',...formats]),z.object({baseline:Document,body:Document}).nullable()]),

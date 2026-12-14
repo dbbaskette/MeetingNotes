@@ -111,5 +111,5 @@ export async function askMeetings(deps: AskDeps, question: string, signal?: Abor
   const cited = citedNumbers(answer, sources.length);
   const found = cited.length > 0 && !answer.startsWith(notFound);
   // Show what the answer leaned on; with no citations, show nothing as proof.
-  return { answer: answer || notFound, found, asked: true, sources: cited.map((n) => sources[n - 1]!) };
+  return { answer: found ? answer : notFound, found, asked: true, sources: found ? cited.map((n) => sources[n - 1]!) : [] };
 }

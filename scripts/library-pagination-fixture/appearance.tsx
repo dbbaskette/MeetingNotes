@@ -60,6 +60,7 @@ window.api.journal.change=async(_id,edit)=>{
  return structuredClone(journal);
 };
 window.api.journal.wave=async()=>Array.from({length:512},(_,i)=>20+(i*23)%77);
+window.api.journal.pending=async()=> (await window.api.journal.recent(null)).filter(r=>!r.reviewed);
 window.api.journal.recent=async()=>[{id:rows[0]!.id,title:meeting.title,groupId,groupName:meeting.groupName,startedAt:meeting.startedAt!,reviewed:journal.reviewed,decisions:['Keep expandable meeting groups in the Library.'],history:journal.history,questions:['When should we share the prototype?']}];
 window.api.permissions.calendar=async()=>({enabled:true,state:'fullAccess'});
 window.api.permissions.calendarCheck=async()=>({ok:true,source:'mac',now:null,next:{title:meeting.title,start:meeting.startedAt!,end:meeting.startedAt!,attendees:[]}});

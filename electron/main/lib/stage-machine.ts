@@ -11,8 +11,6 @@ export const STAGES = [
 ] as const;
 export type Stage = (typeof STAGES)[number];
 
-export const STATUSES = ['pending', 'processing', 'awaiting_user', 'done', 'failed'] as const;
-export type Status = (typeof STATUSES)[number];
 
 export function isStage(v: unknown): v is Stage {
   return typeof v === 'string' && (STAGES as readonly string[]).includes(v);

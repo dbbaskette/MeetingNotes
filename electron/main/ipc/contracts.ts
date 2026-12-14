@@ -271,6 +271,7 @@ export const IPC_CHANNELS = {
   journalRead: 'journal:read',
   journalEdit: 'journal:edit',
   journalWave: 'journal:wave',
+  journalPending: 'journal:pending',
   journalRecent: 'journal:recent',
   journalPrivate: 'journal:private',
   meetingsSaveDraft: 'meetings:save-draft',

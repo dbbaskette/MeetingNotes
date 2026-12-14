@@ -47,6 +47,18 @@ afterEach(() => {
   if (app?.db.open) app.db.close();
 });
 describe('meeting journal', () => {
+  it('counts unreviewed meetings before paging and matches manual owners only when unique', () => {
+    app=setup();
+    const {insert,db,actions,journal}=app;
+    insert('z');
+    for(let i=0;i<25;i++){insert(String(i));journal.change(String(i),{op:'review',value:true});}
+    expect(journal.pending(null,null).map(m=>m.id)).toEqual(['z']);
+    for (const id of ['a','b']) {
+      db.prepare("INSERT INTO speakers(id,display_name,created_at) VALUES (?,'Sam','2026')").run(id);
+      db.prepare("INSERT INTO meeting_speakers(meeting_id,local_label,roster_speaker_id) VALUES ('z',?,?)").run(id,id);
+      expect(actions.create('z',{text:id,ownerName:'Sam'}).ownerSpeakerId).toBe(id==='a'?'a':null);
+    }
+  });
   it('only prepares a unique exact series match', () => {
     const groups = [
       { id: 'a', name: 'Design' },

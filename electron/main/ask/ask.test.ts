@@ -24,6 +24,15 @@ beforeEach(() => {
 afterEach(() => { db.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 describe('AskIndex', () => {
+  it('purges both files at permanent deletion and repairs older orphan entries', async () => {
+    db.prepare("INSERT INTO meetings(id,slug,title,created_at,updated_at,status,pipeline_stage,audio_path) VALUES ('m1','pricing','Pricing','2026','2026','done','done','test')").run();
+    await index.sync(meetings);
+    db.prepare("DELETE FROM meetings WHERE id='m1'").run();
+    expect(index.search('"pricing"')).toEqual([]);
+    expect(index.search('"offers"')).toHaveLength(1);
+    new AskIndex(db,tmp);
+    expect(index.search('"offers"')).toEqual([]);
+  });
   it('finds passages by stemmed words and reports where they came from', async () => {
     expect(await index.sync(meetings)).toEqual({ updated: 2, removed: 0 });
     const hits = index.search('"priced" OR "renewals"');
@@ -85,7 +94,7 @@ describe('askMeetings', () => {
   });
   it('treats an uncited or declined answer as not found', async () => {
     expect(await askMeetings(deps(async () => NOTHING_FOUND), 'pricing?')).toMatchObject({ found: false, sources: [] });
-    expect(await askMeetings(deps(async () => 'Probably twenty dollars.'), 'pricing?')).toMatchObject({ found: false, sources: [] });
+    expect(await askMeetings(deps(async () => 'Probably twenty dollars.'), 'pricing?')).toMatchObject({ answer: NOTHING_FOUND, found: false, sources: [] });
   });
   it('asks inside one meeting: only its passages, more of them, and a per-meeting not-found text', async () => {
     const chat = vi.fn(async () => 'Two offers went out [1].');

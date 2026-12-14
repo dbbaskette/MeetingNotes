@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { postpone } from '../lib/due-date';
 import { api } from '../ipc/client';
 import type { NavTarget } from '../components/AppNav';
 import { AppHeader, APP_SHELL_CLASS } from '../components/AppHeader';
@@ -73,7 +74,7 @@ export function ActionsView({ onNav, onOpen, initialGroupId }: {
       const token = await api.actionItems.delete(item.id);
       setEditing(null); reload();
       toast.show({ message: 'Action deleted', durationMs: 8000, ...(token ? { action: { label: 'Undo', onClick: async () => {
-        try { await api.actionItems.undoDelete(token); reload(); }
+        try { if (!await api.actionItems.undoDelete(token)) throw new Error('Undo expired or the meeting changed.'); reload(); }
         catch (cause) { toast.show({ message: `Could not undo: ${stripIpc(cause)}`, variant: 'error' }); }
       } } } : {}) });
     } catch (cause) { setError(stripIpc(cause)); }
@@ -137,7 +138,7 @@ export function ActionsView({ onNav, onOpen, initialGroupId }: {
               <button type="button" onClick={() => onOpen(item.meetingId)} className="text-xs text-brand-indigo text-left mt-1 hover:underline">{item.meetingTitle}<Icon name="arrow-up-right" className="inline w-3 h-3 ml-0.5 align-[-1px]" /></button>
             </div>
             <div className="shrink-0 flex items-start gap-1.5">
-              <button type="button" className="btn-secondary" disabled={locked} title="Move the due date one week out" onClick={() => void update(item, { dueDate: localDate(7) }, 'Snoozed one week')}>Snooze</button>
+              <button type="button" className="btn-secondary" disabled={locked} title={'Move deadline to ' + postpone(item.dueDate)} onClick={() => void update(item, { dueDate: postpone(item.dueDate) }, 'Due ' + postpone(item.dueDate))}>Extend 1 week</button>
               <button type="button" className="btn-secondary" disabled={locked} aria-expanded={editing === item.id} onClick={() => setEditing(current => current === item.id ? null : item.id)}>{editing === item.id ? 'Close' : 'Edit'}</button>
             </div>
           </div>
