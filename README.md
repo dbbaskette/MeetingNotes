@@ -31,7 +31,7 @@ In **Settings → Processing**, optionally enable **Generate notes before naming
 voice**. Later naming resolves exact `SPEAKER_00`-style references in notes and tasks,
 with a Notes history snapshot; it never guesses substitutions for existing names.
 Saved weekly reports remain immutable. Transcription and voice analysis show separate
-progress, long meetings use memory-saving scheduling, and **Cancel current** stops
+progress, long meetings use memory-saving scheduling, and **Cancel run…** asks before stopping
 only the current meeting while retaining its audio. See the [1.19 release notes](docs/releases/v1.19.0.md).
 
 **1.20** lets you delete unwanted captures from **Needs attention → Capture recovery**

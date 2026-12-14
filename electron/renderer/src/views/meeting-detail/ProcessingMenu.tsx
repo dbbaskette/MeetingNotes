@@ -5,8 +5,9 @@ import { api } from '../../ipc/client';
 import { MeetingTemplatePicker } from '../../components/SummaryTemplates';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon, IconLabel } from '../../components/icons';
+import { usePipelineSnapshot } from '../../lib/usePipelineSnapshot';
 import { useMenuKeyboard } from '../../lib/menu-keyboard';
-import { useToast } from '../../components/Toasts';
+import { CancelProcessingButton } from '../../components/CancelProcessingButton';
 import type { MeetingDetail } from './types';
 
 /** Processing actions for the meeting page header (#252). They used to fill
@@ -23,11 +24,9 @@ export function ProcessingMenu({
   const [operationError, setOperationError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rerunStage, setRerunStage] = useState<string | null>(null);
-  const [cancelling, setCancelling] = useState(false);
   const container = useRef<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const panel = useRef<HTMLDivElement | null>(null);
-  const toast = useToast();
   const closePanel = useCallback(() => setOpen(false), []);
   // The panel mixes a template picker with action buttons, so it is a small
   // dialog rather than a menu: Tab moves through it, arrows step the buttons.
@@ -45,17 +44,6 @@ export function ProcessingMenu({
     try { await api.meetings.start(meeting.id); await onReload(); }
     catch (error) { setOperationError((error as Error).message); }
     finally { setBusy(false); }
-  }
-  // Cancel the in-progress run for this meeting (#298). Until now the only
-  // Cancel was on the Library's queue banner.
-  async function cancelRun(): Promise<void> {
-    setCancelling(true); setOperationError(null);
-    try {
-      await api.pipeline.cancel(meeting.id);
-      toast.show({ message: 'Stopping this meeting only. Original audio is retained.', durationMs: 4000 });
-      await onReload();
-    } catch (error) { setOperationError((error as Error).message); }
-    finally { setCancelling(false); }
   }
   async function rerunFrom(stage: string): Promise<void> {
     setRerunStage(null); setOpen(false); setBusy(true); setOperationError(null);
@@ -87,16 +75,7 @@ export function ProcessingMenu({
             Process recording
           </button>
         )}
-        {isProcessing && (
-          <button
-            type="button"
-            onClick={() => void cancelRun()}
-            disabled={cancelling}
-            className="text-xs font-semibold text-danger-text border border-danger-border rounded-lg px-2.5 py-1.5 hover:bg-danger-bg transition disabled:opacity-50"
-          >
-            {cancelling ? 'Cancelling…' : 'Cancel processing'}
-          </button>
-        )}
+        {isProcessing && <RunControl meeting={meeting} onReload={onReload} />}
         {/* Shown before the first run too, so a notes template can be chosen
             up front instead of processing once and re-running (#298). */}
         <button
@@ -155,4 +134,15 @@ export function ProcessingMenu({
       )}
     </div>
   );
+}
+
+// Waiting meetings are also marked 'processing' on disk. Only offer to
+// stop the live one, and dismiss its dialog immediately if the queue moves.
+function RunControl({ meeting, onReload }: { meeting: MeetingDetail; onReload: () => Promise<void> }) {
+  const status = usePipelineSnapshot();
+  if (status.currentId !== meeting.id) {
+    return status.queueIds.includes(meeting.id) ? <span className="text-xs text-ink-muted">Queued</span> : null;
+  }
+  return <CancelProcessingButton key={meeting.id} meetingId={meeting.id} title={meeting.title}
+    cancelling={status.cancelling} placement="detail" onStopped={onReload} />;
 }

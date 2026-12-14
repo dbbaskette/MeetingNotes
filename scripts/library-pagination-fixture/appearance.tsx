@@ -101,7 +101,30 @@ window.api.meetings.listPage = async query => {
   const items = rows.filter(row => query.groupId === undefined || row.groupId === query.groupId);
   return { items, total: items.length, nextCursor: null, counts } as any;
 };
-window.api.meetings.listIds = async filter => filter === 'all' || filter === 'done' ? rows.map(row => row.id) : [];
+type Queue = Awaited<ReturnType<typeof window.api.pipeline.status>>;
+const listeners = new Set<(value: Queue) => void>();
+let queue = await window.api.pipeline.status();
+const queueCalls = { cancel: [] as string[], clear: 0 };
+const publish = (patch: Partial<Queue>) => {
+  queue = { ...queue, ...patch };
+  listeners.forEach(listener => listener(queue));
+};
+window.api.pipeline.onStatusChange = listener => { listeners.add(listener); return () => listeners.delete(listener); };
+window.api.pipeline.status = async () => queue;
+window.api.pipeline.cancel = async id => { queueCalls.cancel.push(id); publish({ cancelling: true }); };
+window.api.pipeline.clear = async () => {
+  queueCalls.clear++;
+  const cleared = queue.queueIds;
+  publish({ queueIds: [], queueLength: 0 });
+  return { cleared };
+};
+(window as any).queueTest = { calls: queueCalls, publish, start() {
+  Object.assign(rows[1]!, { title: 'Customer feedback and launch planning with the design team', status: 'processing', pipelineStage: 'transcribing' });
+  Object.assign(rows[2]!, { status: 'processing', pipelineStage: 'discovered' });
+  publish({ currentId: rows[1]!.id, queueLength: 1, queueIds: [rows[2]!.id],
+    speechWork: { transcription: 'running', transcriptionFraction: 0.62, speakers: 'running', sequential: false } });
+} };
+window.api.meetings.listIds = async filter => rows.filter(row => filter === 'all' || row.status === filter).map(row => row.id);
 window.api.meetings.getMany = async ids => rows.filter(row => ids.includes(row.id)) as any;
 window.api.actionItems.update = async (id,fields) => {
   if(id!=='task') throw Error('Unexpected task');
@@ -129,7 +152,7 @@ window.api.speakers.assign = async () => {
   return 'alice';
 };
 (window as any).setAutomaticVoice = () => { meeting.speakers[0]!.assignmentSource = 'automatic'; };
-window.api.meetings.getStatus = async () => meeting as any;
+window.api.meetings.getStatus = async id => (rows.find(row => row.id === id) ?? meeting) as any;
 window.api.speakers.list = async () => [{ id: 'alice', displayName: 'Alice' }, { id: 'bob', displayName: 'Bob' }] as any;
 window.api.recording.start = async () => { fixture.captures++; throw Error('Capture forbidden in appearance fixture'); };
 window.api.nativeSpeech.status = async () => ({ supported: true, appleReady: true, speakerReady: true, busy: false, phase: 'Ready', progress: 1, error: null }) as any;
