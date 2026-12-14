@@ -73,6 +73,21 @@ export class LMStudioError extends Error {
   }
 }
 
+/** Only a confirmed input overflow is safe to retry with less source text. */
+export class ContextOverflowError extends LMStudioError {
+  constructor(
+    public readonly promptTokens: number | null,
+    public readonly contextTokens: number | null,
+    source: string,
+  ) {
+    const sizes = promptTokens != null && contextTokens != null
+      ? `The prompt is ${fmtTokens(promptTokens)} tokens but the model is loaded with ` +
+        `${fmtTokens(contextTokens)} ${CONTEXT_OVERFLOW_MARKER}.`
+      : `The prompt is longer than the model's loaded window of ${CONTEXT_OVERFLOW_MARKER}.`;
+    super(`${sizes} Raise "Context length" in Settings → Advanced or load the model with a larger context. (${source})`);
+  }
+}
+
 function describeFetchError(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
   // undici/fetch nests the real reason in .cause (e.g. ECONNRESET, ECONNREFUSED).
@@ -548,6 +563,9 @@ export class LMStudioClient {
         }
         if (event.error) {
           const parsed = parseChatErrorBody(JSON.stringify({ error: event.error }));
+          if (isContextOverflow(parsed)) {
+            throw new ContextOverflowError(parsed.promptTokens, parsed.contextTokens, label);
+          }
           throw new LMStudioError(
             `${label} stopped while answering: ${parsed.message ?? 'unknown error'}`,
           );
@@ -693,7 +711,7 @@ export interface ChatErrorBody {
   contextTokens: number | null;
 }
 
-export function parseChatErrorBody(text: string): ChatErrorBody {
+export function parseChatErrorBody(text: string, unwrap = true): ChatErrorBody {
   const out: ChatErrorBody = { message: null, type: null, promptTokens: null, contextTokens: null };
   let parsed: unknown = null;
   try { parsed = JSON.parse(text); } catch { /* not JSON — use raw text */ }
@@ -709,6 +727,12 @@ export function parseChatErrorBody(text: string): ChatErrorBody {
     if (typeof e.n_ctx === 'number') out.contextTokens = e.n_ctx;
   } else if (parsed == null && text.trim()) {
     out.message = text.trim().slice(0, 500);
+  }
+  // LM Studio can wrap a llama.cpp error object inside an SSE message string.
+  const nested = out.message?.match(/^Engine protocol predict request returned 400:\s*(\{.*\})\s*$/s);
+  if (unwrap && nested) {
+    const inner = parseChatErrorBody(nested[1]!, false);
+    if (isContextOverflow(inner)) return inner;
   }
   // Fall back to the message text for the token counts — LM Studio doesn't
   // always forward llama.cpp's structured fields.
@@ -736,15 +760,7 @@ async function chatHttpError(resp: StreamResponse, label = 'LM Studio'): Promise
   const text = await resp.text().catch(() => '');
   const body = parseChatErrorBody(text);
   if (isContextOverflow(body)) {
-    const sizes =
-      body.promptTokens != null && body.contextTokens != null
-        ? `The prompt is ${fmtTokens(body.promptTokens)} tokens but the model is loaded with ` +
-          `${fmtTokens(body.contextTokens)} ${CONTEXT_OVERFLOW_MARKER}.`
-        : `The prompt is longer than the model's loaded window of ${CONTEXT_OVERFLOW_MARKER}.`;
-    return new LMStudioError(
-      `${sizes} Raise "Context length" in Settings → Advanced (MeetingNotes reloads the ` +
-        `model with it), or reload the model in LM Studio with a larger context. (${base})`,
-    );
+    return new ContextOverflowError(body.promptTokens, body.contextTokens, base);
   }
   return new LMStudioError(body.message ? `${base}: ${body.message}` : base);
 }

@@ -778,7 +778,7 @@ button, a, input, select, textarea {
 .brief-disclosure > summary { cursor:pointer; color:rgb(var(--brand-indigo)); font-size:14px; font-weight:600; }
 .brief-editor { font-size:14px; line-height:1.5; margin-block:16px 6px; }
 .brief-editor > * + * { margin-top:10px; }
-.brief-editor .btn-primary,.task-memory .btn-secondary { padding:7px 12px; border-radius:8px; font-size:13px; }
+.brief-editor .btn-primary,.personal-notes .btn-primary,.task-memory .btn-secondary { padding:7px 12px; border-radius:8px; font-size:13px; }
 .brief-editor textarea { font:inherit; resize:vertical; }
 .brief-lines { max-height:40vh; overflow:auto; }
 .brief-line { padding:12px 4px; border-bottom:1px solid rgb(var(--surface-border)); overflow-wrap:anywhere; }

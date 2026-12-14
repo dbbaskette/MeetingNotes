@@ -60,6 +60,7 @@ export function renderWeeklyMarkdown(data: WeeklyData): string {
   if (data.narrative) {
     lines.push('## Overview');
     lines.push('');
+    if (data.usedExcerpts) lines.push('*Generated from meeting excerpts and the full list of open actions.*', '');
     lines.push(data.narrative);
     lines.push('');
   }

@@ -215,18 +215,27 @@ app
     assert(await run('document.body.innerText.includes("Historical action")'));
     await run('document.querySelector(".brief-disclosure summary").click()');
     assert.equal(await run('fixture.weeklyGenerations'), 0);
-    await run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.includes("Regenerate (~30s)")).click()');
+    await run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Regenerate").click()');
     await until('fixture.weeklyGenerations===1');
     assert(await run('document.body.textContent.includes("Permanent saved overview")'), 'Keep old overview during regeneration');
     assert(await run('document.body.textContent.includes("Original theme")'), 'Keep old themes during regeneration');
     await run('fixture.finishWeekly(true)');
     await until('document.body.textContent.includes("Synthetic model offline")');
+    assert(await run('!document.body.textContent.includes("no model is loaded")'), 'Do not guess at the cause');
     assert(await run('document.body.textContent.includes("Permanent saved overview")'), 'Keep old overview on failure');
     assert(await run('document.body.textContent.includes("Historical action")'), 'Keep old actions on failure');
-    await run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.includes("Regenerate (~30s)")).click()');
+    await run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Try again").click()');
     await until('fixture.weeklyGenerations===2');
+    await until('document.body.textContent.includes("Retrying…") && !document.querySelector(".report-section [role=alert]")');
+    await run(`document.querySelector('button[title="Next week"]').click()`);
+    await until('document.body.textContent.includes("In progress")');
+    await run(`document.querySelector('button[title="Previous week"]').click()`);
+    await until('document.body.textContent.includes("Permanent saved overview")');
+    await settle();
+    assert(await run('document.querySelector(".report-section button").disabled'), 'Returning to Weekly must keep the active regeneration in progress');
     await run('fixture.finishWeekly(false)');
     await until('document.body.textContent.includes("Replacement saved overview")');
+    assert(await run('document.body.textContent.includes("Report saved")'));
     assert(await run('document.body.textContent.includes("Replacement source meeting")'), 'Replace structured sections with the overview');
     assert(await run('!document.body.textContent.includes("Historical action")'));
     await run(`document.querySelector('button[title="Next week"]').click()`); await settle();
@@ -242,6 +251,35 @@ app
     assert(await run('document.body.textContent.includes("Older versions saved only the generated text")'));
     assert(await run('!Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Export").disabled'), 'Legacy report with no remaining meetings is exportable');
     assert.equal(await run('fixture.weeklyGenerations'), 2);
+    // Start without a saved report. A fast second failure should be distinguishable
+    // from the first, and a successful retry must paint without changing views.
+    await run(`document.querySelector('button[title="Next week"]').click()`);
+    await until('document.body.textContent.includes("In progress")');
+    await run(`(() => {
+      const structured = window.api.weekly.getStructured;
+      window.api.weekly.getStructured = async (year, week) => ({
+        ...await structured(year, week), savedAt: undefined, hasFreshCache: false,
+        meetings: [{ id: 'meeting', title: 'Weekly source', startedAt: '2026-04-22T10:00:00Z' }],
+      });
+      let calls = 0;
+      window.api.weekly.getNarrative = async (year, week, force) => {
+        if (++calls <= 2) throw Error('The prompt is 34,445 tokens but the model is loaded with 32,768 tokens of context.');
+        if (!force) throw Error('Expected an explicit retry');
+        const snapshot = await window.api.weekly.getStructured(year, week);
+        return { narrative:'Recovered overview', decisions:[], themes:[], generatedAt:new Date().toISOString(),
+          fromCache:false, snapshot:{ ...snapshot, usedExcerpts:true } };
+      };
+      document.querySelector('button[title="Previous week"]').click();
+    })()`);
+    await until('document.body.textContent.includes("34,445 tokens")');
+    assert(await run('!document.body.textContent.includes("no model")'));
+    const retry = 'Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Try again").click()';
+    await run(retry);
+    await settle();
+    assert.match(await run('document.querySelector(".report-section [role=alert]")?.textContent ?? ""'), /Retry 1 failed/);
+    await run(retry);
+    await until('document.body.textContent.includes("Recovered overview")');
+    assert(await run('document.body.textContent.includes("Generated from meeting excerpts") && !document.querySelector(".report-section [role=alert]")'));
     await run('fixture.setMode("backup")');await settle();
     await run('Array.from(document.querySelectorAll("button")).find(button=>button.textContent.includes("Choose backup destination")).click()');await settle();
     assert(await run('document.querySelector("[role=dialog]").textContent.includes("webhook secrets")'));

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  LMStudioClient, stripThinking, looksDegenerate, parseChatErrorBody, CONTEXT_OVERFLOW_MARKER, effortForModel,
+  LMStudioClient, ContextOverflowError, stripThinking, looksDegenerate, parseChatErrorBody, CONTEXT_OVERFLOW_MARKER, effortForModel,
 } from './client.js';
 
 vi.mock('undici', async importOriginal => ({
@@ -589,6 +589,21 @@ describe('LMStudioClient.chat — streamed answers', () => {
     fetchMock.mockResolvedValueOnce(sse([delta({ content: 'Partial' }), { error: { message: 'Model unloaded' } }]));
     const c = new LMStudioClient('http://localhost:1234');
     await expect(c.chat({ model: 'm', messages: msgs })).rejects.toThrow('LM Studio stopped while answering: Model unloaded');
+  });
+
+  it('recognises a context error wrapped by the LM Studio streaming engine', async () => {
+    const body = JSON.stringify({ error: {
+      code: 400, type: 'exceed_context_size_error', n_prompt_tokens: 34445, n_ctx: 32768,
+      message: 'request (34445 tokens) exceeds the available context size (32768 tokens), try increasing it',
+    } });
+    fetchMock.mockResolvedValueOnce(sse([{ error: { message: 'Engine protocol predict request returned 400: ' + body } }]));
+    const c = new LMStudioClient('http://localhost:1234');
+    const failure = await c.chat({ model: 'm', messages: msgs }).catch((e: Error) => e);
+    expect(failure).toBeInstanceOf(ContextOverflowError);
+    expect(failure).toMatchObject({ promptTokens: 34445, contextTokens: 32768 });
+    expect(String(failure)).toContain('34,445 tokens but the model is loaded with 32,768 tokens of context');
+    expect(String(failure)).not.toContain('Engine protocol');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('reports a connection dropped mid-answer without retrying', async () => {
