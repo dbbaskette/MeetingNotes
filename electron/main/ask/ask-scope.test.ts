@@ -34,6 +34,8 @@ describe('facetCandidates', () => {
     meetings.facetedSearch().titles('', 100, searchScope(facets, undefined, me)).map((row) => row.id).sort();
 
   it.each<SearchFacets>([
+    { groupId: null, status: 'done' },
+    { groupId: 'missing' },
     { week: '2026-W41' },
     { status: 'done' },
     { from: '2026-10-06', to: '2026-10-31' },

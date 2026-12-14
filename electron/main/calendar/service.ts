@@ -209,7 +209,10 @@ export class CalendarService {
     const current = pickEventAt(events, now);
     const next = nextEventAfter(events, now, current);
     this.deps.logger?.info('calendar:check', { source, events: events.length, current: current ? 1 : 0, next: next ? 1 : 0 });
-    return { ok: true, source, now: current && checkEvent(current), next };
+    const upcoming = events.filter(e=>!e.allDay&&!e.declined&&Date.parse(e.end)>now.getTime()&&Number.isFinite(Date.parse(e.start)))
+      .sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))
+      .map(e=>({title:cleanTitle(e.title),start:new Date(e.start).toISOString(),end:new Date(e.end).toISOString(),attendees:cleanAttendees(e.attendees)}));
+    return { ok: true, source, now: current && checkEvent(current), next, ...(upcoming.length>2?{upcoming}:{}) };
   }
 
   private async readEventAt(now: Date): Promise<CalendarEventSnapshot | null> {
@@ -283,7 +286,7 @@ const CHECK_TIMEOUT_MS = 10_000;
 export interface CalendarCheckEvent { title: string; start: string; end: string; attendees: string[] }
 
 export type CalendarCheck =
-  | { ok: true; source: CalendarSource; now: CalendarCheckEvent | null; next: CalendarCheckEvent | null }
+  | { ok: true; source: CalendarSource; now: CalendarCheckEvent | null; next: CalendarCheckEvent | null; upcoming?: CalendarCheckEvent[] }
   /** `reason`: 'off', 'no-access' (see `state`), or a read failure such as
    *  'timeout', 'network', 'api-not-enabled', 'insufficient-scope'. */
   | { ok: false; source: CalendarSource; state: CalendarState; reason: string };

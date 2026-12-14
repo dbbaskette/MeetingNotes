@@ -1,4 +1,5 @@
 export interface SearchFacets {
+  groupId?: string | null;
   from?: string;
   to?: string;
   week?: string;

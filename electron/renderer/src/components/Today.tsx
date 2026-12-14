@@ -7,12 +7,15 @@ import { GroupBrief } from './GroupBrief';
 import { useGroupsStore } from '../store/groups';
 import { matchedSeries } from '../../../shared/meeting-insights';
 import { ReadingList } from './ReadingList';
+import { humanDate } from '../lib/due-date';
 import { requestNavigation } from '../lib/deep-link';
 
 import type { ActionPage, GroupBrief as Brief } from '../../../shared/productivity';
 
 const parts = [
   'Schedule',
+  'Due today',
+  'Reminders',
   'My overdue tasks',
   'Waiting on others',
   'Review queue',
@@ -93,7 +96,7 @@ function Schedule({
         setHint(result.reason);
         return;
       }
-      const items = [result.now, result.next].filter((item) => item !== null);
+      const items = result.upcoming ?? [result.now, result.next].filter((item) => item !== null);
       setEvents(items);
       setHint(items.length ? '' : 'No current or upcoming meeting found.');
     }
@@ -115,10 +118,10 @@ function Schedule({
     <>
       <h3>Up next</h3>
       {hint && <p className="mn-help">{hint}</p>}
-      {events.map((item) => {
+      {events.map((item, index) => {
         const group = matchedSeries(item.title, groups, history);
         return (
-          <div key={item.start + item.title}>
+          <div key={item.start + item.title + index}>
             <div className="mn-line">
               <time>
                 {new Date(item.start).toLocaleString(undefined, {
@@ -129,7 +132,12 @@ function Schedule({
               </time>
               <strong>{item.title}</strong>
             </div>
-            {group && <Preparation key={group.id} group={group} prepare={prepare} />}
+            {index > 0 && group && (
+              <button className="mn-link" onClick={() => prepare(group.id)}>
+                Prepare for {group.name} →
+              </button>
+            )}
+            {index === 0 && group && <Preparation key={group.id} group={group} prepare={prepare} />}
           </div>
         );
       })}
@@ -158,13 +166,25 @@ export function Commitments({
   kind,
   speakerId,
 }: {
-  kind: 'waiting' | 'mine' | 'person' | 'unassigned';
+  kind: 'waiting' | 'mine' | 'person' | 'unassigned' | 'today' | 'reminders';
   speakerId?: string;
 }) {
-  const needsIdentity = kind === 'waiting' || kind === 'mine';
+  const needsIdentity = kind === 'waiting' || kind === 'mine' || kind === 'today';
   const [page, setPage] = useState<ActionPage>();
   const [offset, setOffset] = useState(0);
   const [problem, setProblem] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const changed = () => setRefresh((n) => n + 1);
+    const timer = setInterval(() => {
+      if (!document.hidden) changed();
+    }, 60000);
+    window.addEventListener('focus', changed);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', changed);
+    };
+  }, []);
   useEffect(() => {
     let live = true;
     setProblem(false);
@@ -176,7 +196,9 @@ export function Commitments({
             ? { unassigned: true, offset }
             : kind === 'waiting'
               ? { owner: 'all', waiting: true, offset }
-              : { owner: 'mine', due: 'overdue', offset },
+              : kind === 'reminders'
+                ? { owner: 'all', due: 'reminders', offset }
+                : { owner: 'mine', due: kind === 'today' ? 'today' : 'overdue', offset },
       )
       .then((p) => {
         if (live) setPage(p);
@@ -187,12 +209,26 @@ export function Commitments({
     return () => {
       live = false;
     };
-  }, [offset, kind, speakerId]);
+  }, [offset, kind, speakerId, refresh]);
+  if (
+    page &&
+    !problem &&
+    !offset &&
+    !page.total &&
+    kind !== 'person' &&
+    (!needsIdentity || page.identified || kind !== 'today')
+  )
+    return null;
+  const items = [...(page?.items ?? [])];
+  if (kind === 'waiting')
+    items.sort((a, b) => (a.ownerName ?? '').localeCompare(b.ownerName ?? ''));
   return (
     <>
       <h3>
         {
           {
+            today: 'Due today',
+            reminders: 'Reminders',
             waiting: 'Waiting on others',
             mine: 'My overdue tasks',
             person: 'Open commitments',
@@ -216,7 +252,7 @@ export function Commitments({
         <>
           {!page.total && <p className="mn-help">All caught up.</p>}
           <div className="commitment-list">
-            {page.items.map((t) => (
+            {items.map((t) => (
               <button
                 key={t.id}
                 className="mn-line mn-link w-full"
@@ -224,7 +260,13 @@ export function Commitments({
                   requestNavigation({ kind: 'detail', id: t.meetingId, target: 'actions' });
                 }}
               >
-                <time>{t.dueDate ?? 'No date'}</time>
+                <time>
+                  {kind === 'reminders' && t.reminderDate
+                    ? humanDate(t.reminderDate)
+                    : t.dueDate
+                      ? humanDate(t.dueDate)
+                      : 'No date'}
+                </time>
                 <span>
                   {t.text}
                   <small>
@@ -262,6 +304,16 @@ export function Today({
   const [groupId, prepare] = useState<string | null>(null);
   const group = groups.find((g) => g.id === groupId);
   const [visible, setVisible] = useState(load);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRevision((n) => n + 1);
+    const off = api.pipeline.onMeetingStageChange(refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      off();
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
   const [options, setOptions] = useState(false);
   const has = (p: Part) => visible.includes(p);
   function toggle(p: Part) {
@@ -309,9 +361,11 @@ export function Today({
         )}
         {!visible.length && <p className="mn-help">Use Customize to choose what appears here.</p>}
         <div className="today-grid">
-          {visible.some((x) => parts.slice(0, 3).includes(x)) && (
+          {visible.some((x) => parts.slice(0, 5).includes(x)) && (
             <div>
               {has('Schedule') && <Schedule groups={groups} prepare={prepare} history={series} />}
+              {has('Due today') && <Commitments kind="today" />}
+              {has('Reminders') && <Commitments kind="reminders" />}
               {has('My overdue tasks') && <Commitments kind="mine" />}
               {has('Waiting on others') && <Commitments kind="waiting" />}
               <button className="mn-link my-4" onClick={() => onNav('actions')}>
@@ -331,7 +385,12 @@ export function Today({
                     Check speakers →
                   </button>
                 </div>
-                <p className="mn-help">Open a meeting to check names, terminology and decisions.</p>
+                <button
+                  className="mn-link"
+                  onClick={() => onSearch({ facets: { status: 'failed' } })}
+                >
+                  Check failed processing →
+                </button>
                 <Commitments kind="unassigned" />
               </>
             )}
@@ -340,6 +399,7 @@ export function Today({
               has('Open questions') ||
               has('Schedule')) && (
               <ReadingList
+                key={revision}
                 groupId={null}
                 onRows={setSeries}
                 onClose={() => {}}

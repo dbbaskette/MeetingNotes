@@ -42,6 +42,12 @@ export function registerAskHandlers(ipc: IpcMain, s: IpcServices): void {
         const speakerName = facets.speakerId ? s.speakers.findById(facets.speakerId)?.displayName ?? null : null;
         scopeLabel = describeAskScope(facets, candidates?.length ?? library.length, speakerName);
       }
+      if (scope.meetingIds) {
+        const selected = new Set(scope.meetingIds);
+        filter.meetingIds=(filter.meetingIds ?? library.map(m=>m.id)).filter(id=>selected.has(id));
+        const count=filter.meetingIds.length;
+        scopeLabel=describeAskScope(scope.facets??{},count,null) ?? `Asked across ${count} selected meeting${count===1?'':'s'}`;
+      }
       const result = await askMeetings({
         index: s.askIndex,
         meetings: () => library,

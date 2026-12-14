@@ -28,7 +28,7 @@ type SilencePrompt = { sessionId: string; silentForMs: number; autoStopAtMs: num
 type SilenceCleared = { sessionId: string; reason: 'audio-resumed' | 'continued' | 'stopped' | 'auto-stopped' };
 type CalendarCheckEvent = { title: string; start: string; end: string; attendees: string[] };
 type CalendarCheckResult =
-  | { ok: true; source: 'mac' | 'google'; now: CalendarCheckEvent | null; next: CalendarCheckEvent | null }
+  | { ok: true; source: 'mac' | 'google'; now: CalendarCheckEvent | null; next: CalendarCheckEvent | null; upcoming?: CalendarCheckEvent[] }
   | { ok: false; source: 'mac' | 'google'; state: string; reason: string };
 type BoundaryPrompt = { sessionId: string; kind: 'calendar' | 'reminder'; nextTitle: string | null; autoActionAtMs: number | null };
 type BoundaryCleared = { sessionId: string; reason: 'split' | 'kept' | 'stopped' | 'recording-ended' | 'superseded' };
@@ -565,14 +565,14 @@ const api = {
     setStatus: (id: string, status: string) => ipcRenderer.invoke(IPC_CHANNELS.actionItemsSetStatus, id, status),
     /** Inline-edit a single field of an existing item (#44). Pass undefined
      *  for fields you want to leave unchanged, null to clear. */
-    update: (id: string, patch: { reminderDate?: string | null; text?: string; ownerName?: string | null; dueDate?: string | null }) =>
+    update: (id: string, patch: { ownerSpeakerId?: string; reminderDate?: string | null; text?: string; ownerName?: string | null; dueDate?: string | null }) =>
       ipcRenderer.invoke(IPC_CHANNELS.actionItemsUpdate, id, patch) as Promise<void>,
     undoDelete: (token:string) => ipcRenderer.invoke(IPC_CHANNELS.actionItemsUndoDelete,token) as Promise<boolean>,
     /** Delete with a short-lived identity-preserving Undo token. */
     delete: (id: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.actionItemsDelete, id) as Promise<string|null>,
     /** Create a single action item for the "Add item" button. */
-    create: (meetingId: string, patch: { text: string; ownerName?: string | null; dueDate?: string | null }) =>
+    create: (meetingId: string, patch: { ownerSpeakerId?: string; text: string; ownerName?: string | null; dueDate?: string | null }) =>
       ipcRenderer.invoke(IPC_CHANNELS.actionItemsCreate, meetingId, patch) as Promise<void>,
     reextract: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.actionItemsReextract,id) as Promise<ActionReview>,
     applyReview: (id:string, token:string, choices:number[]) => ipcRenderer.invoke(IPC_CHANNELS.actionItemsApplyReview,id,token,choices) as Promise<void>,

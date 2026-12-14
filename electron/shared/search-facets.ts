@@ -3,6 +3,7 @@ import { isoWeekRange, getIsoWeek } from './local-week.js';
 import { validCalendarDate } from './calendar-date.js';
 export const FacetsSchema = z
   .object({
+    groupId: z.string().min(1).max(200).nullable().optional(),
     from: z.string().refine(validCalendarDate, 'Invalid calendar date').optional(),
     to: z.string().refine(validCalendarDate, 'Invalid calendar date').optional(),
     week: z

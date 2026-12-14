@@ -299,7 +299,7 @@ export function LibraryView({
         />
   );
   const searchField = <LibrarySearchField compact={wide} isSearching={isSearching} searchPending={searchPending}
-    groupId={groupId} scopeName={scopeName} query={query} setQuery={setQuery} onOpenSearch={()=>onOpenSearch({query,facets})} />;
+    groupId={groupId} scopeName={scopeName} query={query} setQuery={setQuery} onOpenSearch={()=>onOpenSearch({query,facets:{...facets,...(groupId!==undefined?{groupId}:{}),...(libFilter==='all'?{}:{status:libFilter})}})} />;
   const filtered = libFilter !== 'all' || Object.keys(facets).length > 0;
   return (
     <div className={wide ? 'library-browser relative h-full' : 'app-view relative h-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col'}>
@@ -406,7 +406,8 @@ export function LibraryView({
           <button type="button" onClick={() => void refreshGroups()} className="font-semibold underline">Retry</button>
         </div>}
 
-        {showTools && <SearchFilters facets={facets} onChange={next => {
+        {showTools && <SearchFilters facets={facets} saveScope={{...(groupId!==undefined?{groupId}:{}),...(libFilter==='all'?{}:{status:libFilter})}} onChange={next => {
+          if(next.groupId!==undefined){changeGroup(next.groupId);next={...next};delete next.groupId;}
           if (next.status) setLibFilter('all');
           setFacets(next);
         }} query={query} onQuery={setQuery}/>}

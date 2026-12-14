@@ -217,7 +217,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
       namesChangedSinceNotes: s.meetings.namesChangedSinceNotes?.(id) ?? false,
       audioPath: m.audioPath,
       actionItems: items.map((ai) => ({
-        id: ai.id, text: ai.text, ownerName: ai.ownerName,
+        id: ai.id, text: ai.text, ownerName: ai.ownerName, ownerSpeakerId:ai.ownerSpeakerId,
         dueDate: ai.dueDate, status: ai.status, exportedTo: ai.exportedTo,
         sourceQuote: ai.sourceQuote,
         isMine: isMyItem(ai, me),

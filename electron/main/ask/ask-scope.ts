@@ -36,6 +36,7 @@ const STATUS_WORDS: Record<NonNullable<SearchFacets['status']>, string> = {
  *  Null when no filter is active. */
 export function describeAskScope(facets: SearchFacets, count: number, speakerName: string | null): string | null {
   const parts: string[] = [];
+  if (facets.groupId !== undefined) parts.push(facets.groupId === null ? 'without a group' : 'in the selected group');
   if (facets.week) parts.push(`in week ${facets.week}`);
   if (facets.from && facets.to) parts.push(`from ${facets.from} through ${facets.to}`);
   else if (facets.from) parts.push(`since ${facets.from}`);

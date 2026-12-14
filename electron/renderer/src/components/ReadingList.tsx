@@ -4,7 +4,7 @@ import type { Reading } from '../../../shared/journal';
 import { scheduleChanges, recurring } from '../../../shared/meeting-insights';
 import { requestNavigation } from '../lib/deep-link';
 
-function date(row: Pick<Reading,'startedAt'>) {
+function date(row: Pick<Reading, 'startedAt'>) {
   return row.startedAt
     ? new Date(row.startedAt).toLocaleDateString(undefined, {
         month: 'short',
@@ -64,16 +64,23 @@ export function ReadingList({
     onRows?.(rows);
   }, [onRows, rows]);
   const { questions, decisions } = recurring(rows);
-  const [pending,setPending] = useState<Pick<Reading,'id'|'title'|'startedAt'>[]>([]);
+  const [pending, setPending] = useState<Pick<Reading, 'id' | 'title' | 'startedAt'>[]>([]);
   useEffect(() => {
     if (!showReview) return;
     let active = true;
-    void api.journal.pending(groupId,speakerId).then(list => {
-      if (active) setPending(list);
-    }).catch(() => { if (active) setProblem('Could not load outstanding reviews.'); });
-    return () => { active = false; };
-  },[groupId,speakerId,showReview]);
-  const open = (m: Pick<Reading,'id'>, quote?: string) => {
+    void api.journal
+      .pending(groupId, speakerId)
+      .then((list) => {
+        if (active) setPending(list);
+      })
+      .catch(() => {
+        if (active) setProblem('Could not load outstanding reviews.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [groupId, speakerId, showReview]);
+  const open = (m: Pick<Reading, 'id'>, quote?: string) => {
     onClose();
     requestNavigation({
       kind: 'detail',
@@ -96,6 +103,12 @@ export function ReadingList({
   );
   return (
     <div className="mn-readings">
+      {!loading &&
+        !problem &&
+        showReview &&
+        !pending.length &&
+        !questions.length &&
+        !decisions.length && <p className="mn-help">No outstanding reviews in this view.</p>}
       {problem && <p role="alert">{problem}</p>}
       {speakerId && (
         <>
@@ -160,7 +173,7 @@ export function ReadingList({
           ))}
         </>
       )}
-      {showReview && (
+      {showReview && pending.length > 0 && (
         <>
           <h3>Awaiting review · {pending.length}</h3>
           {(expanded ? pending : pending.slice(0, 4)).map((m) => (
@@ -176,9 +189,12 @@ export function ReadingList({
           {expanded ? 'Show fewer' : 'Show all ' + pending.length}
         </button>
       )}
-      {showDecisions && (
+      {showDecisions && decisions.length > 0 && (
         <details open={!groupId}>
-          <summary>Decision log · {decisions.length}{more && ' in loaded meetings'}</summary>
+          <summary>
+            Decision log · {decisions.length}
+            {more && ' in loaded meetings'}
+          </summary>
           <select
             aria-label="Decision status"
             className="input !w-auto my-2"
@@ -209,9 +225,12 @@ export function ReadingList({
           ))}
         </details>
       )}
-      {showQuestions && (
+      {showQuestions && questions.length > 0 && (
         <details open>
-          <summary>Unresolved questions · {questions.length}{more && ' in loaded meetings'}</summary>
+          <summary>
+            Unresolved questions · {questions.length}
+            {more && ' in loaded meetings'}
+          </summary>
           {questions.map(({ question, sources }) => (
             <div key={question} className="mn-line">
               <div>

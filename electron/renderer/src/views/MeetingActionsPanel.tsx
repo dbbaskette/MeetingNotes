@@ -228,6 +228,7 @@ function ActionItemDisplay({
   );
 }
 
+import { OwnerField } from '../components/OwnerField';
 export function ActionItemEditor({
   initial, meetingId, onCancel, onSaved, onDeleted,
 }: {
@@ -241,6 +242,7 @@ export function ActionItemEditor({
 }): React.JSX.Element {
   const toast=useToast();
   const [text, setText] = useState(initial?.text ?? '');
+  const [picked,setPicked]=useState<string>();
   const [owner, setOwner] = useState(initial?.ownerName ?? '');
   const [due, setDue] = useState(initial?.dueDate ?? '');
   const [busy, setBusy] = useState(false);
@@ -256,12 +258,14 @@ export function ActionItemEditor({
       if (initial) {
         await api.actionItems.update(initial.id, {
           text: trimmed,
+          ...(picked?{ownerSpeakerId:picked}:{}),
           ownerName: owner.trim() || null,
           dueDate: due || null,
         });
       } else if (meetingId) {
         await api.actionItems.create(meetingId, {
           text: trimmed,
+          ...(picked?{ownerSpeakerId:picked}:{}),
           ownerName: owner.trim() || null,
           dueDate: due || null,
         });
@@ -307,15 +311,7 @@ export function ActionItemEditor({
                    resize-y min-h-[44px]"
       />
       <div className="flex gap-2">
-        <input
-          value={owner}
-          onChange={(e) => setOwner(e.target.value)}
-          placeholder="Owner (optional)"
-          aria-label="Owner"
-          maxLength={200}
-          className="flex-1 text-sm p-2 border border-surface-border rounded-md bg-surface
-                     focus:outline-none focus:border-brand-indigo"
-        />
+        <OwnerField value={owner} disabled={busy} onChange={(name,id)=>{setOwner(name);setPicked(id);}}/>
         <input
           type="date"
           aria-label="Due date"

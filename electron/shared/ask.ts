@@ -20,6 +20,7 @@ export interface AskSource {
  *  the same filters ⌘K search uses. Omitted means the whole library. */
 export interface AskScope {
   meetingId?: string;
+  meetingIds?: string[];
   facets?: SearchFacets;
 }
 

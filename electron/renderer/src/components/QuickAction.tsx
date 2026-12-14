@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../ipc/client';
 
+import { OwnerField } from './OwnerField';
 export function QuickAction({ onAdded, onClose }: { onAdded: () => void; onClose: () => void }) {
+  const [picked, setPicked] = useState<string>();
   const [list, setList] = useState<{ id: string; title: string; startedAt: string | null }[]>([]);
   const [meeting, setMeeting] = useState(''),
     [text, setText] = useState(''),
@@ -29,6 +31,7 @@ export function QuickAction({ onAdded, onClose }: { onAdded: () => void; onClose
     try {
       await api.actionItems.create(meeting, {
         text: text.trim(),
+        ...(picked ? { ownerSpeakerId: picked } : {}),
         ownerName: owner.trim() || null,
         dueDate: date || null,
       });
@@ -73,13 +76,13 @@ export function QuickAction({ onAdded, onClose }: { onAdded: () => void; onClose
           </option>
         ))}
       </select>
-      <input
-        className="input-sm max-w-36"
-        placeholder="Owner"
-        aria-label="Owner name"
+      <OwnerField
         value={owner}
-        maxLength={200}
-        onChange={(e) => setOwner(e.target.value)}
+        disabled={busy}
+        onChange={(name, id) => {
+          setOwner(name);
+          setPicked(id);
+        }}
       />
       <input
         className="input-sm"
