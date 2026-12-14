@@ -63,6 +63,7 @@ export function PersonalNotes({
   if (!active) return null;
   return (
     <form
+      className="personal-notes"
       onSubmit={(event) => {
         event.preventDefault();
         if (dirty && !saving) void save();
@@ -195,10 +196,10 @@ export function PersonalNotes({
         </div>
       )}
       <div className="mt-2 flex items-center gap-3">
-        <button type="submit" className="btn-primary" disabled={!dirty || saving}>
+        <button type="submit" className="btn-primary min-w-24 shrink-0" disabled={!dirty || saving}>
           {saving ? 'Saving…' : 'Save notes'}
         </button>
-        <span role="status" className="text-xs text-ink-muted">
+        <span role="status" className="min-w-0 break-words text-xs text-ink-muted">
           {backupError || feedback || (dirty ? 'Unsaved edits' : '')}
         </span>
       </div>

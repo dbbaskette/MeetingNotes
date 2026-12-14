@@ -54,6 +54,12 @@ app.whenReady().then(async () => {
         await run(`document.getElementById('detail-tab-actions').click()`); await settle(); await until('document.body.innerText.includes("Share the revised design")');
         await click('My notes');
         assert.equal(await run(`${editor}.value`), note, 'Draft survives a shell refresh and tab switches');
+        assert(await run(`(() => {
+          const save = ${editor}.form.querySelector('button[type=submit]');
+          const style = getComputedStyle(save);
+          return style.fontSize === '13px' && parseFloat(style.paddingInlineStart) >= 12 &&
+            parseFloat(style.paddingBlockStart) >= 6 && save.scrollWidth <= save.clientWidth;
+        })()`), 'Save notes uses compact reader typography with space around the label');
         if (!dark) {
           await click('Save notes');
           await until('document.getElementById("personal-notes").form.querySelector("[role=status]").textContent === "Saved"');
@@ -385,6 +391,8 @@ app.whenReady().then(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(editor, 'A draft');
     editor.dispatchEvent(new Event('input', { bubbles: true }));`);
   await until(`document.body.innerText.includes('Unsaved edits')`);
+  await settle();
+  await screenshot('personal-notes-workspace');
   assert.equal(await run("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))"), false);
   await run('document.querySelector(".meeting-row").click()');
   await until(`document.body.innerText.includes('Discard unsaved notes?')`);
