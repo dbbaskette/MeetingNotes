@@ -1,4 +1,5 @@
 import type { DraftKind } from '../shared/meeting-insights.js';
+import type {MemoryTask} from '../shared/memory.js';
 import type {Journal, JournalEdit, Reading, PrivateMatch} from '../shared/journal.js';
 // Kept as one file on purpose (#256): the preload is compiled as an
 // isolated CommonJS bundle that cannot import sibling runtime modules, and
@@ -26,7 +27,7 @@ interface RecoveryItem {
 let recoveryRequest = 0;
 type SilencePrompt = { sessionId: string; silentForMs: number; autoStopAtMs: number };
 type SilenceCleared = { sessionId: string; reason: 'audio-resumed' | 'continued' | 'stopped' | 'auto-stopped' };
-type CalendarCheckEvent = { title: string; start: string; end: string; attendees: string[] };
+type CalendarCheckEvent = { seriesId?:string; title: string; start: string; end: string; attendees: string[] };
 type CalendarCheckResult =
   | { ok: true; source: 'mac' | 'google'; now: CalendarCheckEvent | null; next: CalendarCheckEvent | null; upcoming?: CalendarCheckEvent[] }
   | { ok: false; source: 'mac' | 'google'; state: string; reason: string };
@@ -106,6 +107,9 @@ const IPC_CHANNELS = {
   journalRead: 'journal:read',
   journalEdit: 'journal:edit',
   journalWave: 'journal:wave',
+  journalSeries: 'journal:series',
+  journalMemory: 'journal:memory',
+  journalContinue: 'journal:continue',
   journalPending: 'journal:pending',
   journalRecent: 'journal:recent',
   journalPrivate: 'journal:private',
@@ -242,6 +246,9 @@ const api = {
     read:(id:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalRead,id) as Promise<Journal>,
     change:(id:string,edit:JournalEdit)=>ipcRenderer.invoke(IPC_CHANNELS.journalEdit,id,edit) as Promise<Journal|null>,
     wave:(id:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalWave,id) as Promise<number[]>,
+    series:(series:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalSeries,series) as Promise<string|null>,
+    memory:(group:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalMemory,group) as Promise<MemoryTask[]>,
+    continueTask:(group:string,previous:string,current:string,undo:boolean)=>ipcRenderer.invoke(IPC_CHANNELS.journalContinue,group,previous,current,undo) as Promise<void>,
     pending:(group:string|null,speaker:string|null=null)=>ipcRenderer.invoke(IPC_CHANNELS.journalPending,group,speaker) as Promise<Pick<Reading,'id'|'title'|'startedAt'>[]>,
     recent:(groupId:string|null,offset=0,speakerId:string|null=null)=>ipcRenderer.invoke(IPC_CHANNELS.journalRecent,groupId,offset,speakerId) as Promise<Reading[]>,
     personal:(query:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalPrivate,query) as Promise<PrivateMatch[]>,

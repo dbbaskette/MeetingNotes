@@ -77,7 +77,9 @@ function Schedule({
   prepare: (id: string) => void;
   history: Series[];
 }) {
-  const [events, setEvents] = useState<{ start: string; title: string }[]>([]);
+  const [events, setEvents] = useState<
+    { start: string; title: string; seriesId?: string; linkedGroup?: string | null }[]
+  >([]);
   const [hint, setHint] = useState('Checking calendar…');
   useEffect(() => {
     let live = true;
@@ -97,7 +99,21 @@ function Schedule({
         return;
       }
       const items = result.upcoming ?? [result.now, result.next].filter((item) => item !== null);
-      setEvents(items);
+      const matches = new Map<string, string | null>();
+      await Promise.all(
+        [...new Set(items.flatMap((item) => (item.seriesId ? [item.seriesId] : [])))].map(
+          async (id) => {
+            matches.set(id, await api.journal.series(id).catch(() => null));
+          },
+        ),
+      );
+      if (!live) return;
+      setEvents(
+        items.map((item) => ({
+          ...item,
+          linkedGroup: item.seriesId ? matches.get(item.seriesId) : undefined,
+        })),
+      );
       setHint(items.length ? '' : 'No current or upcoming meeting found.');
     }
     const refresh = () =>
@@ -119,7 +135,9 @@ function Schedule({
       <h3>Up next</h3>
       {hint && <p className="mn-help">{hint}</p>}
       {events.map((item, index) => {
-        const group = matchedSeries(item.title, groups, history);
+        const group = item.seriesId
+          ? groups.find((g) => g.id === item.linkedGroup)
+          : matchedSeries(item.title, groups, history);
         return (
           <div key={item.start + item.title + index}>
             <div className="mn-line">
@@ -130,7 +148,10 @@ function Schedule({
                   minute: '2-digit',
                 })}
               </time>
-              <strong>{item.title}</strong>
+              <strong>
+                {item.title}
+                {item.linkedGroup && group && <small>Recurring · {group.name}</small>}
+              </strong>
             </div>
             {index > 0 && group && (
               <button className="mn-link" onClick={() => prepare(group.id)}>

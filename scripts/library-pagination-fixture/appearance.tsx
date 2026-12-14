@@ -52,6 +52,8 @@ const rows = Array.from({ length: 8 }, (_, i) => ({ ...meeting, id: `design-${i}
   actionItemsCount: 1, unidentifiedCount: 0,
 }));
 const journal: Awaited<ReturnType<typeof window.api.journal.read>>={marks:[],reviewed:false,history:[],resolved:[]};
+window.api.journal.memory=async()=>[];
+window.api.journal.series=async()=>groupId;
 window.api.journal.read=async()=>structuredClone(journal);
 window.api.journal.change=async(_id,edit)=>{
  if(edit.op==='mark')journal.marks.push({...edit,id:'test-mark'});

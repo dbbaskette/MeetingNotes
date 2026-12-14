@@ -479,6 +479,25 @@ export const MIGRATIONS: Migration[] = [
     );
   ` },
   { version: 34, up: `ALTER TABLE action_items ADD COLUMN reminder_date TEXT;` },
+  { version:35, up:`
+    CREATE INDEX meeting_calendar_series ON meeting_calendar_events(series_id) WHERE series_id IS NOT NULL;
+    CREATE TABLE task_continuations(
+      current_id TEXT PRIMARY KEY REFERENCES action_items(id) ON DELETE CASCADE,
+      previous_id TEXT NOT NULL UNIQUE REFERENCES action_items(id) ON DELETE CASCADE,
+      CHECK (current_id<>previous_id)
+    );
+    CREATE TABLE task_revisions(
+      seq INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES action_items(id) ON DELETE CASCADE,
+      at TEXT NOT NULL,text TEXT NOT NULL,owner TEXT,deadline TEXT,status TEXT NOT NULL
+    );
+    CREATE INDEX task_revision_id ON task_revisions(task_id,seq);
+    CREATE TRIGGER remember_task BEFORE UPDATE OF text,owner_name,due_date,status ON action_items
+    WHEN OLD.text IS NOT NEW.text OR OLD.owner_name IS NOT NEW.owner_name OR OLD.due_date IS NOT NEW.due_date OR OLD.status IS NOT NEW.status
+    BEGIN
+      INSERT INTO task_revisions(task_id,at,text,owner,deadline,status)
+        VALUES (OLD.id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),OLD.text,OLD.owner_name,OLD.due_date,OLD.status);
+    END;
+  ` },
 ];
 
 export function runMigrations(db: Database.Database): void {
