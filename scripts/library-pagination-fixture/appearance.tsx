@@ -103,6 +103,11 @@ window.api.meetings.listPage = async query => {
 };
 type Queue = Awaited<ReturnType<typeof window.api.pipeline.status>>;
 const listeners = new Set<(value: Queue) => void>();
+const stages = new Set<(id: string) => void>();
+window.api.pipeline.onMeetingStageChange = listener => {
+  stages.add(listener);
+  return () => { stages.delete(listener); };
+};
 let queue = await window.api.pipeline.status();
 const queueCalls = { cancel: [] as string[], clear: 0 };
 const publish = (patch: Partial<Queue>) => {
@@ -118,14 +123,18 @@ window.api.pipeline.clear = async () => {
   publish({ queueIds: [], queueLength: 0 });
   return { cleared };
 };
-(window as any).queueTest = { calls: queueCalls, publish, start() {
+(window as any).queueTest = { calls: queueCalls, publish, summarize() {
+  Object.assign(rows[1]!, { pipelineStage: 'summarizing' });
+  publish({ speechWork: undefined });
+  stages.forEach(listener => listener(rows[1]!.id));
+}, start() {
   Object.assign(rows[1]!, { title: 'Customer feedback and launch planning with the design team', status: 'processing', pipelineStage: 'transcribing' });
   Object.assign(rows[2]!, { status: 'processing', pipelineStage: 'discovered' });
   publish({ currentId: rows[1]!.id, queueLength: 1, queueIds: [rows[2]!.id],
     speechWork: { transcription: 'running', transcriptionFraction: 0.62, speakers: 'running', sequential: false } });
 } };
 window.api.meetings.listIds = async filter => rows.filter(row => filter === 'all' || row.status === filter).map(row => row.id);
-window.api.meetings.getMany = async ids => rows.filter(row => ids.includes(row.id)) as any;
+window.api.meetings.getMany = async ids => structuredClone(rows.filter(row => ids.includes(row.id))) as any;
 window.api.actionItems.update = async (id,fields) => {
   if(id!=='task') throw Error('Unexpected task');
   Object.assign(meeting.actionItems[0]!,fields);

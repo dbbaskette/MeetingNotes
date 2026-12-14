@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CancelProcessingButton } from '../../components/CancelProcessingButton';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon } from '../../components/icons';
 import type { useToast } from '../../components/Toasts';
 import { api } from '../../ipc/client';
-import { deriveStatusBar, type PipelineStatusSnapshot, type StatusBarMeeting } from '../../lib/status-bar';
+import { stageLabelFor, type PipelineStatusSnapshot, type StatusBarMeeting } from '../../lib/status-bar';
 import type { LibraryOpen } from './types';
 
 type QueueProps = {
@@ -15,19 +15,42 @@ type QueueProps = {
   toast: ReturnType<typeof useToast>;
 };
 
+// The organized Library refreshes its inbox on queue changes. A single run
+// can cross several stages without changing queue IDs, so refresh only its
+// lightweight row on a stage event. Percentage ticks need no database read.
+function useCurrentRun(currentId: string | null, meetings: readonly StatusBarMeeting[]) {
+  const [live, setLive] = useState<StatusBarMeeting | null>(null);
+  useEffect(() => {
+    if (!currentId) return;
+    let generation = 0;
+    const refresh = (id: string) => {
+      if (id !== currentId) return;
+      const request = ++generation;
+      void api.meetings.getMany([id], { shell: true }).then(([row]) => {
+        if (request === generation && row) setLive(row);
+      }).catch(() => { /* retain the last stage until the next update */ });
+    };
+    const off = api.pipeline.onMeetingStageChange(refresh);
+    refresh(currentId);
+    return () => { generation++; off(); };
+  }, [currentId]);
+  const cached = useMemo(() => currentId ? meetings.find(m => m.id === currentId) : undefined, [currentId, meetings]);
+  return live && live.id === currentId ? { ...live, title: cached?.title ?? live.title } : cached;
+}
+
 export function QueueBanner({ status, meetings, onOpen, onChanged, toast }: QueueProps) {
   const [busy, setBusy] = useState(false);
   const { currentId, paused, cancelling, speechWork, queueLength } = status;
-  const model = deriveStatusBar(meetings, status);
-  if (!model) return null;
+  const current = useCurrentRun(currentId, meetings);
+  if (!currentId && !queueLength) return null;
 
   const stage = cancelling ? 'Cancelling…'
     : speechWork?.transcription === 'running' ? 'Transcribing'
-      : speechWork?.speakers === 'running' ? 'Analyzing voices' : model.stageLabel;
+      : speechWork?.speakers === 'running' ? 'Analyzing voices' : stageLabelFor(current?.pipelineStage);
   const percent = !cancelling && speechWork?.transcription === 'running' &&
     speechWork.transcriptionFraction !== undefined
     ? Math.floor(speechWork.transcriptionFraction * 100) : null;
-  const title = model.title && model.title !== '…' ? model.title : 'Current meeting';
+  const title = current?.title || 'Current meeting';
 
   async function togglePause() {
     setBusy(true);
@@ -49,7 +72,7 @@ export function QueueBanner({ status, meetings, onOpen, onChanged, toast }: Queu
       {currentId && (
         <button type="button" className="group block w-full rounded-t-xl px-3 py-2.5 text-left hover:bg-brand-indigo/5"
           title={title} aria-label={`Open ${title} — ${stage}${percent === null ? '' : `, ${percent}% of audio`}`}
-          onClick={() => onOpen(currentId, { title: model.title ?? undefined, status: 'processing' })}>
+          onClick={() => onOpen(currentId, { title: current?.title, pipelineStage: current?.pipelineStage, status: 'processing' })}>
           <span className="flex items-center gap-2 text-xs font-semibold text-brand-indigo">
             <span className="h-2 w-2 shrink-0 rounded-full bg-brand-indigo motion-safe:animate-pulse" />
             <span>{stage}{percent !== null && <span className="tabular-nums"> · {percent}% of audio</span>}</span>
@@ -74,7 +97,7 @@ export function QueueBanner({ status, meetings, onOpen, onChanged, toast }: Queu
             className={`text-xs !px-1.5 !py-1.5 ${paused ? 'btn-primary' : 'btn-secondary'}`}>
             {paused ? 'Resume' : 'Pause queue'}
           </button>
-          {currentId && <CancelProcessingButton key={currentId} meetingId={currentId} title={model.title}
+          {currentId && <CancelProcessingButton key={currentId} meetingId={currentId} title={current?.title}
             cancelling={cancelling} placement="card" />}
         </div>
       </div>

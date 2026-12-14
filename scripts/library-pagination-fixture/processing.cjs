@@ -131,6 +131,8 @@ app.whenReady().then(async () => {
   await run(`${card}.querySelector('button').click()`);
   await until(`document.querySelector('.reader-heading h1')?.textContent.includes('Customer feedback')`);
   if (process.env.MN_FIXTURE_RESULTS) fs.writeFileSync(path.join(process.env.MN_FIXTURE_RESULTS, 'processing-reader.png'), (await win.webContents.capturePage()).toPNG());
+  await run('window.queueTest.summarize()');
+  await until(`${card}.innerText.includes('Summarizing') && !${card}.innerText.includes('% of audio')`);
   await click('1 queued');
   await until(`${card}.innerText.includes('Release readiness')`);
   await click('Clear queue…');

@@ -726,7 +726,7 @@ const api = {
     onMeetingStageChange: (cb: (meetingId: string) => void) => {
       const wrapped = (_e: unknown, meetingId: string): void => cb(meetingId);
       ipcRenderer.on(IPC_CHANNELS.meetingStageEvent, wrapped);
-      return () => ipcRenderer.off(IPC_CHANNELS.meetingStageEvent, wrapped);
+      return () => { ipcRenderer.off(IPC_CHANNELS.meetingStageEvent, wrapped); };
     },
   },
   llm: {
