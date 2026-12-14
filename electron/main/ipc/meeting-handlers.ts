@@ -79,10 +79,8 @@ function scopedMeetingSummaries(s: IpcServices, rows: MeetingRow[]): MeetingSumm
 }
 
 /** Status-list shape for Needs Attention: skip the action-item aggregate and
- *  ETA file probes. The panel needs id/title/status/stage/startedAt plus the
- *  real unidentifiedCount for "Voices to name" (#252); that comes from one
- *  batched meeting_speakers query (no file reads) through the same helper the
- *  Library row uses, so both show the same number. Speaker rows stay empty. */
+ *  ETA file probes. Keep the same unidentifiedCount as a Library row
+ *  without returning the speaker rows themselves. */
 function shellMeetingSummaries(s: IpcServices, rows: MeetingRow[]): MeetingSummary[] {
   const links: ReturnType<SpeakersRepo['listForMeetings']> = rows.length > 0
     ? s.speakers.listForMeetings(rows.map((m) => m.id)) : new Map();

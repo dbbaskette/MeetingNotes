@@ -40,6 +40,13 @@ const data: MeetingSummary[] = Array.from({ length: startup ? 600 : 120 }, (_, i
   groupId: !startup || index < 200 ? null : index < 400 ? groupA : groupB,
   groupName: !startup || index < 200 ? null : index < 400 ? 'Planning' : 'Reviews',
 }));
+if (new URLSearchParams(location.search).has('finished')) {
+  data.forEach((row, i) => {
+    row.status = 'done';
+    row.pipelineStage = 'done';
+    row.unidentifiedCount = i < 112 ? 1 : 0;
+  });
+}
 const deleted = new Set<string>();
 const calls = { pages: [] as unknown[], ids: [] as string[], process: [] as string[][], delete: [] as string[], undo: [] as string[], opened: [] as string[] };
 let queue = { paused: false, currentId: null as string | null, queueLength: 0, queueIds: [] as string[] };
@@ -80,7 +87,11 @@ window.api = {
       summaryMd: null, audioPath: '', userIdentified: false, speakers: [], actionItems: [], models: {} }),
     getSpeakerReview: async () => ({ speakers: [] }),
     splitHint: async () => ({ looksLikeTwo: false, best: null }),
-    listIds: async (filter: MeetingFilter) => { calls.ids.push(filter); return matching(filter).map((row) => row.id); },
+    listIds: async (filter: MeetingFilter | 'unnamedVoices') => {
+      calls.ids.push(filter);
+      const rows = filter === 'unnamedVoices' ? live().filter(row => row.status === 'done' && row.unidentifiedCount) : matching(filter);
+      return rows.map(row => row.id);
+    },
     getMany: async (ids: string[]) => structuredClone(ids.flatMap((id) => live().filter((row) => row.id === id))),
     onAdded: (listener: () => void) => { subscribers.add(listener); return () => subscribers.delete(listener); },
     startManyDetailed: async (ids: string[]) => {

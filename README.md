@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT201260)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-333333?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT211814)
-[![Version](https://img.shields.io/badge/version-1.40.0-brightgreen)](docs/releases/v1.40.0.md)
+[![Version](https://img.shields.io/badge/version-1.40.1-brightgreen)](docs/releases/v1.40.1.md)
 [![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Website](https://img.shields.io/badge/website-dbbaskette.github.io%2FMeetingNotes-FFB224)](https://dbbaskette.github.io/MeetingNotes/)
 
@@ -104,7 +104,7 @@ The reusable, stack-neutral [Golden Gate design skill](macos-goldengate-skill/SK
 - **A transcript with real names.** Name voices using your existing roster. Confirmed native voice samples power similarity-ranked suggestions in later meetings. Confirm suggestions yourself, or opt into conservative automatic matching in Settings → Processing.
 - **Notes you can act on.** A local LLM writes an overview, discussion points, decisions and open questions, then extracts action items with owners and due dates. Each item links back to the line it came from.
 - **Notes shaped for your meeting.** Choose General, 1:1, Standup, Customer call, Interview or Decision review templates per group or meeting. Existing notes change only when you explicitly re-run processing.
-- **A Library that stays organised.** Groups, search across titles, notes and transcripts, and a **Needs attention** panel for failed runs, voices to name and interrupted recordings. Renames made in meeting details appear when you return, without switching filters or reloading your groups.
+- **A Library that stays organised.** Groups, search across titles, notes and transcripts, and a **Needs attention** panel for failed runs, required speaker review and interrupted recordings. Renames made in meeting details appear when you return, without switching filters or reloading your groups.
 - **Uninterrupted processing and recording controls.** Browse one Library scroll area, open an in-progress meeting while other meetings are selected, and queue recordings without a blocking popup. Menu-bar controls and an optional global start/stop shortcut let you manage capture without switching windows.
 - **Ask your meetings.** Ask a question across the library (⌘K, **Shift+Enter**), across just the meetings your search filters allow, or inside one meeting from its page. Answers cite numbered passages; a transcript citation jumps the player to that moment. Each answer says whether the model ran on this Mac or names the endpoint the question was sent to. See [Asking your meetings](docs/guide/meetings.md#asking-your-meetings).
 - **Saved weekly reports.** Themes across the week's meetings, recaps, decisions, and actions, preserved as static snapshots until you explicitly regenerate them.

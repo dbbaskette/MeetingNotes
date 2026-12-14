@@ -112,7 +112,7 @@ export type MeetingSummary = z.infer<typeof MeetingSummarySchema>;
 
 export const MeetingListFilterSchema = z.enum(['all', 'pending', 'processing', 'done', 'failed']);
 /** meetings:list-ids also accepts `unnamedVoices` (finished meetings with
- *  voices left to name), which feeds Needs attention (#252). */
+ *  voices left to name). This optional lookup is independent of the inbox. */
 export const MeetingIdsFilterSchema = z.enum([...MeetingListFilterSchema.options, 'unnamedVoices']);
 export const MeetingListSortSchema = z.enum(['newest', 'oldest', 'longest', 'title']);
 export const GroupIdSchema = z.string().uuid();

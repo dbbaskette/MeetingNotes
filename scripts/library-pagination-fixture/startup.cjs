@@ -59,6 +59,12 @@ app.whenReady().then(async () => {
     assert.deepEqual(errors, []);
   }
   if (process.env.MN_FIXTURE_RESULTS) fs.writeFileSync(path.join(process.env.MN_FIXTURE_RESULTS, 'populated-library.png'), (await win.webContents.capturePage()).toPNG());
+  await win.loadURL(base + '?finished');
+  await until('document.querySelector(".meeting-row")?.innerText.includes("1 unnamed voice") && window.fixture.calls.ids.includes("processing")');
+  await settle();
+  assert.equal(await run('window.fixture.calls.ids.includes("unnamedVoices")'), false, 'Inbox skips optional voice lookups');
+  assert.equal(await run('document.body.innerText.includes("Needs attention")'), false, '112 finished meetings with unnamed voices produce no alert');
+  assert.deepEqual(errors, []);
   console.log('STARTUP PASS: actual populated Library, 600 meetings, three expanded groups, 113 recovery items; subpixel jitter, resize, zoom, view switch and collapse; no React crash');
   win.destroy(); app.quit();
 }).catch(error => {console.error(error); app.exit(1);});
