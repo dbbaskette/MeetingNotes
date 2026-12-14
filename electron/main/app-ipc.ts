@@ -8,6 +8,7 @@ import { AskIndex } from './ask/ask-index.js';
 import { registerIpcHandlers } from './ipc/handlers.js';
 import {LibraryBackup} from './storage/library-backup.js';
 import {assertNoLibraryMutations} from './storage/backup-gate.js';
+import { uniqueOwnerName } from './exporters/owner-filter.js';
 import { buildExporterRegistry } from './exporters/registry.js';
 import { buildPayloadFromMeeting, type WebhookDeliveryResult } from './exporters/webhook.js';
 import { meetingFolderPath } from './storage/meeting-folder.js';
@@ -84,7 +85,7 @@ export function registerAppIpc(services: Services, surfaces: AppSurfaces, smokeR
         status: ai.status,
       })),
       userSpeakerId: settings.get('userSpeakerId'),
-      userDisplayName: speakers.list().find((sp) => sp.id === settings.get('userSpeakerId'))?.displayName ?? null,
+      userDisplayName: uniqueOwnerName(speakers.list(),settings.get('userSpeakerId')),
     }, {
       url: settings.get('webhookUrl'),
       secret: secrets.read('webhookSecret'),

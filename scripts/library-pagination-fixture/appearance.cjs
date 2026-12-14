@@ -203,7 +203,7 @@ app.whenReady().then(async () => {
   await run('document.querySelector(".desk div > .collection-row").click()');
   await until('document.querySelector("[role=option]")?.innerText.includes("0:17")');
   await screenshot('search');
-  await run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.startsWith("Ask these ")).click()');
+  await run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Ask this meeting…").click()');
   await inputText('[aria-label="Question for selected meetings"]','What changed?');
   await click('Ask');
   await until('!!window.askedWith.meetingIds?.length');

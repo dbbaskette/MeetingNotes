@@ -51,7 +51,7 @@ export function searchScope(
       params.meId = me.id;
       params.meName = me.name;
       mine =
-        ' AND (a.owner_speaker_id=@meId OR (a.owner_speaker_id IS NULL AND a.owner_name COLLATE NOCASE=@meName))';
+        ' AND (a.owner_speaker_id=@meId OR (a.owner_speaker_id IS NULL AND a.owner_name COLLATE NOCASE=@meName AND NOT EXISTS (SELECT 1 FROM speakers WHERE trim(display_name)=@meName COLLATE NOCASE LIMIT 1 OFFSET 1)))';
     }
     conditions.push(
       `EXISTS (SELECT 1 FROM action_items a WHERE a.meeting_id=m.id AND a.status!='done'${mine})`,

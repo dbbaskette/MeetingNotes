@@ -59,6 +59,8 @@ describe('meeting journal', () => {
       db.prepare("INSERT INTO meeting_speakers(meeting_id,local_label,roster_speaker_id) VALUES ('z',?,?)").run(id,id);
       expect(actions.create('z',{text:id,ownerName:'Sam'}).ownerSpeakerId).toBe(id==='a'?'a':null);
     }
+    expect(actions.live({owner:'mine'},{id:'a',name:'Sam'}).total).toBe(1);
+    expect(actions.live({speakerId:'b'},{id:'b',name:'Sam'}).total).toBe(0);
   });
   it('keeps in-app reminders independent of deadlines',()=>{
     app=setup();app.insert('m');

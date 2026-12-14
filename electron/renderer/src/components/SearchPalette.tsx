@@ -285,8 +285,7 @@ export function SearchPalette({
                 className="mn-link mb-2"
                 onClick={() => setSubset(candidates.map(([id]) => id))}
               >
-                Ask these {candidates.length} matching{' '}
-                {candidates.length === 1 ? 'meeting' : 'meetings'}…
+                {candidates.length === 1 ? 'Ask this meeting…' : `Ask these ${candidates.length} matching meetings…`}
               </button>
             )}
             {subset && (

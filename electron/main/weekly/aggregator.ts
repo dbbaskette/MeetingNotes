@@ -4,6 +4,7 @@
 // Live rollups for unfinished weeks, durable snapshots for generated reports.
 // Source changes never invalidate a saved report; only Regenerate replaces it.
 
+import { uniqueOwnerName,isMyItem } from '../exporters/owner-filter.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -312,13 +313,14 @@ export class WeeklyAggregator {
     const speakers = this.deps.speakers.list();
     const speakerName = new Map(speakers.map((s) => [s.id, s.displayName]));
 
+    const me={userSpeakerId,userDisplayName:uniqueOwnerName(speakers,userSpeakerId,this.deps.settings.get('userName'))};
     const byOwner = new Map<string, WeeklyOwnerGroup>();
     for (const m of meetings) {
       const items = actionsByMeeting.get(m.id) ?? [];
       for (const it of items) {
         if (it.status !== 'open') continue;
         const ownerLabel = this.resolveOwnerLabel(it, speakerName);
-        const isYou = userSpeakerId != null && it.ownerSpeakerId === userSpeakerId;
+        const isYou = isMyItem(it,me);
         const key = isYou ? '__YOU__' : (ownerLabel ?? '__UNOWNED__');
         const group = byOwner.get(key) ?? {
           ownerLabel: isYou ? 'You' : (ownerLabel ?? 'Unassigned'),
