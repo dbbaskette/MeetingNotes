@@ -198,6 +198,12 @@ app.whenReady().then(async () => {
   await run('document.querySelector(".desk div > .collection-row").click()');
   await until('document.querySelector("[role=option]")?.innerText.includes("0:17")');
   await screenshot('search');
+  await run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.startsWith("Ask these ")).click()');
+  await inputText('[aria-label="Question for selected meetings"]','What changed?');
+  await click('Ask');
+  await until('!!window.askedWith.meetingIds?.length');
+  assert.equal(await run('document.querySelector("[role=combobox]").value'), 'autumn');
+  await click('Back to results');
   await run('document.querySelector("[role=combobox]").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",metaKey:true,bubbles:true}))');
   await until('!!document.querySelector(".library-workspace .reader-heading")');
   await until('document.querySelector("#detail-tab-transcript")?.getAttribute("aria-selected")==="true"');
@@ -217,6 +223,9 @@ app.whenReady().then(async () => {
   assert(await run(`document.querySelector('.reader-panel') && document.querySelector('.reader-panel').getBoundingClientRect().left>=document.querySelector('.meeting-reader').getBoundingClientRect().right-1`),'Inspector preserves the reading area');
   assert(await run(`document.querySelector('.meeting-reader .quote-time')?.textContent==='02:12'`),'Only exact quotes get playback links');
   await screenshot('meeting-review');
+  await tool('Guide me through review →');
+  await until('!!document.querySelector(".reader-panel progress")');
+  await tool('Show full review');
   await tool('Edit');
   await until('!!document.querySelector(".reader-panel .action-editor")');
   await run(`(()=>{const field=document.querySelector('.reader-panel input[aria-label="Due date"]');

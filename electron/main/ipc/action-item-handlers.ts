@@ -19,6 +19,13 @@ export function registerActionsListHandler(ipc: IpcMain, s: IpcServices): void {
 }
 
 export function registerActionItemHandlers(ipc: IpcMain, s: IpcServices): void {
+  function pickedOwner(patch:object) {
+    if(!('ownerSpeakerId' in patch)||patch.ownerSpeakerId===undefined)return {};
+    const id=z.string().min(1).max(200).parse(patch.ownerSpeakerId);
+    const speaker=s.speakers.findById(id);
+    if(!speaker) throw new Error('This person is no longer in your roster.');
+    return {ownerSpeakerId:id,ownerName:speaker.displayName};
+  }
   const beforeActionMutation=(id:string):void=>{
     const item=s.actionItems.findById(id);if(!item)throw new Error('Action item no longer exists. Refresh this meeting.');
     const meeting=s.meetings.findById(item.meetingId);if(!meeting||meeting.deletedAt||meeting.status==='processing')throw new Error('Wait for processing to finish before editing tasks.');
@@ -54,8 +61,9 @@ export function registerActionItemHandlers(ipc: IpcMain, s: IpcServices): void {
       if(typeof dueDate==='string'&&dueDate&&!validCalendarDate(dueDate))throw new Error('dueDate must be a valid YYYY-MM-DD date');
       normalized.dueDate = dueDate === null || dueDate === '' ? null : dueDate as string;
     }
+    const owner=pickedOwner(patch);
     beforeActionMutation(id);
-    s.actionItems.update(id, normalized);
+    s.actionItems.update(id, {...normalized,...owner});
   });
 
   ipc.handle(IPC_CHANNELS.actionItemsDelete, (_e, id: unknown) => {
@@ -76,6 +84,7 @@ export function registerActionItemHandlers(ipc: IpcMain, s: IpcServices): void {
       text: text.trim().slice(0, 2000),
       ownerName: typeof ownerName === 'string' && ownerName.trim() ? ownerName.trim().slice(0, 200) : null,
       dueDate: typeof dueDate === 'string' && dueDate ? dueDate : null,
+      ...pickedOwner(patch),
     });
   });
 

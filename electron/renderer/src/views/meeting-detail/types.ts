@@ -41,6 +41,7 @@ export interface MeetingDetail {
     id: string;
     text: string;
     ownerName: string | null;
+    ownerSpeakerId?: string | null;
     dueDate: string | null;
     status: string;
     exportedTo: string[];

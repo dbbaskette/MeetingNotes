@@ -9,6 +9,10 @@ export function searchScope(
 ): { sql: string; params: Record<string, string | number | null> } {
   const conditions = ['m.deleted_at IS NULL'],
     params: Record<string, string | number | null> = {};
+  if (f.groupId !== undefined) {
+    conditions.push('m.group_id IS @savedGroup');
+    params.savedGroup = f.groupId;
+  }
   if (groupId !== undefined) {
     conditions.push('m.group_id IS @groupId');
     params.groupId = groupId;

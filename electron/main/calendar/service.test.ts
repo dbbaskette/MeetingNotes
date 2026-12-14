@@ -197,7 +197,9 @@ describe('CalendarService.check (Settings "Check calendar now")', () => {
       ] }),
     });
     const svc = new CalendarService({ helperPath: '/h', enabled: () => true, runner });
-    expect(await svc.check(NOW)).toEqual({ ok: true, source: 'mac',
+    const result=await svc.check(NOW);
+    expect(result.ok && result.upcoming?.map(e=>e.title)).toEqual(['Weekly sync','Planning','Later']);
+    expect(result).toEqual({ ok: true, source: 'mac', upcoming:expect.any(Array),
       now: { title: 'Weekly sync', start: '2026-11-23T15:00:00.000Z', end: '2026-11-23T15:30:00.000Z', attendees: ['Ada'] },
       next: { title: 'Planning', start: '2026-11-23T17:00:00.000Z', end: '2026-11-23T18:00:00.000Z', attendees: ['Grace'] } });
     expect(runner.mock.calls[1]![0]).toEqual(['calendar', 'events', '--from', NOW.toISOString(), '--to', '2026-11-24T15:10:00.000Z']);

@@ -120,9 +120,10 @@ export const OptionalGroupScopeSchema = GroupIdSchema.nullable().optional();
 /** What `search:ask` answers over (#254): one meeting, or the library
  *  narrowed by the same facets `search:query` accepts. */
 export const AskScopeSchema = z.object({
+  meetingIds: z.array(z.string().min(1).max(200)).min(1).max(100).optional(),
   meetingId: z.string().min(1).max(200).optional(),
   facets: FacetsSchema.optional(),
-}).strict().refine((scope) => !(scope.meetingId && scope.facets), 'Ask inside one meeting or across filtered meetings, not both');
+}).strict().refine((scope) => !(scope.meetingId && (scope.facets || scope.meetingIds)), 'Ask inside one meeting or across filtered meetings, not both');
 export const GroupNameSchema = z.string().trim().min(1).max(80);
 export const AssignGroupSchema = z.object({
   ids: z.array(z.string().min(1)).max(1000).transform((ids) => [...new Set(ids)]),

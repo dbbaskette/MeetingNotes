@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from './icons';
 import { api } from '../ipc/client';
 import type { SearchFacets } from '../../../shared/search';
+import { useGroupsStore } from '../store/groups';
 import { FacetsSchema } from '../../../shared/search-facets';
 const storageKey = 'libraryNamedFilters';
 export interface SavedFilter {
@@ -41,7 +42,9 @@ export function SearchFilters({
   onQuery,
   configure,
   savedId,
+  saveScope,
 }: {
+  saveScope?: SearchFacets;
   configure?: boolean;
   savedId?: string;
   facets: SearchFacets;
@@ -49,6 +52,7 @@ export function SearchFilters({
   query: string;
   onQuery: (q: string) => void;
 }): React.JSX.Element {
+  const groups = useGroupsStore((s) => s.groups);
   const [open, setOpen] = useState(!!configure),
     [speakers, setSpeakers] = useState<{ id: string; displayName: string }[]>([]);
   const [saved, setSaved] = useState(readFilters),
@@ -124,25 +128,29 @@ export function SearchFilters({
             onClick={() => set(key as keyof SearchFacets, '')}
             className="rounded-full bg-brand-indigo/10 text-brand-indigo px-2 py-1"
           >
-            {key === 'speakerId'
-              ? `Speaker: ${speakers.find((speaker) => speaker.id === value)?.displayName ?? 'Saved speaker'}`
-              : key === 'status'
-                ? `Status: ${{ done: 'Processed', awaiting_user: 'Needs speaker review', pending: 'Pending', processing: 'Processing', failed: 'Failed' }[String(value)] ?? value}`
-                : key === 'actions'
-                  ? value === 'mine'
-                    ? 'My open actions'
-                    : 'Has open actions'
-                  : key === 'warning'
-                    ? 'Capture recovery warning'
-                    : key === 'source'
-                      ? value === 'capture'
-                        ? 'Built-in recording'
-                        : 'Imported'
-                      : key === 'content'
-                        ? value === 'summary'
-                          ? 'Notes only'
-                          : 'Transcript only'
-                        : `${key === 'from' ? 'From' : key === 'to' ? 'Through' : 'Week'}: ${String(value)}`}
+            {key === 'groupId'
+              ? value === null
+                ? 'Ungrouped'
+                : (groups.find((g) => g.id === value)?.name ?? 'Saved group')
+              : key === 'speakerId'
+                ? `Speaker: ${speakers.find((speaker) => speaker.id === value)?.displayName ?? 'Saved speaker'}`
+                : key === 'status'
+                  ? `Status: ${{ done: 'Processed', awaiting_user: 'Needs speaker review', pending: 'Pending', processing: 'Processing', failed: 'Failed' }[String(value)] ?? value}`
+                  : key === 'actions'
+                    ? value === 'mine'
+                      ? 'My open actions'
+                      : 'Has open actions'
+                    : key === 'warning'
+                      ? 'Capture recovery warning'
+                      : key === 'source'
+                        ? value === 'capture'
+                          ? 'Built-in recording'
+                          : 'Imported'
+                        : key === 'content'
+                          ? value === 'summary'
+                            ? 'Notes only'
+                            : 'Transcript only'
+                          : `${key === 'from' ? 'From' : key === 'to' ? 'Through' : 'Week'}: ${String(value)}`}
             <Icon name="x" className="inline w-3 h-3 ml-1 align-[-1px]" />
           </button>
         ))}
@@ -305,14 +313,15 @@ export function SearchFilters({
               disabled={
                 !name.trim() ||
                 (!selected && saved.length >= 30) ||
-                (query.trim().length < 2 && (!Object.keys(facets).length || !!facets.content))
+                (query.trim().length < 2 &&
+                  (!Object.keys({ ...facets, ...saveScope }).length || !!facets.content))
               }
               onClick={() => {
                 const id = selected || crypto.randomUUID();
                 if (
                   persist([
                     ...saved.filter((f) => f.id !== id),
-                    { id, name: name.trim(), query, facets: { ...facets } },
+                    { id, name: name.trim(), query, facets: { ...facets, ...saveScope } },
                   ])
                 )
                   setSelected(id);

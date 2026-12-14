@@ -218,16 +218,16 @@ export class ActionItemsRepo {
   /** User-edited single-field update for #44. text / ownerName / dueDate
    *  are each optional; passing undefined leaves the existing value
    *  untouched, passing null clears it (useful to remove a wrong owner). */
-  update(id: string, patch: { reminderDate?: string | null; text?: string; ownerName?: string | null; dueDate?: string | null }): ActionItemRow | null {
+  update(id: string, patch: { ownerSpeakerId?: string; reminderDate?: string | null; text?: string; ownerName?: string | null; dueDate?: string | null }): ActionItemRow | null {
     const current = this.db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as Record<string, unknown> | undefined;
     if (!current) return null;
     const text = patch.text !== undefined ? patch.text : (current.text as string);
     const ownerName = patch.ownerName !== undefined ? patch.ownerName : ((current.owner_name as string | null) ?? null);
     const dueDate = patch.dueDate !== undefined ? patch.dueDate : ((current.due_date as string | null) ?? null);
     this.db.prepare('UPDATE action_items SET text = ?, owner_name = ?, owner_speaker_id = ?, due_date = ?, reminder_date = ? WHERE id = ?')
-      .run(text, ownerName, patch.ownerName !== undefined && ownerName!==current.owner_name
+      .run(text, ownerName, patch.ownerSpeakerId ?? (patch.ownerName !== undefined && ownerName!==current.owner_name
         ? this.linkedSpeakersByName(current.meeting_id as string).get(ownerName?.trim().toLowerCase() ?? '') ?? null
-        : current.owner_speaker_id, dueDate, patch.reminderDate === undefined ? current.reminder_date : patch.reminderDate, id);
+        : current.owner_speaker_id), dueDate, patch.reminderDate === undefined ? current.reminder_date : patch.reminderDate, id);
     const updated = this.db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as Record<string, unknown>;
     return row(updated);
   }
@@ -267,13 +267,13 @@ export class ActionItemsRepo {
 
   /** Create a single action item. For the "Add item" button in the
    *  detail view's right rail — lets users add things Extract missed. */
-  create(meetingId: string, patch: { text: string; ownerName?: string | null; dueDate?: string | null }): ActionItemRow {
+  create(meetingId: string, patch: { ownerSpeakerId?: string; text: string; ownerName?: string | null; dueDate?: string | null }): ActionItemRow {
     const id = `ai_${shortId()}`;
     const now = new Date().toISOString();
     this.db.prepare(`
       INSERT INTO action_items (id, meeting_id, text, owner_speaker_id, owner_name, due_date, status, exported_to, created_at)
       VALUES (?, ?, ?, ?, ?, ?, 'open', '[]', ?)
-    `).run(id, meetingId, patch.text, this.linkedSpeakersByName(meetingId).get(patch.ownerName?.trim().toLowerCase() ?? '') ?? null, patch.ownerName ?? null, patch.dueDate ?? null, now);
+    `).run(id, meetingId, patch.text, patch.ownerSpeakerId ?? this.linkedSpeakersByName(meetingId).get(patch.ownerName?.trim().toLowerCase() ?? '') ?? null, patch.ownerName ?? null, patch.dueDate ?? null, now);
     const row_ = this.db.prepare('SELECT * FROM action_items WHERE id = ?').get(id) as Record<string, unknown>;
     return row(row_);
   }

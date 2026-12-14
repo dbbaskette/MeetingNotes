@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { OwnerField } from '../components/OwnerField';
 import { QuickAction } from '../components/QuickAction';
 import { humanDate, postpone } from '../lib/due-date';
 import { api } from '../ipc/client';
@@ -636,10 +637,12 @@ function ActionEditor({
   const [text, setText] = useState(item.text),
     [owner, setOwner] = useState(item.ownerName ?? ''),
     [due, setDue] = useState(item.dueDate ?? '');
+  const [picked,setPicked]=useState<string>();
   const [reminder, setReminder] = useState(item.reminderDate ?? '');
   const patch = {
     ...(reminder !== (item.reminderDate ?? '') ? { reminderDate: reminder || null } : {}),
     ...(text.trim() !== item.text ? { text: text.trim() } : {}),
+    ...(picked?{ownerSpeakerId:picked}:{}),
     ...(owner.trim() !== (item.ownerName ?? '') ? { ownerName: owner.trim() || null } : {}),
     ...(due !== (item.dueDate ?? '') ? { dueDate: due || null } : {}),
   };
@@ -669,16 +672,7 @@ function ActionEditor({
         autoFocus
       />
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <label className="inline-flex items-center gap-1.5">
-          Owner{' '}
-          <input
-            className="input-sm max-w-40"
-            maxLength={200}
-            value={owner}
-            disabled={busy}
-            onChange={(event) => setOwner(event.target.value)}
-          />
-        </label>
+        <OwnerField value={owner} disabled={busy} onChange={(name,id)=>{setOwner(name);setPicked(id);}}/>
         <label className="inline-flex items-center gap-1.5">
           Due{' '}
           <input

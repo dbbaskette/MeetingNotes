@@ -76,10 +76,17 @@ export function SearchPalette({
   const [error, setError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
   // The question being answered, when the palette is in Ask mode.
+  const [subset, setSubset] = useState<string[] | null>(null);
+  const [question, setQuestion] = useState('');
+  const candidates = Array.from(new Map(results.map((hit) => [hit.meetingId, hit.title])));
   const [asking, setAsking] = useState<string | null>(null);
-  const canAsk = !personal && q.trim().length >= 3;
+  const canAsk =
+    !personal &&
+    (subset
+      ? subset.length > 0 && question.trim().length >= 3
+      : q.trim().length >= 3 && !(seed.savedId && seed.query));
   const ask = (): void => {
-    if (canAsk) setAsking(q.trim());
+    if (canAsk) setAsking(subset ? question.trim() : q.trim());
   };
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogSurface(dialogRef, { active: open, onClose });
@@ -184,7 +191,7 @@ export function SearchPalette({
       return;
     }
     if (asking !== null) return;
-    if (results.length === 0) return;
+    if (subset || results.length === 0) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelected((s) => Math.min(s + 1, results.length - 1));
@@ -238,6 +245,7 @@ export function SearchPalette({
             }
             aria-label={personal ? 'Search my private notes' : 'Search or ask my library'}
             maxLength={personal ? 200 : 500}
+            readOnly={!!subset}
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
@@ -255,7 +263,7 @@ export function SearchPalette({
           {loading && asking === null && (
             <span className="text-[11px] text-ink-muted italic">Searching…</span>
           )}
-          {!personal && (
+          {!personal && !subset && !(seed.savedId && seed.query) && (
             <button
               type="button"
               disabled={!canAsk || asking !== null}
@@ -272,52 +280,113 @@ export function SearchPalette({
         </div>
         {asking === null && (
           <div className="px-4 pt-3">
-            <div className="scope-switch" role="group" aria-label="Search in">
-              {(['all', 'summary', 'transcript', 'private'] as const).map((value) => (
-                <button
-                  key={value}
-                  aria-pressed={
-                    personal ? value === 'private' : value === (facets.content ?? 'all')
-                  }
-                  onClick={() => {
-                    const next = { ...facets };
-                    if (value === 'private' || personal) {
-                      setQ('');
-                      setResponse(null);
-                      setError(null);
-                    }
-                    setPersonal(value === 'private');
-                    if (value === 'transcript' || value === 'summary') next.content = value;
-                    else delete next.content;
-                    setFacets(value === 'private' ? {} : next);
-                    inputRef.current?.focus();
-                  }}
-                >
-                  {
-                    {
-                      all: 'All content',
-                      summary: 'Meeting notes',
-                      transcript: 'Transcript',
-                      private: 'My notes',
-                    }[value]
-                  }
-                </button>
-              ))}
-            </div>
-            {personal ? (
-              <p className="mn-help my-3">
-                Private search on this Mac. My notes stay out of Ask and shared results.
-              </p>
-            ) : (
-              <SearchFilters
-                facets={facets}
-                onChange={setFacets}
-                query={q}
-                onQuery={setQ}
-                configure={seed.configure}
-                savedId={seed.savedId}
-              />
+            {!personal && !subset && candidates.length > 0 && (
+              <button
+                className="mn-link mb-2"
+                onClick={() => setSubset(candidates.map(([id]) => id))}
+              >
+                Ask these {candidates.length} matching{' '}
+                {candidates.length === 1 ? 'meeting' : 'meetings'}…
+              </button>
             )}
+            {subset && (
+              <div className="space-y-2 mb-3">
+                <div className="flex justify-between">
+                  <strong>Ask within {subset.length} selected</strong>
+                  <button
+                    className="mn-link"
+                    onClick={() => {
+                      setSubset(null);
+                      setQuestion('');
+                    }}
+                  >
+                    Change search
+                  </button>
+                </div>
+                <div className="max-h-28 overflow-auto">
+                  {candidates.map(([id, title]) => (
+                    <label className="flex gap-2 items-center py-1" key={id}>
+                      <input
+                        type="checkbox"
+                        checked={subset.includes(id)}
+                        onChange={(e) =>
+                          setSubset(
+                            e.target.checked ? [...subset, id] : subset.filter((x) => x !== id),
+                          )
+                        }
+                      />
+                      {title}
+                    </label>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    className="input"
+                    autoFocus
+                    maxLength={500}
+                    aria-label="Question for selected meetings"
+                    placeholder="What changed?"
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === 'Enter') ask();
+                    }}
+                  />
+                  <button className="btn-primary" disabled={!canAsk} onClick={ask}>
+                    Ask
+                  </button>
+                </div>
+              </div>
+            )}
+            <div hidden={!!subset}>
+              <div className="scope-switch" role="group" aria-label="Search in">
+                {(['all', 'summary', 'transcript', 'private'] as const).map((value) => (
+                  <button
+                    key={value}
+                    aria-pressed={
+                      personal ? value === 'private' : value === (facets.content ?? 'all')
+                    }
+                    onClick={() => {
+                      const next = { ...facets };
+                      if (value === 'private' || personal) {
+                        setQ('');
+                        setResponse(null);
+                        setError(null);
+                      }
+                      setPersonal(value === 'private');
+                      if (value === 'transcript' || value === 'summary') next.content = value;
+                      else delete next.content;
+                      setFacets(value === 'private' ? {} : next);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    {
+                      {
+                        all: 'All content',
+                        summary: 'Meeting notes',
+                        transcript: 'Transcript',
+                        private: 'My notes',
+                      }[value]
+                    }
+                  </button>
+                ))}
+              </div>
+              {personal ? (
+                <p className="mn-help my-3">
+                  Private search on this Mac. My notes stay out of Ask and shared results.
+                </p>
+              ) : (
+                <SearchFilters
+                  facets={facets}
+                  onChange={setFacets}
+                  query={q}
+                  onQuery={setQ}
+                  configure={seed.configure}
+                  savedId={seed.savedId}
+                />
+              )}
+            </div>
             {completion && (
               <p role="status" className="text-xs text-status-warnText">
                 {completion}
@@ -344,8 +413,14 @@ export function SearchPalette({
         {asking !== null && (
           <AskAnswer
             question={asking}
-            {...(Object.keys(facets).length ? { scope: { facets } } : {})}
+            {...(subset
+              ? { scope: { meetingIds: subset, facets } }
+              : Object.keys(facets).length
+                ? { scope: { facets } }
+                : {})}
             onBack={() => {
+              setSubset(null);
+              setQuestion('');
               setAsking(null);
               inputRef.current?.focus();
             }}
