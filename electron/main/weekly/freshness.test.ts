@@ -62,6 +62,17 @@ function setup(persistent = false) {
   };
 }
 describe('Weekly input ownership', () => {
+  it('keeps the excerpt disclosure with saved reports and exports, without editing meeting notes', async () => {
+    const s = setup();
+    try {
+      const generated = { narrative: 'Compact', decisions: [], themes: [], usedExcerpts: true };
+      s.generate.mockResolvedValueOnce(generated);
+      expect((await s.agg.getWeek(2026, 17)).usedExcerpts).toBe(true);
+      expect(renderWeeklyMarkdown(await s.agg.getWeek(2026, 17))).toContain('Generated from meeting excerpts');
+      expect(fs.readFileSync(s.summary, 'utf8')).toBe('Original');
+      expect((await s.agg.regenerateWeek(2026, 17)).usedExcerpts).toBeUndefined();
+    } finally { s.cleanup(); }
+  });
   it('preserves the whole saved report and export through source/task/roster changes and a new week', async () => {
     const s = setup();
     try {

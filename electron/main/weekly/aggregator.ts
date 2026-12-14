@@ -48,6 +48,7 @@ export interface NarrativeInput {
 }
 
 export interface NarrativeOutput {
+  usedExcerpts?: boolean;
   narrative: string;
   themes: WeeklyTheme[];
   decisions: string[];
@@ -429,6 +430,7 @@ export class WeeklyAggregator {
       meetings: meetingsForPrompt,
       openActions,
     });
+    if (out.usedExcerpts) snapshot.usedExcerpts = true;
 
     const { start, end } = isoWeekRange(isoYear, isoWeek);
     const current = this.deps.meetings.listInRange(start.toISOString(), end.toISOString());

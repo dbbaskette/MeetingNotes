@@ -9,7 +9,7 @@
 // generateNarrative dependency, and tested separately so prompt
 // regressions surface fast.
 
-import type { LMStudioClient, ReasoningEffort } from '../lm-studio/client.js';
+import { ContextOverflowError, type LMStudioClient, type ReasoningEffort } from '../lm-studio/client.js';
 import type { NarrativeInput, NarrativeOutput, WeeklyTheme } from './aggregator.js';
 
 const SYSTEM_PROMPT = `You synthesize a person's week of meeting notes into a detailed summary they can use to catch up on and recall what actually happened.
@@ -56,6 +56,40 @@ Open action items:
 ${actionsBlock}
 
 Now produce the JSON object.`;
+}
+
+/** Estimate a smaller input from the server's actual token counts. Reserve
+ * space for the answer and never cut a meeting header or an open action. */
+function excerptPrompt(input: NarrativeInput, full: string, overflow: ContextOverflowError): string | null {
+  const { promptTokens, contextTokens } = overflow;
+  const ratio = promptTokens && contextTokens
+    ? Math.min(0.75, 0.75 * contextTokens / promptTokens)
+    : 0.5;
+  const lengths = input.meetings.map(m => m.summaryMd?.trim().length ?? 0);
+  const fixed = full.length + SYSTEM_PROMPT.length - lengths.reduce((sum, n) => sum + n, 0);
+  let remaining = Math.floor((full.length + SYSTEM_PROMPT.length) * ratio) - fixed;
+  // Share space evenly, redistributing unused room from short summaries.
+  const sorted = lengths.filter(Boolean).sort((a, b) => a - b);
+  let cap = 0;
+  for (const [i, length] of sorted.entries()) {
+    cap = Math.max(256, Math.floor(remaining / (sorted.length - i)));
+    if (length >= cap) break;
+    remaining -= length;
+  }
+  const meetings = input.meetings.map(m => {
+    const text = m.summaryMd?.trim();
+    if (!text || text.length <= cap) return m;
+    // Keep decisions near the front even when a long discussion comes first.
+    const sections = text.split(/(?=^##\s+)/m);
+    const important = (s: string): boolean => /^##\s+(?:Overview|(?:Key )?Decisions)\b/i.test(s);
+    const ordered = sections.filter(important).concat(sections.filter(s => !important(s))).join('\n');
+    const prefix = ordered.slice(0, cap - 1).trimEnd();
+    const boundary = prefix.lastIndexOf(' ');
+    const excerpt = boundary > cap * 0.8 ? prefix.slice(0, boundary) : prefix;
+    return { ...m, summaryMd: excerpt + '…' };
+  });
+  const compact = buildUserPrompt({ ...input, meetings });
+  return compact.length < full.length ? compact : null;
 }
 
 /** Strips common LLM-around-the-JSON noise: code fences, leading
@@ -259,7 +293,7 @@ export function createNarrativeGenerator(
   getReasoningEffort?: () => ReasoningEffort,
 ): (input: NarrativeInput) => Promise<NarrativeOutput> {
   return async (input) => {
-    const raw = await lmStudio.chat({
+    const request = (prompt: string) => lmStudio.chat({
       model: getModelId(),
       temperature: 0.3,
       disableThinking: getDisableThinking(),
@@ -282,9 +316,22 @@ export function createNarrativeGenerator(
       resampleRetries: 2,
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: buildUserPrompt(input) },
+        { role: 'user', content: prompt },
       ],
     });
-    return parseNarrativeResponse(raw);
+    const full = buildUserPrompt(input);
+    try {
+      return parseNarrativeResponse(await request(full));
+    } catch (error) {
+      if (!(error instanceof ContextOverflowError)) throw error;
+      const shorter = excerptPrompt(input, full, error);
+      if (!shorter) throw error;
+      try {
+        return { ...parseNarrativeResponse(await request(shorter)), usedExcerpts: true };
+      } catch (retryError) {
+        if (!(retryError instanceof ContextOverflowError)) throw retryError;
+        throw new Error(`Even with shorter meeting excerpts, this week is too large. ${retryError.message}`, { cause: retryError });
+      }
+    }
   };
 }

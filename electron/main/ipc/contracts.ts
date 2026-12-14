@@ -50,6 +50,8 @@ export interface WeeklyStructured {
   savedAt?: string;
   /** Older versions saved only the narrative, not the structured sections. */
   legacySnapshot?: boolean;
+  /** The model used excerpts after the complete weekly input exceeded its context. */
+  usedExcerpts?: boolean;
   /** Snapshot date can differ from generation date for upgraded legacy rows. */
   capturedAt?: string;
 }

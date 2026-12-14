@@ -40,11 +40,20 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
   /** Bumped on each load so a stale fetch's resolution can be
    *  ignored when the user has already navigated away. */
   const fetchSeq = useRef(0);
+  // A cache read can return the old report while its replacement is running.
+  // Reattach to that replacement when returning to the week instead.
+  const generations = useRef(new Map<string, {
+    startedAt: number;
+    previous: WeeklyNarrativeResult | null;
+    request: Promise<WeeklyNarrativeResult>;
+  }>());
   const toast = useToast();
   const taskRefresh=useRef(0);
   function patchTask(id:string,patch:{status?:string;ownerName?:string|null;dueDate?:string|null}):void {
     if (structured?.savedAt) return;
-    fetchSeq.current++;setNarrative(null);setNarrState('idle');
+    // Let an active generation finish. The main process checks for changed
+    // tasks before saving and reports a conflict if necessary.
+    if (narrState !== 'loading') { setNarrative(null); setNarrState('idle'); }
     setStructured(previous=>{
       if(!previous)return previous;
       const groups=previous.openActionGroups.map(group=>({...group,items:group.items.map(item=>item.id===id?{...item,...patch}:item)}));
@@ -52,7 +61,7 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
     });
   }
   async function refreshTasks():Promise<void>{const sequence=++taskRefresh.current,navSequence=fetchSeq.current;const data=await api.weekly.getStructured(week.year,week.week) as WeeklyStructured;
-    if(sequence===taskRefresh.current&&navSequence===fetchSeq.current)setStructured(data);
+    if(sequence===taskRefresh.current&&navSequence===fetchSeq.current)setStructured(current=>current?.savedAt?current:data);
   }
 
   const isCurrentWeek = useMemo(() => {
@@ -60,21 +69,25 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
     return week.year === now.year && week.week === now.week;
   }, [week]);
 
-  /** Two-phase load. Structured (meetings + actions) paints
-   *  immediately; narrative (LLM) streams in separately. Setting
-   *  `force=true` replaces the whole report after successful generation. */
+  /** Show the meetings first. A replacement keeps the old report visible
+   *  until the main process saves the new narrative and snapshot together. */
   const load = useCallback(async (
     target: { year: number; week: number },
-    force = false,
+    replace?: { previous: WeeklyNarrativeResult | null; structured: WeeklyStructured },
   ): Promise<void> => {
+    const key = `${target.year}:${target.week}`;
+    const pending = generations.current.get(key);
+    if (replace && pending) return;
     const seq = ++fetchSeq.current;
-    if (!force) setStructState('loading');
+    const startedAt = pending?.startedAt ?? Date.now();
     setErrorMsg(null);
-    if (!force) {
-      // On a normal week-change, drop the old narrative immediately
-      // so the previous week's text doesn't bleed into the layout
-      // while the new week's structured view paints.
-      setNarrative(null);
+    if (replace) {
+      setNarrState('loading');
+      setNarrStartedAt(startedAt);
+    } else {
+      setStructState('loading');
+      setNarrative(pending?.previous ?? null);
+      setNarrState('idle');
     }
 
     // Track whether the structured fetch succeeded within this call
@@ -88,7 +101,10 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
 
     // 1) Structured fetch — fast.
     try {
-      const result = (await api.weekly.getStructured(target.year, target.week)) as WeeklyStructured;
+      // A manual retry can start immediately. The aggregator reads the latest
+      // sources itself and returns the updated sections with the narrative.
+      const result = replace?.structured ??
+        (await api.weekly.getStructured(target.year, target.week)) as WeeklyStructured;
       if (seq !== fetchSeq.current) return; // user navigated away
       setStructured(result);
       setStructState('ready');
@@ -97,7 +113,7 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
       // 2) Narrative fetch — fires immediately after structured
       //    resolves so we know whether the cache is fresh (and
       //    thus whether to even show the "drafting" skeleton).
-      if (!result.savedAt && (result.meetings.length === 0 || result.inProgress)) {
+      if (!pending && !result.savedAt && (result.meetings.length === 0 || result.inProgress)) {
         // Empty week or current (still-in-progress) week — no
         // narrative to fetch. Current-week narratives are intentionally
         // skipped because meetings keep getting added all week and
@@ -106,11 +122,25 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
         return;
       }
       setNarrState('loading');
-      setNarrStartedAt(Date.now());
-      const narrResult = (await api.weekly.getNarrative(
-        target.year, target.week, force,
-      )) as WeeklyNarrativeResult;
+      setNarrStartedAt(startedAt);
+      let job = pending;
+      if (!job) {
+        const request = api.weekly.getNarrative(target.year, target.week, !!replace)
+          .then(value => value as WeeklyNarrativeResult)
+          .finally(() => { generations.current.delete(key); });
+        job = { startedAt, previous: replace?.previous ?? null, request };
+        generations.current.set(key, job);
+      }
+      const narrResult = await job.request;
       if (seq !== fetchSeq.current) return;
+      if (!narrResult.generatedAt && !narrResult.snapshot) {
+        const latest = await api.weekly.getStructured(target.year, target.week) as WeeklyStructured;
+        if (seq !== fetchSeq.current) return;
+        setStructured(latest);
+        setNarrative(null);
+        setNarrState('idle');
+        return;
+      }
       setNarrative(narrResult);
       if (narrResult.snapshot) {
         setStructured({ ...narrResult.snapshot, hasFreshCache: true, savedAt: narrResult.generatedAt });
@@ -125,7 +155,7 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
       // the card shows LM Studio's actual explanation.
       const msg = (e instanceof Error ? e.message : String(e))
         .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
-      if (!structuredOk) {
+      if (!structuredOk && !replace) {
         setStructState('error');
         setErrorMsg(msg);
       } else {
@@ -163,7 +193,7 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
   };
 
   const onRegenerate = async (): Promise<void> => {
-    await load(week, true);
+    if (structured) await load(week, { previous: narrative, structured });
   };
 
   const onExport = async (): Promise<void> => {
@@ -253,11 +283,11 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
         </div>
       )}
 
-      {structState === 'loading' && !structured && (
+      {structState === 'loading' && (
         <div className="text-sm text-ink-muted">Loading…</div>
       )}
 
-      {structured && (
+      {structState === 'ready' && structured && (
         <WeeklyBody
           structured={structured}
           narrative={narrative}

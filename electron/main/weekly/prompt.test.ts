@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { ContextOverflowError } from '../lm-studio/client.js';
 import { extractJsonBlock, parseNarrativeResponse, buildUserPrompt, createNarrativeGenerator } from './prompt.js';
 
 describe('extractJsonBlock', () => {
@@ -172,6 +173,45 @@ describe('buildUserPrompt', () => {
 });
 
 describe('createNarrativeGenerator', () => {
+  const busyWeek = {
+    weekLabel: 'Week 12',
+    meetings: [
+      { title: 'Planning', startedAt: 'Monday', durationS: 60, summaryMd:
+        '## Overview\nNew release.\n## Discussion\n' + 'Additional details. '.repeat(5000) + '\n## Decisions\nShip on Friday.' },
+      { title: 'Wrap up', startedAt: 'Friday', durationS: 60, summaryMd: 'Prepare the documentation.' },
+    ],
+    openActions: [{ owner: 'Alice', text: 'Publish the release notes', due: 'Friday' }],
+  };
+  const overflow = new ContextOverflowError(34445, 32768, 'LM Studio');
+
+  it('retries with shorter notes while retaining meetings, decisions and complete actions', async () => {
+    const chat = vi.fn().mockRejectedValueOnce(overflow).mockResolvedValueOnce('{"narrative":"Weekly report"}');
+    const generate = createNarrativeGenerator({ chat } as never, () => 'model');
+    expect(await generate(busyWeek)).toMatchObject({ narrative: 'Weekly report', usedExcerpts: true });
+    expect(chat).toHaveBeenCalledTimes(2);
+    const [original, shorter] = chat.mock.calls.map(([call]) => call.messages[1].content);
+    expect(original).toBe(buildUserPrompt(busyWeek));
+    expect(shorter.length).toBeLessThan(original.length * 0.75);
+    for (const snippet of ['Planning', 'New release.', 'Ship on Friday.', 'Wrap up', 'Prepare the documentation.',
+      '[Alice] Publish the release notes (due Friday)']) expect(shorter).toContain(snippet);
+  });
+
+  it('never loops on overflow or repeats a request it cannot shorten', async () => {
+    const chat = vi.fn().mockRejectedValue(overflow);
+    const generate = createNarrativeGenerator({ chat } as never, () => 'model');
+    await expect(generate(busyWeek)).rejects.toThrow(/Even with shorter meeting excerpts/);
+    expect(chat).toHaveBeenCalledTimes(2);
+    chat.mockClear();
+    await expect(generate({ ...busyWeek, meetings: busyWeek.meetings.slice(1) })).rejects.toBe(overflow);
+    expect(chat).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a missing model as a context failure', async () => {
+    const chat = vi.fn().mockRejectedValue(Error('No model loaded'));
+    await expect(createNarrativeGenerator({ chat } as never, () => 'model')(busyWeek)).rejects.toThrow('No model loaded');
+    expect(chat).toHaveBeenCalledTimes(1);
+  });
+
   it('does not impose a small max_tokens cap (reasoning models need room to think)', async () => {
     // Regression guard for the 1.5.0 bug: a 2000-token cap was consumed
     // entirely by a reasoning model's reasoning_content, leaving content

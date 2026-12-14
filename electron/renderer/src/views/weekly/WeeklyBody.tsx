@@ -109,6 +109,7 @@ export function WeeklyBody({
               yet — current week is still being filled in). */}
           <section className="mb-10">
             <NarrativeCard
+              key={data.rangeStart}
               meetingCount={data.meetings.length}
               narrative={narrative}
               narrState={narrState}
