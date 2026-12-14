@@ -84,7 +84,7 @@ const counts = { all: 8, pending: 0, processing: 0, done: 8, failed: 0 };
 window.api.groups.list = async () => ({ groups: [{ id: groupId, name: meeting.groupName!, count: 6, pinned }], allCount: 8, ungroupedCount: 2 }) as any;
 window.api.groups.pin = async (_id, value) => { pinned = value; };
 const task = { id: 'live-action', meetingId: 'design', meetingTitle: meeting.title, text: 'Share the revised design for feedback', ownerName: 'Bob', dueDate: '2026-10-30', groupName: meeting.groupName, processing: false };
-window.api.actionItems.list = async filter => ({ items: actionDone || filter.unassigned || filter.speakerId==='alice' || filter.due === 'undated' || filter.waiting ? [] : [task], total: actionDone || filter.unassigned || filter.speakerId==='alice' || filter.due === 'undated' || filter.waiting ? 0 : 1, owners: ['Bob'], identified: true });
+window.api.actionItems.list = async filter => ({ items: actionDone || filter.unassigned || filter.speakerId==='alice' || filter.due === 'undated' || filter.due === 'reminders' || filter.due === 'today' || filter.waiting ? [] : [task], total: actionDone || filter.unassigned || filter.speakerId==='alice' || filter.due === 'undated' || filter.due === 'reminders' || filter.due === 'today' || filter.waiting ? 0 : 1, owners: ['Bob'], identified: true });
 window.api.actionItems.reextract=async()=>({token:'fixture',changes:[
   {kind:'add',proposed:{text:'Invite the team',owner:'Bob',due_date:null}},
   {kind:'remove',previous:{id:'keep',text:'Call Pat',ownerName:null,dueDate:null,sourceQuote:null,status:'done',exportedTo:['fixture']}}

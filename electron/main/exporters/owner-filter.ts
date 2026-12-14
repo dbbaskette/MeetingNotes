@@ -17,6 +17,13 @@ export interface OwnerIdentity {
   userDisplayName: string | null;
 }
 
+/** Free text is only safe to attribute to one person when the roster agrees. */
+export function uniqueOwnerName(people: readonly {id:string;displayName:string}[], id:string|null, fallback:string|null=null):string|null {
+  const name=(id?people.find(p=>p.id===id)?.displayName:fallback)?.trim();
+  if (!name) return null;
+  return people.filter(p=>p.displayName.trim().toLowerCase()===name.toLowerCase()).length>1?null:name;
+}
+
 export interface OwnedItem {
   ownerSpeakerId: string | null;
   ownerName: string | null;
@@ -27,7 +34,7 @@ export interface OwnedItem {
  *  case-insensitive). Returns false when the user hasn't identified
  *  themselves (no userSpeakerId and no userDisplayName). */
 export function isMyItem(item: OwnedItem, me: OwnerIdentity): boolean {
-  if (me.userSpeakerId && item.ownerSpeakerId === me.userSpeakerId) return true;
+  if (item.ownerSpeakerId) return item.ownerSpeakerId === me.userSpeakerId;
   if (
     me.userDisplayName &&
     item.ownerName &&

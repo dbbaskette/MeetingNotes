@@ -53,6 +53,11 @@ app.whenReady().then(async () => {
   const priorGlobalIds = await run('window.fixture.calls.ids.length');
   await click('Select all loaded');
   assert.deepEqual(await selected(), ids(110, 112));
+  await click('Compare meetings');
+  await until('document.querySelector(".compare-pair")?.innerText.includes("selection-110")');
+  await until('document.querySelector(".brief-lines")?.innerText.includes("Question · repeated")');
+  await click('Close');
+  assert.deepEqual(await selected(), ids(110,112));
   assert.equal(await run('window.fixture.calls.ids.length'), priorGlobalIds, 'Search selection must not query global browse IDs');
   await click('Cancel');
   await setSearch('');

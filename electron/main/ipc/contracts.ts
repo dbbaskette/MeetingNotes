@@ -273,6 +273,8 @@ export const IPC_CHANNELS = {
   journalEdit: 'journal:edit',
   journalWave: 'journal:wave',
   journalSeries: 'journal:series',
+  journalCompare: 'journal:compare',
+  journalSaveBrief: 'journal:save-brief',
   journalMemory: 'journal:memory',
   journalContinue: 'journal:continue',
   journalPending: 'journal:pending',

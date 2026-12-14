@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../ipc/client';
+import {BriefEditor} from './BriefEditor';
+import {agenda} from '../../../shared/briefing';
 import {TaskMemory} from './TaskMemory';
 import {ReadingList} from './ReadingList';
 import { ModalShell } from './ModalShell';
@@ -16,6 +18,8 @@ export function GroupBrief({ id, name, onClose, onOpen, onRecord }: {
   onRecord?: () => void;
 }): React.JSX.Element {
   const [data, setData] = useState<Brief | null>(null), [error, setError] = useState(''), [retry, setRetry] = useState(0);
+  const now=new Date();
+  const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
   const [busy, setBusy] = useState<string | null>(null);
   const toast = useToast();
   useEffect(() => {
@@ -58,6 +62,9 @@ export function GroupBrief({ id, name, onClose, onOpen, onRecord }: {
       {error && <p role="alert" className="text-sm text-danger">{error} <button className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
       {!data && !error && <p role="status" className="text-sm text-ink-muted">Loading preparation…</p>}
       {data && <>
+        <details className="brief-disclosure"><summary>Build agenda & phone brief</summary>
+        <BriefEditor key={id+':'+retry+':'+data.openActionCount} title="Next meeting agenda" lines={agenda(data,today)} open={row=>{onClose();requestNavigation({kind:'detail',id:row.meetingId,quote:row.quote});}}/>
+        </details>
         <TaskMemory key={id+retry+data.openActionCount} groupId={id} open={open} reload={()=>setRetry(n=>n+1)}/>
         <ReadingList key={id} groupId={id} showReview={false} onClose={onClose}/>
         <section>

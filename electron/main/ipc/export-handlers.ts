@@ -5,7 +5,7 @@ import path from 'node:path';
 import { IPC_CHANNELS } from './contracts.js';
 import type { IpcServices } from './handlers.js';
 import { meetingFolderPath } from '../storage/meeting-folder.js';
-import { isMyItem, userIsIdentified } from '../exporters/owner-filter.js';
+import { uniqueOwnerName,isMyItem, userIsIdentified } from '../exporters/owner-filter.js';
 import { exportTarget } from './export-targets.js';
 
 export function registerExportHandlers(ipc: IpcMain, s: IpcServices): void {
@@ -36,7 +36,7 @@ export function registerExportHandlers(ipc: IpcMain, s: IpcServices): void {
       const me = {
         userSpeakerId,
         userDisplayName: userSpeakerId
-          ? (s.speakers.list().find((sp) => sp.id === userSpeakerId)?.displayName ?? null)
+          ? uniqueOwnerName(s.speakers.list(),userSpeakerId)
           : null,
       };
       if (!userIsIdentified(me)) {
@@ -66,7 +66,7 @@ export function registerExportHandlers(ipc: IpcMain, s: IpcServices): void {
       meetingId: meeting.id, meetingSlug: meeting.slug,
       ownerIdentity: {
         userSpeakerId: s.settings.get('userSpeakerId'),
-        userDisplayName: s.speakers.list().find((sp) => sp.id === s.settings.get('userSpeakerId'))?.displayName ?? null,
+        userDisplayName: uniqueOwnerName(s.speakers.list(),s.settings.get('userSpeakerId')),
       },
       summaryMd,
       outputPath: typeof input.outputPath === 'string' ? input.outputPath : undefined,

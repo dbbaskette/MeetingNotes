@@ -33,6 +33,7 @@ import { api } from '../ipc/client';
 import { librarySelection, selectionScope } from '../lib/selection';
 import { sanitizeSortKey, type LibrarySortKey } from '../lib/library-sort';
 import { groupLibrarySearch, LIBRARY_SEARCH_LIMIT } from '../lib/library-search';
+import { CompareDialog } from '../components/BriefEditor';
 import { SearchFilters } from '../components/SearchFilters';
 import type { SearchFacets } from '../../../shared/search';
 import { arrivalBaseline } from '../lib/new-arrivals';
@@ -99,6 +100,7 @@ export function LibraryView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const showTools = !wide || filtersOpen;
   const [facets,setFacets]=useState<SearchFacets>({});
+  const [comparison,setComparison]=useState<string[]|null>(null);
   const [prepareGroupId, setPrepareGroupId] = useState<string | null>(null);
   const searchClientId=useRef(`library-${crypto.randomUUID()}`),searchRequestId=useRef(0);
   const [searchCompletion,setSearchCompletion]=useState<string|null>(null);
@@ -448,6 +450,7 @@ export function LibraryView({
               {resolvingSelection ? 'Selecting…' : `Select all ${scope.matchingCount} matching`}
             </button>
           )}
+          {selected.size===2&&<button className="btn-secondary" disabled={bulkBusy||resolvingSelection} onClick={()=>setComparison([...selected])}>Compare meetings</button>}
           {selected.size > 0 && (
             <span className="text-[11px] text-ink-muted">
               {selectionMode === 'all-matching' ? 'Matching snapshot' : 'Selection'} stays fixed across pages, filters, and search.
@@ -498,6 +501,7 @@ export function LibraryView({
       </div>
 
       {/* ── Bulk action bar (docked) ────────────────────────────────────── */}
+      {comparison&&<CompareDialog ids={comparison} close={()=>setComparison(null)}/>}
       <SelectionBar
         count={selected.size}
         pendingCount={selectedPendingCount}

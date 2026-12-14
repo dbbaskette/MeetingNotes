@@ -89,7 +89,12 @@ app.whenReady().then(async () => {
   await click('Pin group'); await until('document.body.innerText.includes("Pinned")');
   await run(`document.querySelector('button[aria-label="Options for Product & design"]').click()`);
   await click('Prepare next meeting'); await until('document.body.innerText.includes("When should we share the prototype?")');
-  await screenshot('group-preparation-dark'); await click('Close');
+  await screenshot('group-preparation-dark');
+  await run('document.querySelector(".brief-disclosure summary").click()');
+  await run('document.querySelector(".brief-editor .btn-primary").click()');
+  await until('!!document.querySelector(".brief-editor textarea")');
+  assert(await run('document.querySelector(".brief-editor textarea").value.includes("When should we share the prototype?")'));
+  await screenshot('agenda-preview'); await click('Close');
   await click('Actions'); await until('document.body.innerText.includes("1 open action")');
   await run('document.querySelector("input[type=checkbox]").click()');
   await until('document.body.innerText.includes("0 open actions")');
@@ -198,7 +203,7 @@ app.whenReady().then(async () => {
   await run('document.querySelector(".desk div > .collection-row").click()');
   await until('document.querySelector("[role=option]")?.innerText.includes("0:17")');
   await screenshot('search');
-  await run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.startsWith("Ask these ")).click()');
+  await run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Ask this meeting…").click()');
   await inputText('[aria-label="Question for selected meetings"]','What changed?');
   await click('Ask');
   await until('!!window.askedWith.meetingIds?.length');

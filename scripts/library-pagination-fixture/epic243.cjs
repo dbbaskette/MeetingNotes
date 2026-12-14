@@ -200,12 +200,20 @@ app
     );
     await run('fixture.setMode("weekly")'); await settle();
     await until('document.body.textContent.includes("In progress")');
-    assert(await run('!!document.querySelector("input[type=checkbox]")'), 'Current-week tasks stay editable');
+    assert(await run(`!!document.querySelector('input[type=checkbox][aria-label^="Complete "]')`), 'Current-week tasks stay editable');
     await run(`document.querySelector('button[title="Previous week"]').click()`);
     await until('document.body.textContent.includes("Permanent saved overview")');
     assert(await run('document.body.textContent.includes("Saved report")'));
     assert(await run('document.body.textContent.includes("Historical action")'));
-    assert(await run('!document.querySelector("input[type=checkbox]")'), 'Saved actions are read-only');
+    // Only the portable brief has selection controls in a saved report.
+    assert(await run(`!document.querySelector('input[type=checkbox]:not(.brief-editor input),input[type=date],input[aria-label^="Complete "]')`), 'Saved actions are read-only');
+    const mutations = await run('fixture.taskCalls.length');
+    await run('document.querySelector(".brief-disclosure summary").click()');
+    await run('document.querySelector(".brief-line input[type=checkbox]").click()');
+    await settle();
+    assert.equal(await run('fixture.taskCalls.length'),mutations,'Choosing brief content never writes to the saved report');
+    assert(await run('document.body.innerText.includes("Historical action")'));
+    await run('document.querySelector(".brief-disclosure summary").click()');
     assert.equal(await run('fixture.weeklyGenerations'), 0);
     await run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.includes("Regenerate (~30s)")).click()');
     await until('fixture.weeklyGenerations===1');

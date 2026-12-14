@@ -39,9 +39,14 @@ export class ActionItemsRepo {
     const parsed = ActionFilterSchema.parse(filter);
     const conditions = ["a.status!='done'", 'm.deleted_at IS NULL'];
     const params: Record<string, string | number | null> = {};
-    const owner = "COALESCE(a.owner_name,sp.display_name)";
+    const owner = "COALESCE(sp.display_name,a.owner_name)";
+    if(me.name && this.db.prepare("SELECT 1 FROM speakers WHERE trim(display_name)=@name COLLATE NOCASE LIMIT 1 OFFSET 1").get({name:me.name.trim()})){
+      me={...me,name:null};
+    }
     if (parsed.speakerId) {
-      conditions.push('a.owner_speaker_id=@speakerId');
+      conditions.push(`(a.owner_speaker_id=@speakerId OR (a.owner_speaker_id IS NULL AND trim(a.owner_name) COLLATE NOCASE=(
+        SELECT trim(display_name) FROM speakers GROUP BY trim(display_name) COLLATE NOCASE HAVING count(*)=1 AND min(id)=@speakerId
+      )))`);
       params.speakerId = parsed.speakerId;
     } else if (parsed.unassigned) {
       conditions.push("a.owner_speaker_id IS NULL AND trim(coalesce(a.owner_name,''))=''");

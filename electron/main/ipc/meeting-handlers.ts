@@ -26,7 +26,7 @@ import {
 import { moveToTrash, restoreFromTrash, purgeTrashDir, TRASH_RETENTION_MS } from '../storage/trash.js';
 import { remergeTranscript } from '../pipeline/stages/merging.js';
 import { clearGateNotified } from '../pipeline/gate-alert.js';
-import { isMyItem, userIsIdentified } from '../exporters/owner-filter.js';
+import { uniqueOwnerName,isMyItem, userIsIdentified } from '../exporters/owner-filter.js';
 import { createCountsCache } from '../library/page-counts.js';
 import { TRANSCRIPTION_ENGINE_LABELS } from '../../shared/native-speech.js';
 import { listMeetingSpeakers, unidentifiedCount, speakerReviewForFolder } from './meeting-speakers.js';
@@ -185,9 +185,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     const me = {
       userSpeakerId,
       userDisplayName: userSpeakerId
-        ? ((typeof s.speakers.findById === 'function'
-          ? s.speakers.findById(userSpeakerId)
-          : s.speakers.list().find((sp) => sp.id === userSpeakerId))?.displayName ?? null)
+        ? uniqueOwnerName(s.speakers.list(),userSpeakerId)
         : null,
     };
     const eta = m.status === 'processing'

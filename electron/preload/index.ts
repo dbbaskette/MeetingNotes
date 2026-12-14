@@ -1,4 +1,5 @@
 import type { DraftKind } from '../shared/meeting-insights.js';
+import type {Snapshot} from '../shared/briefing.js';
 import type {MemoryTask} from '../shared/memory.js';
 import type {Journal, JournalEdit, Reading, PrivateMatch} from '../shared/journal.js';
 // Kept as one file on purpose (#256): the preload is compiled as an
@@ -108,6 +109,8 @@ const IPC_CHANNELS = {
   journalEdit: 'journal:edit',
   journalWave: 'journal:wave',
   journalSeries: 'journal:series',
+  journalCompare: 'journal:compare',
+  journalSaveBrief: 'journal:save-brief',
   journalMemory: 'journal:memory',
   journalContinue: 'journal:continue',
   journalPending: 'journal:pending',
@@ -247,6 +250,8 @@ const api = {
     change:(id:string,edit:JournalEdit)=>ipcRenderer.invoke(IPC_CHANNELS.journalEdit,id,edit) as Promise<Journal|null>,
     wave:(id:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalWave,id) as Promise<number[]>,
     series:(series:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalSeries,series) as Promise<string|null>,
+    compare:(ids:string[])=>ipcRenderer.invoke(IPC_CHANNELS.journalCompare,ids) as Promise<Snapshot[]>,
+    saveBrief:(text:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalSaveBrief,text) as Promise<boolean>,
     memory:(group:string)=>ipcRenderer.invoke(IPC_CHANNELS.journalMemory,group) as Promise<MemoryTask[]>,
     continueTask:(group:string,previous:string,current:string,undo:boolean)=>ipcRenderer.invoke(IPC_CHANNELS.journalContinue,group,previous,current,undo) as Promise<void>,
     pending:(group:string|null,speaker:string|null=null)=>ipcRenderer.invoke(IPC_CHANNELS.journalPending,group,speaker) as Promise<Pick<Reading,'id'|'title'|'startedAt'>[]>,

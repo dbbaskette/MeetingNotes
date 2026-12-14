@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { isMyItem, userIsIdentified } from './owner-filter.js';
+import { uniqueOwnerName,isMyItem, userIsIdentified } from './owner-filter.js';
 
 const me = { userSpeakerId: 'spk-me', userDisplayName: 'Dan Baskette' };
 
 describe('isMyItem', () => {
+  it('never matches an explicit different person or guesses between duplicate names',()=>{
+    expect(isMyItem({ownerSpeakerId:'other',ownerName:'Dan Baskette'},me)).toBe(false);
+    expect(uniqueOwnerName([{id:'x',displayName:'Sam'},{id:'y',displayName:'SAM'}],'x')).toBeNull();
+  });
   it('matches by roster speaker id', () => {
     expect(isMyItem({ ownerSpeakerId: 'spk-me', ownerName: null }, me)).toBe(true);
     expect(isMyItem({ ownerSpeakerId: 'spk-other', ownerName: null }, me)).toBe(false);

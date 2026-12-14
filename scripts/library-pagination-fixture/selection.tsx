@@ -56,6 +56,7 @@ let rejectRename = false;
 let holdGroupPage = false;
 let releaseGroupPage: (() => void) | null = null;
 window.api = {
+  journal:{ compare: async(ids:string[])=>ids.map((id,i)=>({id,title:id,at:'2026-10-0'+(i+1),questions:['When?'],decisions:['Decision '+i],tasks:[]})) },
   groups: { list: async () => ({groups: startup ? [
     {id: groupA, name: 'Planning', count: 200}, {id: groupB, name: 'Reviews', count: 200},
   ] : [], allCount: live().length, ungroupedCount: startup ? 200 : live().length}) },
