@@ -70,10 +70,11 @@ function scopedMeetingSummaries(s: IpcServices, rows: MeetingRow[]): MeetingSumm
   const speakers = s.speakers.listForMeetings(ids);
   const previews = new Map<string, string>();
   const counts = s.actionItems.countsForMeetings(ids, previews);
+  const reviewed = s.meetings.journal?.reviewedIds(ids);
   return rows.map((m) => {
     const summary = meetingSummary(s, m, speakers.get(m.id) ?? [], counts.get(m.id) ?? 0);
     const preview = previews.get(m.id) || summary.speakers.map(sp => sp.displayName).filter(Boolean).join(', ');
-    return preview && m.status === 'done' ? { ...summary, preview } : summary;
+    return m.status === 'done' ? { ...summary, reviewed: reviewed?.has(m.id), ...(preview ? {preview} : {}) } : summary;
   });
 }
 

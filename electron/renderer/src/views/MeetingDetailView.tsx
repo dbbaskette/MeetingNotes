@@ -63,6 +63,7 @@ export function MeetingDetailView({
     tab, setTab, railOpen, toggleRail, provenance, showSource, playback, notes, reload, retrySpeakerReview,
   } = useMeetingDetail({ id, seekSeconds, embedded });
   const { playbackClock, seekRevision, seekTo } = playback;
+  const [askOpen,setAskOpen]=useState(false);
   const [dock,setDock]=useState<HTMLDivElement|null>(null);
   const [actions,setActions]=useState<HTMLDivElement|null>(null);
   const {
@@ -230,15 +231,16 @@ export function MeetingDetailView({
               {m.speakers.slice(0, 4).map(sp => <span aria-hidden key={sp.localLabel}>{(sp.displayName || sp.localLabel).slice(0, 1).toUpperCase()}</span>)}
               <span className="truncate">{m.speakers.map(sp => sp.displayName || sp.localLabel).join(', ')}</span>
             </button>}
-            <span>{meetingWhen(m)}</span></div>
+            <span>{meetingWhen(m)}</span>
+            {canAskMeeting(m) && <button type="button" className="mn-link ml-auto" aria-expanded={askOpen} aria-controls="meeting-question" onClick={()=>setAskOpen(!askOpen)}>Ask about this meeting</button>}</div>
           </header>
           {/* Ask about this meeting (#254): above the tabs, in the notes
               column, so it scrolls away with the content instead of taking
               pinned height; a transcript source seeks the footer player. */}
           {canAskMeeting(m) && (
-            <details className="reader-ask"><summary>Ask about this meeting</summary>
+            <div className="reader-ask" id="meeting-question" hidden={!askOpen}>
               <MeetingAsk meetingId={m.id} onSeek={seekTo} onTab={setTab} />
-            </details>)}
+            </div>)}
           {(notes.backupError || (notes.recovered && tab==='summary')) && <p className="px-5 py-2 text-sm text-status-warnText" role="status">{notes.backupError || 'Recovered your unsaved draft. Review it before saving.'}</p>}
           <CenterPane marks={marks} embedded={true}
             meeting={m}

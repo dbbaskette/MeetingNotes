@@ -26,6 +26,7 @@ import { stepIndexFor, TOTAL_USER_STEPS } from '../lib/pipeline-steps';
 import { MeetingRowMenu } from './MeetingRowMenu';
 
 interface Meeting {
+  reviewed?: boolean;
   preview?: string;
   id: string;
   title: string;
@@ -122,6 +123,7 @@ export const LibraryRow = memo(function LibraryRow({
   return (
     <div
       role="button"
+      data-status={status}
       data-selected={!!checked}
       data-selecting={isPending || selectionActive}
       aria-current={current ? 'true' : undefined}
@@ -189,6 +191,8 @@ export const LibraryRow = memo(function LibraryRow({
           {status === 'done' && meeting.unidentifiedCount > 0 && (
             <span className="shrink-0 text-status-warnText">{meeting.unidentifiedCount} to identify</span>
           )}
+          {status === 'done' && meeting.reviewed !== undefined && !meeting.unidentifiedCount &&
+            <span className="row-review" title={meeting.reviewed ? 'Reviewed' : 'Awaiting review'}>{meeting.reviewed ? '✓ Reviewed' : 'Review'}</span>}
           <StatusChip meeting={meeting} />
         </div>
       </div>

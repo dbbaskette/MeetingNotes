@@ -50,7 +50,7 @@ type MeetingSummary = {
   id: string; slug: string; title: string; startedAt: string | null; durationS: number | null;
   groupId: string | null; groupName: string | null;
   pipelineStage: string; stageStartedAt: string | null; status: string; errorMessage: string | null;
-  unidentifiedCount: number; actionItemsCount: number; stageEtaMs: number | null;
+  reviewed?: boolean; unidentifiedCount: number; actionItemsCount: number; stageEtaMs: number | null;
   stageEtaRough: boolean; skipSpeakerId: boolean;
   speakers: { localLabel: string; rosterId: string | null; displayName: string | null; confidence: number | null;
     assignmentSource?: 'automatic' | 'manual' | null }[];
@@ -565,7 +565,7 @@ const api = {
     setStatus: (id: string, status: string) => ipcRenderer.invoke(IPC_CHANNELS.actionItemsSetStatus, id, status),
     /** Inline-edit a single field of an existing item (#44). Pass undefined
      *  for fields you want to leave unchanged, null to clear. */
-    update: (id: string, patch: { text?: string; ownerName?: string | null; dueDate?: string | null }) =>
+    update: (id: string, patch: { reminderDate?: string | null; text?: string; ownerName?: string | null; dueDate?: string | null }) =>
       ipcRenderer.invoke(IPC_CHANNELS.actionItemsUpdate, id, patch) as Promise<void>,
     undoDelete: (token:string) => ipcRenderer.invoke(IPC_CHANNELS.actionItemsUndoDelete,token) as Promise<boolean>,
     /** Delete with a short-lived identity-preserving Undo token. */
