@@ -132,6 +132,17 @@ describe('CalendarService with Google as the source', () => {
     }
   });
 
+  it('a running recording sees Google connected at its next check: the state is never cached', async () => {
+    const granted = { value: false };
+    const fetchImpl = googleItems([]);
+    const svc = new CalendarService({ helperPath: '/h', enabled: () => true, source: () => 'google',
+      google: google({ hasScope: () => granted.value }), fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(await svc.lookup(NOW, { cacheStatusMs: 600_000 })).toEqual({ available: false, event: null });
+    granted.value = true; // Connect Google Calendar, a minute later
+    expect(await svc.lookup(NOW, { cacheStatusMs: 600_000 })).toEqual({ available: true, event: null });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('is off, fetching nothing, while the setting is off', async () => {
     const fetchImpl = vi.fn();
     const svc = new CalendarService({ helperPath: '/h', enabled: () => false, source: () => 'google', google: google(), fetchImpl });

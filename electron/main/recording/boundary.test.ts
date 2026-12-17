@@ -60,6 +60,8 @@ interface Options {
   /** The first recorder ignores SIGTERM; the test emits its exit. */
   holdFirstExit?: boolean;
   isProcessAlive?: () => boolean;
+  /** The title given at the start; null = none (the calendar may name it). */
+  title?: string | null;
 }
 
 async function recording(opts: Options = {}) {
@@ -98,7 +100,7 @@ async function recording(opts: Options = {}) {
   const both = vi.fn();
   mgr.on('boundary-prompt', () => { if (mgr.silenceState()) both(); });
   mgr.on('silence-prompt', () => { if (mgr.boundaryState()) both(); });
-  const { sessionId } = await mgr.start({ targetPid: 77, targetLabel: 'Zoom', mic: true, groupId: 'g1', title: 'Picked title' });
+  const { sessionId } = await mgr.start({ targetPid: 77, targetLabel: 'Zoom', mic: true, groupId: 'g1', ...(opts.title === null ? {} : { title: opts.title ?? 'Picked title' }) });
   const advance = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
   /** Move the clock to `ms` after the recording started. */
   const at = (ms: number): Promise<unknown> => advance(T0 + ms - Date.now());
@@ -488,6 +490,62 @@ describe('meeting boundaries: which event is the recording\'s own', () => {
     answer.value = { available: true, event: event('Retro', T0 + 60 * MIN, T0 + 90 * MIN) };
     await t.at(60 * MIN);
     expect(t.prompts.map((p) => p.nextTitle)).toEqual(['Retro']);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  // Google connected 11 minutes into a recording, by when the meeting's
+  // event could already have ended: the event on at the start names it.
+  const STAFF = event('Staff call', T0 - 2 * MIN, T0 + 15 * MIN);
+  /** Unreadable until `readableFrom`; then the calendar at the time asked. */
+  function calendarAt(readableFrom: number, events: CalendarEventSnapshot[]) {
+    return vi.fn(async (now: Date, _opts?: { cacheStatusMs?: number }): Promise<CalendarLookup> => {
+      if (Date.now() < T0 + readableFrom) return { available: false, event: null };
+      const t = now.getTime();
+      return { available: true, event: events.find((e) => Date.parse(e.start) - 5 * MIN <= t && t < Date.parse(e.end)) ?? null };
+    });
+  }
+  const askedAboutStart = (lookup: ReturnType<typeof calendarAt>): number =>
+    lookup.mock.calls.filter(([now]) => now.getTime() === T0).length;
+
+  it('calendar readable only mid-recording: the event on at the start names the recording, though it has ended', async () => {
+    const lookup = calendarAt(11 * MIN, [STAFF]);
+    const t = await recording({ calendarLookup: lookup, title: null });
+    expect(askedAboutStart(lookup)).toBe(1); // the start-of-recording lookup: unreadable
+    await t.at(25 * MIN); // the call ended at 15 min
+    expect(askedAboutStart(lookup)).toBe(2); // asked again once readable, and only once
+    expect(t.repo.setCalendarEvent).toHaveBeenCalledWith(t.sessionId, STAFF);
+    expect(t.repo.setTitleIfUnset).toHaveBeenCalledWith(t.sessionId, 'Staff call');
+    expect(t.states.some(([id, , reason]) => id === t.sessionId && reason === 'calendar-title')).toBe(true);
+    expect(t.mgr.active().find((r) => r.sessionId === t.sessionId)?.startInput.title).toBe('Staff call');
+    expect(t.prompts).toEqual([]);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('…and a title given at the start is kept; the event is still kept for speaker names', async () => {
+    const t = await recording({ calendarLookup: calendarAt(11 * MIN, [STAFF]) });
+    await t.at(13 * MIN);
+    expect(t.repo.setCalendarEvent).toHaveBeenCalledWith(t.sessionId, STAFF);
+    expect(t.repo.setTitleIfUnset).not.toHaveBeenCalled();
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('calendar readable only mid-recording, nothing on at the start: after 20 minutes a new event is asked about', async () => {
+    const weekly = event('Weekly sync', T0 + 25 * MIN, T0 + 55 * MIN);
+    const t = await recording({ calendarLookup: calendarAt(11 * MIN, [weekly]), title: null });
+    await t.at(26 * MIN);
+    expect(t.prompts.map((p) => p.nextTitle)).toEqual(['Weekly sync']);
+    expect(t.repo.setTitleIfUnset).not.toHaveBeenCalled();
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('Record pressed early: the adopted event names the recording', async () => {
+    const t = await recording({ initial: null, title: null });
+    const planning = event('Planning', T0 + 3 * MIN, T0 + 40 * MIN);
+    t.calendar.now = planning;
+    await t.at(4 * MIN);
+    expect(t.repo.setCalendarEvent).toHaveBeenCalledWith(t.sessionId, planning);
+    expect(t.repo.setTitleIfUnset).toHaveBeenCalledWith(t.sessionId, 'Planning');
+    expect(t.prompts).toEqual([]);
     await t.mgr.stop(t.sessionId);
   });
 

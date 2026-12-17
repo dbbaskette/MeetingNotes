@@ -197,6 +197,51 @@ describe('calendar-aware recording', () => {
     expect(meetings.findById(meeting.id)).toMatchObject({ title: 'After stop', titleExplicit: true });
   });
 
+  it('Google connected mid-recording: the event on when it started names the meeting and offers its attendees', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    try {
+      const connected = { value: false };
+      // The call ran 15:00–15:15; the recording started at 15:10 and Google
+      // is connected at 15:21, after the call's scheduled end.
+      const fetchImpl = vi.fn(async (url: string) => {
+        const from = Date.parse(new URL(url).searchParams.get('timeMin')!);
+        const items = from < Date.parse('2026-11-23T15:15:00Z') ? [{
+          summary: 'Staff call', start: { dateTime: '2026-11-23T15:00:00Z' }, end: { dateTime: '2026-11-23T15:15:00Z' },
+          attendees: [{ email: 'ada.lovelace@example.com', displayName: 'Ada Lovelace' }],
+        }] : [];
+        return new Response(JSON.stringify({ items }), { status: 200 });
+      });
+      const calendar = new CalendarService({
+        helperPath: '/h', enabled: () => true, source: () => 'google', fetchImpl: fetchImpl as unknown as typeof fetch,
+        google: {
+          hasCredentials: () => true, isSignedIn: () => connected.value, getConnectedEmail: () => 'me@example.com',
+          hasScope: () => connected.value, noteScopeMissing: vi.fn(), getAccessToken: async () => 'AT', invalidateAccessToken: vi.fn(),
+        },
+      });
+      const manager = new RecordingManager({
+        helperPath: '/h', recordingsDir: dir, repo: sessions, clock: () => new Date(), spawn: vi.fn(() => helperProcess()),
+        calendarLookup: (now, opts) => calendar.lookup(now, opts),
+        onCalendarEvent: (info) => attachLateCalendarEvent(meetings, info),
+        getBoundaryPolicy: () => ({ calendarAware: true, autoSplit: true, countdownMs: 90_000, reminderAfterMs: 0 }),
+        isProcessAlive: () => true, // the fake helper's pid is not a real process
+        // The fake helper reports no audio levels: no silence stop.
+        getSilencePolicy: () => ({ autoStopOnSilence: false, promptAfterMs: 60 * 60_000, countdownMs: 60_000 }),
+      });
+      const { sessionId, outputPath } = await manager.start({ targetPid: 77, targetLabel: 'Zoom', mic: true });
+      await vi.advanceTimersByTimeAsync(11 * 60_000);
+      connected.value = true;
+      await vi.advanceTimersByTimeAsync(60_000); // the next check, not ten minutes later
+      expect(manager.active().find((r) => r.sessionId === sessionId)?.startInput.title).toBe('Staff call');
+      await manager.stop(sessionId);
+      const meeting = await catalogOutput(outputPath);
+      expect(meeting.title).toBe('Staff call');
+      expect(meetings.calendarEventFor(meeting.id)).toMatchObject({ title: 'Staff call', attendees: ['Ada Lovelace'] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a failed or rejected lookup changes nothing and leaves no unhandled rejection', async () => {
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);

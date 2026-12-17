@@ -89,6 +89,11 @@ export interface BoundaryWatcherDeps {
   onCleared: (reason: BoundaryClearReason) => void;
   /** The calendar countdown ran out with automatic splitting on. */
   onAutoSplit: (prompt: BoundaryPrompt) => void;
+  /** The recording had no event and has silently taken `event` as its own:
+   *  the one under way when it started (found once the calendar could be
+   *  read), or one it was started a few minutes early for. The owner applies
+   *  it like an event found at the start: title and attendees. */
+  onAdopt?: (event: CalendarEventSnapshot) => void;
 }
 
 export class MeetingBoundaryWatcher {
@@ -101,6 +106,10 @@ export class MeetingBoundaryWatcher {
   /** The event the recording has taken as its own after it started
    *  (adopted, or kept); wins over the start-of-recording lookup. */
   private adopted: CalendarEventSnapshot | null = null;
+  /** When the calendar could not be read as the recording started: the
+   *  lookup at the start time made once it could. Stands in for the
+   *  start-of-recording lookup from then on. */
+  private startLookup: CalendarLookup | null = null;
   private checkTimer: Timer | null = null;
   private countdownTimer: Timer | null = null;
   private checking = false;
@@ -190,11 +199,26 @@ export class MeetingBoundaryWatcher {
       // about the meeting it was started for).
       if (policy.calendarAware && this.deps.lookup && atStart !== undefined && this.prompt?.kind !== 'calendar') {
         const now = Date.now();
-        let event: CalendarEventSnapshot | null = null;
-        try { event = (await this.deps.lookup(new Date(now))).event; } catch { event = null; }
+        let current: CalendarLookup | null = null;
+        try { current = await this.deps.lookup(new Date(now)); } catch { current = null; }
+        if (this.stopped) return;
+        // The calendar could not be read when the recording started (turned
+        // on, Google connected, or access granted mid-recording). The first
+        // time it can, ask what was on at the start: that event is the
+        // recording's own, even if it has ended by now.
+        if (current?.available && !atStart.available && !this.startLookup && !this.adopted) {
+          let found: CalendarLookup | null = null;
+          try { found = await this.deps.lookup(new Date(this.deps.startedAtMs)); } catch { found = null; }
+          if (this.stopped) return;
+          if (found?.available) {
+            this.startLookup = found;
+            if (found.event && !this.adopted) this.adopt(found.event);
+          }
+        }
+        const event = current?.event ?? null;
         // The recording may have ended, or another prompt appeared, while the calendar answered.
-        if (this.stopped || this.deps.silencePromptActive() || this.pendingKind() === 'calendar') return;
-        if (event && this.isNextMeeting(event, atStart)) {
+        if (this.deps.silencePromptActive() || this.pendingKind() === 'calendar') return;
+        if (event && this.isNextMeeting(event, this.startLookup ?? atStart)) {
           // The calendar question wins over a pending reminder.
           if (this.prompt) this.clear('superseded');
           this.asked.push(event);
@@ -227,7 +251,7 @@ export class MeetingBoundaryWatcher {
       // (turned on, or access granted, mid-recording), or the recording is
       // young (Record pressed a few minutes early), this is its meeting.
       if (!atStart.available || now - this.deps.startedAtMs < BOUNDARY_ADOPT_WITHIN_MS || start <= this.deps.startedAtMs) {
-        this.adopted = event;
+        this.adopt(event);
         return false;
       }
       return true;
@@ -235,6 +259,12 @@ export class MeetingBoundaryWatcher {
     // A long block that began before the recording, or before its own
     // event, overlaps it; it is not the next meeting.
     return start > this.deps.startedAtMs && start > Date.parse(own.start);
+  }
+
+  /** Take `event` as the recording's own without asking, and tell the owner. */
+  private adopt(event: CalendarEventSnapshot): void {
+    this.adopted = event;
+    try { this.deps.onAdopt?.(event); } catch { /* an observer cannot interrupt capture */ }
   }
 
   private raise(kind: BoundaryKind, event: CalendarEventSnapshot | null, policy: BoundaryPolicy): void {
