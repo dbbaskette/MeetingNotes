@@ -18,7 +18,7 @@ beforeEach(() => {
   meetings = new MeetingsRepo(db); items = new ActionItemsRepo(db);
   meetings.insert({id: 'm',slug: 'm',title: 'Meeting',startedAt: null,durationS: 30,audioPath: '/fixture',status: 'done',pipelineStage: 'done'});
   fs.mkdirSync(path.dirname(file('summary.md')), {recursive: true}); fs.writeFileSync(file('summary.md'), 'Original notes'); fs.writeFileSync(file('transcript.md'), 'Transcript');
-  terms = new TerminologyService(new TerminologyRepo(db), {libraryRoot: root, meetings, speakers: new SpeakersRepo(db), artifactCache: new ArtifactCache(), userName: () => '', beforeSummaryChange: id => history.capture(id, 'Before edit')});
+  terms = new TerminologyService(new TerminologyRepo(db), {libraryRoot: root, meetings, actionItems: items, speakers: new SpeakersRepo(db), artifactCache: new ArtifactCache(), userName: () => '', beforeSummaryChange: id => history.capture(id, 'Before edit')});
   history = new NotesHistory(db, {libraryRoot: root, meetings, items, terminology: terms});
   items.create('m',{text: 'Original task',ownerName: 'Dan',dueDate: '2026-10-06'});
   const task = items.listByMeeting('m')[0]!; items.setStatus(task.id, 'done'); items.markExported(task.id,'apple');
@@ -34,6 +34,20 @@ it('restores notes and all canonical task fields, saving the replaced version', 
   expect(items.listByMeeting('m')).toEqual(original);
   expect(history.list('m')).toHaveLength(2);
   expect(history.compare('m',history.list('m')[0]!.id).previous.summary).toBe('New notes');
+});
+it('recovers subscription tasks and keeps attribution when restoring that version', () => {
+  const summary = '## Overview\nReviewed design.\n\n## Action Items\n- Prepare mockups';
+  const task = { text: 'Prepare mockups', owner: null, due_date: null };
+  vi.spyOn(items, 'replaceForMeeting').mockImplementationOnce(() => { throw new Error('Interrupted task commit'); });
+  expect(() => terms.generateSummary('m', summary, terms.snapshotSummary('m'), { provider: 'codex', tasks: [task] })).toThrow('Interrupted');
+  terms.recover();
+  terms.recover();
+  expect(items.listByMeeting('m')).toHaveLength(2);
+  terms.generateSummary('m', 'Other notes', terms.snapshotSummary('m'));
+  expect(terms.summaryProvider('m', 'Other notes')).toBeUndefined();
+  history.restore('m', history.list('m')[0]!.id, history.revision('m'));
+  expect(terms.summaryProvider('m', summary)).toBe('codex');
+  expect(terms.summaryProvider('m', 'Externally changed')).toBeUndefined();
 });
 it('rejects stale comparisons, processing, missing versions and cross-meeting IDs', () => {
   history.capture('m','Before regenerate'); const version = history.list('m')[0]!;

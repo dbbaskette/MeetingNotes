@@ -1,3 +1,4 @@
+import { subscriptionProviders } from '../../shared/subscription-summary.js';
 import { formats } from '../../shared/meeting-insights.js';
 // electron/main/ipc/channel-schemas.ts
 //
@@ -83,6 +84,8 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   [C.meetingsSplitHint]: z.tuple([Id]),
   [C.meetingsSplitContext]: z.tuple([Id, SplitSeconds]),
   [C.meetingsSplit]: z.tuple([Id, SplitSeconds]),
+  [C.subscriptionStatus]: none,
+  [C.subscriptionSummarize]: z.tuple([Id, z.object({ provider: z.enum(subscriptionProviders), confirmed: z.literal(true) }).strict()]),
   [C.meetingsStart]: z.tuple([Id]),
   [C.meetingsStartManyDetailed]: z.tuple([handlerValidated]),
   [C.meetingsSetSkipSpeakerId]: z.tuple([Id, z.boolean()]),

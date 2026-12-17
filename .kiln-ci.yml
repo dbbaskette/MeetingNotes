@@ -1,0 +1,11 @@
+base: Golden Gate
+steps:
+  - name: Electron tests, build and checks
+    platform: macos
+    when: quick
+    guest: scripts/ci/guest-quick.sh
+  # Kiln includes the quick step in full runs.
+  - name: Native audio, benchmarks and UI
+    platform: macos
+    when: full
+    guest: scripts/ci/guest-extended.sh

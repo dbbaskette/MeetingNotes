@@ -1,6 +1,11 @@
 // Kept as one file on purpose (#256): TerminologyService is a single class
 // whose private helpers share the document, revision and batch-persistence
 // invariants; splitting it would scatter those invariants across modules.
+import type { SubscriptionProvider } from '../../shared/subscription-summary.js';
+import type { ActionItemsRepo } from '../storage/action-items-repo.js';
+import type { ActionItem } from '../lib/action-item-schema.js';
+import { matchSourceQuotes } from '../lib/action-item-source.js';
+import { atomicJson } from '../speakers/voice-profiles.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -36,6 +41,7 @@ interface Edit extends TermHistory {
   batchArtifacts?: TermArtifact[];
 }
 interface Document {
+  provider?: SubscriptionProvider;
   rawRevision: string;
   units: string[];
   history: Edit[];
@@ -45,6 +51,7 @@ interface Document {
   outputRevision?: string;
 }
 interface Pending {
+  tasks?: ActionItem[];
   before: string;
   output: string;
   next: Document;
@@ -81,6 +88,7 @@ export class TerminologyService {
       speakers: SpeakersRepo;
       artifactCache: ArtifactCache;
       userName: () => string;
+      actionItems?: ActionItemsRepo;
       beforeSummaryChange?: (id: string) => void;
     },
   ) {}
@@ -154,12 +162,13 @@ export class TerminologyService {
     doc: Document,
     output: string,
     recordHistory = true,
+    tasks?: ActionItem[],
   ): void {
     if (artifact === 'summary' && recordHistory) this.deps.beforeSummaryChange?.(id);
     const file = this.file(id, artifact);
     const previous = this.repo.read<Document>(id, artifact);
     doc.outputRevision = hash(output);
-    const pending: Pending = { before: hash(this.text(file)), output, next: doc, previous };
+    const pending: Pending = { before: hash(this.text(file)), output, next: doc, previous, tasks };
     this.repo.write(id, artifact, previous ?? fresh([]), pending);
     const temp = `${file}.terminology-${randomUUID()}.tmp`;
     try {
@@ -167,10 +176,23 @@ export class TerminologyService {
       fs.writeFileSync(temp, output);
       fs.renameSync(temp, file);
       this.deps.artifactCache.invalidate(file);
-      this.repo.write(id, artifact, doc);
+      this.finishWrite(id, artifact, pending);
     } finally {
       if (fs.existsSync(temp)) fs.unlinkSync(temp);
     }
+  }
+  private finishWrite(id: string, artifact: TermArtifact, pending: Pending): void {
+    // Keep the intent until both artifacts are published. Replaying the additive
+    // task merge is idempotent and preserves user edits and completed tasks.
+    if (pending.tasks) {
+      if (!this.deps.actionItems) throw new Error('Task storage is unavailable');
+      const items = matchSourceQuotes(pending.tasks, pending.output);
+      const file = path.join(path.dirname(this.file(id, artifact)), 'action-items.json');
+      atomicJson(file, items);
+      this.deps.artifactCache.invalidate(file);
+      this.deps.actionItems.replaceForMeeting(id, items);
+    }
+    this.repo.write(id, artifact, pending.next);
   }
   recover(): void {
     const rows = this.repo.pending();
@@ -198,9 +220,9 @@ export class TerminologyService {
       const file = this.file(row.meeting_id, row.artifact);
       const current = hash(this.text(file));
       if (current === hash(pending.output))
-        this.repo.write(row.meeting_id, row.artifact, pending.next);
+        this.finishWrite(row.meeting_id, row.artifact, pending);
       else if (current === pending.before)
-        this.persist(row.meeting_id, row.artifact, pending.next, pending.output, false);
+        this.persist(row.meeting_id, row.artifact, pending.next, pending.output, false, pending.tasks);
       else
         this.repo.write(row.meeting_id, row.artifact, {
           ...(pending.previous ?? fresh([])),
@@ -644,7 +666,12 @@ export class TerminologyService {
       summaryRevision: hash(this.text(this.file(id, 'summary'))),
     };
   }
-  generateSummary(id: string, text: string, snapshot: SummaryTerms): string {
+  summaryProvider(id: string, text: string): SubscriptionProvider | undefined {
+    const doc = this.repo.read<Document>(id, 'summary');
+    return doc?.outputRevision === hash(text) ? doc.provider : undefined;
+  }
+  generateSummary(id: string, text: string, snapshot: SummaryTerms,
+    subscription?: { provider: SubscriptionProvider; tasks: ActionItem[] }): string {
     if (
       hash(this.text(this.file(id, 'transcript'))) !== snapshot.transcriptRevision ||
       hash(this.text(this.file(id, 'summary'))) !== snapshot.summaryRevision
@@ -652,7 +679,8 @@ export class TerminologyService {
       throw new Error('Meeting text changed during generation. Retry to use the latest text.');
     const doc = fresh([text]);
     this.apply(doc, findTerms(doc.units, snapshot.rules, 100_000));
-    this.persist(id, 'summary', doc, doc.units[0]!);
+    if (subscription) doc.provider = subscription.provider;
+    this.persist(id, 'summary', doc, doc.units[0]!, true, subscription?.tasks);
     const transcript = this.repo.read<Document>(id, 'transcript');
     if (transcript) {
       transcript.stale = false;
@@ -670,10 +698,10 @@ export class TerminologyService {
   stale(id: string): boolean {
     return this.repo.read<Document>(id, 'transcript')?.stale ?? false;
   }
-  restoreSummary(id: string, text: string, stale: boolean): void {
+  restoreSummary(id: string, text: string, stale: boolean, provider?: SubscriptionProvider): void {
     this.recover();
     this.ensureEditable(id);
-    this.persist(id, 'summary', fresh([text]), text, false);
+    this.persist(id, 'summary', { ...fresh([text]), provider }, text, false);
     const transcript = this.repo.read<Document>(id, 'transcript') ?? fresh([]);
     transcript.stale = stale;
     this.repo.write(id, 'transcript', transcript);

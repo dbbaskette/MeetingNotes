@@ -1,4 +1,5 @@
 // electron/main/pipeline/pipeline.ts
+import type { SubscriptionProvider } from '../../shared/subscription-summary.js';
 import type { PipelineContext, StageHandler, StageInput } from './context.js';
 import { processingDiagnosis } from '../../shared/processing-recovery.js';
 import path from 'node:path';
@@ -61,6 +62,7 @@ export class Pipeline {
   private paused = false;
   private currentId: string | null = null;
   private controller?: AbortController;
+  private activeProvider?: SubscriptionProvider;
   private speechWork?: SpeechWork;
   private readonly statusListeners: Set<PipelineStatusListener> = new Set();
   private readonly stageListeners: Set<MeetingStageListener> = new Set();
@@ -69,9 +71,24 @@ export class Pipeline {
 
   constructor(private readonly deps: PipelineDeps) {}
 
-  enqueue(meetingId: string): void {
-    if (this.draining) return;
-    if (!this.queue.includes(meetingId)) this.queue.push(meetingId);
+  // Consent exists only for a queued run or one parked at speaker review.
+  private readonly choices = new Map<string, SubscriptionProvider>();
+
+  subscriptionStatus() {
+    if (!this.deps.ctx.subscriptions) throw new Error('Subscription clients unavailable');
+    return this.deps.ctx.subscriptions.status();
+  }
+
+  pendingProvider(id: string) { return this.choices.get(id); }
+  forgetProvider(id: string) { this.choices.delete(id); }
+
+  enqueue(meetingId: string, provider?: SubscriptionProvider): void {
+    // A repeated Start while a worker is winding down must not restart it.
+    if (this.draining || this.currentId === meetingId) return;
+    if (this.queue.includes(meetingId)) return;
+    if (provider) this.choices.set(meetingId, provider);
+    else this.forgetProvider(meetingId);
+    this.queue.push(meetingId);
     this.notify();
     void this.tick();
   }
@@ -80,13 +97,16 @@ export class Pipeline {
     await this.process(meetingId);
   }
 
-  /** Stop accepting new work; lets the in-flight stage finish. Used at
-   *  app shutdown — different from pause(), which is user-initiated and
-   *  reversible. */
-  drain(): void {
+  /** Quit discards outstanding consent and waits for any detached CLI
+   *  to stop before Electron exits. Other workers retain normal shutdown. */
+  async drain(): Promise<void> {
     this.draining = true;
+    this.choices.clear();
     this.queue = [];
     this.notify();
+    if (this.activeProvider && this.currentId && this.deps.ctx.meetings.findById(this.currentId)?.status === 'processing') {
+      await this.cancelCurrent(this.currentId);
+    }
   }
 
   /** Tell the runner to stop pulling new items off the queue. The
@@ -116,6 +136,7 @@ export class Pipeline {
    *  The currently in-flight meeting is NOT touched. */
   clearQueue(): string[] {
     const dropped = this.queue.slice();
+    for (const id of dropped) this.forgetProvider(id);
     this.queue = [];
     if (dropped.length > 0) this.notify();
     return dropped;
@@ -123,19 +144,36 @@ export class Pipeline {
 
   /** Remove a single queued (not-yet-running) meeting from the queue. */
   removeQueued(meetingId: string): boolean {
-    const before = this.queue.length;
-    this.queue = this.queue.filter((id) => id !== meetingId);
-    if (this.queue.length !== before) {
-      this.notify();
-      return true;
-    }
-    return false;
+    const index = this.queue.indexOf(meetingId);
+    if (index < 0) return false;
+    this.deps.ctx.meetings.updateStatus(meetingId, 'pending');
+    this.forgetProvider(meetingId);
+    this.queue.splice(index, 1);
+    this.notifyMeeting(meetingId);
+    this.notify();
+    return true;
   }
 
-  cancelCurrent(meetingId: string): void {
-    if (this.currentId !== meetingId || !this.controller) throw new Error('That meeting is no longer processing.');
-    this.controller.abort(new Error('Processing cancelled by you. Original audio is retained; retry when ready.'));
+  /** Resolve only once all workers have released the meeting, so the caller
+   *  can safely move its files to Recently deleted immediately afterwards. */
+  cancelCurrent(meetingId: string): Promise<void> {
+    if (this.currentId !== meetingId || !this.controller || this.deps.ctx.meetings.findById(meetingId)?.status !== 'processing') {
+      throw new Error('That meeting is no longer processing.');
+    }
+    const stopped = new Promise<void>(resolve => {
+      const unsubscribe = this.onStatusChange(status => {
+        if (status.currentId === meetingId) return;
+        unsubscribe();
+        resolve();
+      });
+    });
+    this.controller.abort(new Error('Processing cancelled by you.'));
     this.notify();
+    return stopped.then(() => {
+      if (this.deps.ctx.meetings.findById(meetingId)?.status !== 'pending') {
+        throw new Error('Could not confirm that processing stopped.');
+      }
+    });
   }
 
   getStatus(): PipelineStatus {
@@ -200,24 +238,26 @@ export class Pipeline {
         const id = this.queue.shift()!;
         this.currentId = id;
         this.controller = new AbortController();
+        this.activeProvider = this.pendingProvider(id);
+        this.forgetProvider(id);
         this.notify();
         try {
-          await this.process(id);
+          await this.process(id, this.activeProvider);
         } catch (e) {
-          // Mark failed and roll the stage back to a safe re-entry point so a
-          // future user-initiated rerun starts clean. Recovery skips failed.
+          // Cancellation and failure both need a safe re-entry point.
+          const cancelled = this.controller.signal.aborted;
           const m = this.deps.ctx.meetings.findById(id);
           if (m) {
             const safe = previousCompletedOnCrash(m.pipelineStage as Stage);
             if (safe !== m.pipelineStage) this.deps.ctx.meetings.updateStage(id, safe);
-            // Record WHY it failed so the detail view can show it (and the
-            // user can retry) instead of a bare FAILED pill. The stage that
-            // threw is also captured by the rolled-back pipeline_stage.
-            this.deps.ctx.meetings.recordFailure(id, String(this.controller?.signal.aborted ? this.controller.signal.reason : e));
+            if (cancelled) this.deps.ctx.meetings.updateStatus(id, 'pending');
+            else this.deps.ctx.meetings.recordFailure(id, String(e));
             this.notifyMeeting(id);
           }
-          this.deps.ctx.logger.error('pipeline:failure', { id, err: String(e), ...processingDiagnosis(String(e)) });
+          if (cancelled) this.deps.ctx.logger.info('pipeline:cancelled', { id });
+          else this.deps.ctx.logger.error('pipeline:failure', { id, err: String(e), ...processingDiagnosis(String(e)) });
         } finally {
+          this.activeProvider = undefined;
           this.currentId = null;
           this.controller = undefined;
           this.speechWork = undefined;
@@ -230,10 +270,10 @@ export class Pipeline {
     }
   }
 
-  private async process(meetingId: string): Promise<void> {
+  private async process(meetingId: string, subscriptionProvider?: SubscriptionProvider): Promise<void> {
     const input: StageInput = { meetingId };
     const m = this.deps.ctx.meetings.findById(meetingId);
-    if (!m) return;
+    if (!m || m.deletedAt) return;
 
     // Re-runs / recovery may put status back to 'processing' before enqueueing.
     if (m.status === 'failed') {
@@ -242,7 +282,7 @@ export class Pipeline {
     }
 
     let stage = m.pipelineStage as Stage;
-    const ctx: PipelineContext = { ...this.deps.ctx, signal: this.controller?.signal };
+    const ctx: PipelineContext = { ...this.deps.ctx, subscriptionProvider, signal: this.controller?.signal };
 
     // Parallel block: transcribing + diarizing. Treat any of these as a single
     // entry point so a rerun-from-transcribing still produces diarization.
@@ -281,6 +321,8 @@ export class Pipeline {
     if (startIdx >= 0) {
       for (let i = startIdx; i < LINEAR_STAGES.length; i++) {
         const s = LINEAR_STAGES[i]!;
+        // Subscription summaries include structured tasks in the same response.
+        if (s === 'extracting' && subscriptionProvider) continue;
         ctx.signal?.throwIfAborted();
         // Speaker-ID gate: after `identifying` completes, the next entry in
         // LINEAR_STAGES is `awaiting_speaker_id`. It has no handler — this is
@@ -295,10 +337,12 @@ export class Pipeline {
           // evidence. Clear matches and zero-voice meetings flow through.
           const needsReview = !ctx.settings?.get('notesFirst') && !fresh?.skipSpeakerId
             && await this.needsSpeakerReview(meetingId, m.slug);
+          ctx.signal?.throwIfAborted();
           // Respect a user override made while the artifact read was pending.
           if (needsReview && !this.deps.ctx.meetings.findById(meetingId)?.skipSpeakerId) {
             this.deps.ctx.meetings.updateStage(meetingId, s);
             this.deps.ctx.meetings.updateStatus(meetingId, 'awaiting_user');
+            if (subscriptionProvider && !this.draining) this.choices.set(meetingId, subscriptionProvider);
             this.notifyMeeting(meetingId);
             // Notify subscribers that this meeting is now blocked on the user.
             // Per-listener isolation matches notify()/complete-listener loops:
@@ -313,7 +357,7 @@ export class Pipeline {
           // `identifying` stage auto-made replace SPEAKER_00 with real
           // names in the written transcript. Cheap (no network) and
           // idempotent, safe to run on every exit from the gate.
-          await this.deps.stages.merging(input, this.deps.ctx);
+          await this.deps.stages.merging(input, ctx);
           continue;
         }
         this.deps.ctx.meetings.updateStage(meetingId, s);

@@ -127,3 +127,12 @@ test('OSV queries only send upstream revisions and page tokens, and reject unusa
     /Unusable/,
   );
 });
+
+test('a Kiln snapshot cannot replace commit provenance for packages or release artifacts', async () => {
+  const { report } = await import('./report.mjs');
+  const source = { kind: 'kiln-snapshot', tree: 'a'.repeat(40), dirty: true };
+  await assert.rejects(report({ source, app: 'Example.app' }), /Missing source identity/);
+  await assert.rejects(report({ source, artifacts: ['Example.dmg'] }), /Missing source identity/);
+  await assert.rejects(report({ source: { ...source, tree: '' } }), /Missing source identity/);
+  await assert.rejects(report({ source: { tree: source.tree } }), /Missing source identity/);
+});

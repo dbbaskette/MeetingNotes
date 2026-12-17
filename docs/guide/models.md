@@ -40,6 +40,19 @@ MeetingNotes talks to any chat model in **LM Studio** or **Ollama** over an Open
 > [!TIP]
 > A **non-reasoning** chat model is the simplest, fastest choice and sidesteps the thinking-loop failure mode entirely. Reach for a reasoning model only if you specifically want its output quality.
 
+## Subscription summaries
+
+To summarize an individual meeting without a local model, install one of the following clients and sign in from Terminal with your account.
+
+- For [Codex CLI](https://developers.openai.com/codex/cli/), run `codex login` and choose ChatGPT. If your global Codex profile includes an instructions file, use `mkdir -p "$HOME/.codex-meetingnotes" && CODEX_HOME="$HOME/.codex-meetingnotes" codex login` to keep those instructions out of meeting requests.
+- For [Claude Code](https://code.claude.com/docs/en/quickstart), run `claude auth login` and choose your Claude plan.
+
+**Settings → Advanced → Subscription summaries** checks the installed CLI and account mode without asking a model to generate anything. MeetingNotes checks `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and the Codex app’s Resources directory. Supported releases are Codex 0.177.x and Claude Code 2.1.x with the required isolation flags. API keys, unrecognized account modes and clients missing those controls are unavailable. CLI sign-in stays with the provider. Usage limits, billing settings and data policies apply.
+
+Open the meeting and choose **Processing → Summarize with…** or **Options → Summarize with…** for a new recording. Confirm the provider and meeting before sharing. Speech processing stays on the Mac. The provider receives the corrected transcript with speaker labels, the relevant title, template and detail instructions. This can include calendar-derived titles and names. Audio, private notes, attachments and the dictionary are excluded.
+
+MeetingNotes requests the summary and tasks together. The choice applies to one run. Automatic and bulk processing, Ask, Weekly and separate task extraction continue to use your configured provider. Stopping a run cannot recall data already sent. To try again after stopping or restarting, choose the subscription again.
+
 ## Removed legacy setup and rollback
 
 The app no longer ships Python/PyTorch, starts Whisper/pyannote servers, accepts Hugging Face tokens or supports remote STT endpoints. The optional WhisperKit engine above is a Core ML model run by the native helper, not the old `whisper-server` setup, and it is never downloaded unless you ask for it. Legacy setting rows, cached models, credentials and voice profiles are left on disk but ignored. They are not migrated into native profiles. To return to the old engine, quit and reinstall 1.15.0, preferably with a pre-upgrade Library backup.

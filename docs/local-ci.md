@@ -1,5 +1,33 @@
 # Local macOS verification
 
+MeetingNotes CI runs on Apple silicon macOS. Use Kiln at the repository root.
+The [project pipeline](../.kiln-ci.yml) specifies Golden Gate for every step,
+including Vitest, which needs Electron and the native SQLite module.
+
+1. Preview `kiln --json ci plan --mode full` or use `--mode quick`. Every
+   step should show `macos`. If an existing registration still shows Linux,
+   import the project pipeline into Kiln before running it. Saved settings
+   take precedence over repository detection.
+2. Run `kiln --json ci run --mode full --expect DIGEST --request-id ID --detach`
+   with the previewed mode and digest and a new 32-character lowercase hex ID.
+3. Use `kiln --json run wait RUN_ID --timeout 300` until complete. Check
+   `cleaned` and read `kiln --json run logs RUN_ID` for the results.
+
+Quick runs the tests, build, source launch, type checks, documentation,
+dependency checks and lint. Full includes quick and starts a second disposable
+Mac for the audio helper, Browse benchmark and UI fixtures. Each clone installs
+checksum-verified Node 22 and media tools in temporary storage. No changes to
+the Golden Image or GitHub runner are required.
+
+Kiln snapshots include Git-listed worktree files and non-ignored new files,
+without Git history. Kiln records the commit and fingerprint on the host.
+The guest records the snapshot tree in its dependency report. The two
+[benchmark inputs](../scripts/ci/baselines/) are checked against their original
+Git blob IDs. Use the direct runner below for an explicit packaged-runtime
+fixture or commit status. Those require a checkout with Git metadata.
+
+## Direct Tart runner
+
 Run `bash scripts/ci/tart-macos.sh --dry-run` to inspect the shared Tart plan,
 then `bash scripts/ci/tart-macos.sh`. This uses the existing macos-test-suite
 runner and a stopped Golden Gate base. It owns only its disposable clone,

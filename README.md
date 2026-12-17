@@ -102,7 +102,7 @@ The reusable, stack-neutral [Golden Gate design skill](macos-goldengate-skill/SK
   Microphone timing accounts for delayed buffers; see the [1.14.9 capture fix and playback check](docs/releases/v1.14.9.md).
 - **Local transcription with simpler setup.** On Apple Silicon/macOS 26+, Apple SpeechTranscriber transcribes and SpeakerKit OSS separates the voices. No Whisper server, Python environment, Hugging Face account, token or gated-model approval. For noisy rooms, accents, jargon or languages Apple does not offer, you can switch to an optional **WhisperKit** engine (Whisper large-v3-turbo as Core ML, a one-time 627 MB download) in Settings → Processing; see [Models](docs/guide/models.md#optional-whisperkit-for-higher-accuracy).
 - **A transcript with real names.** Name voices using your existing roster. Confirmed native voice samples power similarity-ranked suggestions in later meetings. Confirm suggestions yourself, or opt into conservative automatic matching in Settings → Processing.
-- **Notes you can act on.** A local LLM writes an overview, discussion points, decisions and open questions, then extracts action items with owners and due dates. Each item links back to the line it came from.
+- **Notes you can act on.** By default a local LLM writes an overview, discussion points, decisions and open questions, then extracts action items with owners and due dates. Each item links back to the line it came from.
 - **Notes shaped for your meeting.** Choose General, 1:1, Standup, Customer call, Interview or Decision review templates per group or meeting. Existing notes change only when you explicitly re-run processing.
 - **A Library that stays organised.** Groups, search across titles, notes and transcripts, and a **Needs attention** panel for failed runs, required speaker review and interrupted recordings. Renames made in meeting details appear when you return, without switching filters or reloading your groups.
 - **Uninterrupted processing and recording controls.** Browse one Library scroll area, open an in-progress meeting while other meetings are selected, and queue recordings without a blocking popup. Menu-bar controls and an optional global start/stop shortcut let you manage capture without switching windows.
@@ -118,7 +118,7 @@ The reusable, stack-neutral [Golden Gate design skill](macos-goldengate-skill/SK
 
 ## Install and first recording
 
-**Required:** Apple Silicon with **macOS 26 or newer**, about 16 GB of RAM recommended, [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) with a chat model, and FFmpeg (`brew install ffmpeg`) for media inspection, sample playback and recovery. Native speech assets need internet for initial setup; inference runs locally after that. Supported languages depend on Apple's assets on your Mac; the initial evaluation used English (en-US).
+**Required:** Apple Silicon with **macOS 26 or newer**, about 16 GB of RAM recommended, and FFmpeg (`brew install ffmpeg`) for media inspection, sample playback and recovery. Use [LM Studio](https://lmstudio.ai) or [Ollama](https://ollama.com) with a chat model for automatic notes, Ask and Weekly. For individual meetings you can also [use a Codex or Claude Code subscription](docs/guide/models.md#subscription-summaries). Native speech assets need internet for initial setup; inference runs locally after that. Supported languages depend on Apple's assets on your Mac; the initial evaluation used English (en-US).
 
 GitHub releases publish source and release notes without binary installer assets. Build from source, or create a local DMG/ZIP with the [packaging instructions](docs/guide/development.md).
 
@@ -201,14 +201,15 @@ Native profiles live at `<library>/voice-profiles/`; legacy profiles stay at `<l
 
 ## Privacy and security
 
-**What stays on your Mac:** audio, transcripts, notes, the speaker roster and the database. With the default settings, transcription, diarization and summarization all run locally, and the app sends no telemetry and needs no account.
+**What stays on your Mac by default:** audio, transcripts, notes, the speaker roster and the database. With the default settings, transcription, diarization and summarization all run locally, and the app sends no telemetry and needs no account.
 
-**Your calendar, only if you turn it on:** calendar-aware recording is off by default. When you turn it on in Settings › Recording, macOS asks for calendar access; MeetingNotes then reads, on this Mac only, the event happening when a recording starts. It keeps that event's title, start and end, recurring-series identifier and the attendees' display names with the meeting, uses the title for the recording (a title you type always wins) and offers the names when you name voices. It never stores attendee e-mail addresses, never writes to a calendar and never sends calendar data anywhere. While the setting is off, or access is denied, no calendar API is called. See [Recording](docs/guide/recording.md#calendar-aware-recording).
+**Your calendar, only if you turn it on:** calendar-aware recording is off by default. When you turn it on in Settings › Recording, macOS asks for calendar access; MeetingNotes then reads, on this Mac only, the event happening when a recording starts. It keeps that event's title, start and end, recurring-series identifier and the attendees' display names with the meeting, uses the title for the recording (a title you type always wins) and offers the names when you name voices. It never stores attendee e-mail addresses, never writes to a calendar and keeps calendar access local. Calendar-derived meeting titles and speaker names can be included in the summaries and exports you choose. While the setting is off, or access is denied, no calendar API is called. See [Recording](docs/guide/recording.md#calendar-aware-recording).
 
 **What can leave, and only if you set it up:**
 
 | You configure | What is sent | Where |
 | --- | --- | --- |
+| A confirmed subscription summary | Speaker-labeled transcript, meeting title, template and detail instructions for that meeting | OpenAI via Codex or Anthropic via Claude Code |
 | A remote LLM endpoint | Transcript text for notes/action items; for **Ask**, your question and the quoted passages (the answer names the host) | That endpoint |
 | Google Tasks or Docs export | The items or notes you export | Google |
 | A webhook | The meeting payload, per the template and owner filter | Your URL |
@@ -244,7 +245,7 @@ npm run smoke:source   # build, then launch against a synthetic library
 npm run dist           # capture + native speech + app -> local DMG/ZIP
 ```
 
-CI runs locally in a disposable Tart macOS VM: `bash scripts/ci/tart-macos.sh --quick`. See [Local CI](docs/local-ci.md).
+CI runs in disposable macOS VMs through Kiln. Preview the checks with `kiln --json ci plan --mode full`. See [Local CI](docs/local-ci.md).
 
 ## License
 

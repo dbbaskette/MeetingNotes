@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
+import type { SubscriptionProvider } from '../../shared/subscription-summary.js';
 import type { NotesVersion, NotesComparison } from '../../shared/notes-history.js';
 import type { MeetingsRepo } from './meetings-repo.js';
 import type { ActionItemsRepo, ActionItemRow } from './action-items-repo.js';
 import type { TerminologyService } from '../terminology/service.js';
 import { meetingFolderPath } from './meeting-folder.js';
 
-interface Snapshot { summary: string; items: ActionItemRow[]; transcript: string; stale: boolean }
+interface Snapshot { provider?: SubscriptionProvider; summary: string; items: ActionItemRow[]; transcript: string; stale: boolean }
 const fingerprint = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export class NotesHistory {
   constructor(private readonly db: Database.Database, private readonly deps: {
@@ -22,7 +23,9 @@ export class NotesHistory {
       try { return fs.readFileSync(path.join(folder, name), 'utf8'); }
       catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw e; }
     };
-    return { summary: text('summary.md'), items: this.deps.items.listByMeeting(id), transcript: fingerprint(text('transcript.md')), stale: this.deps.terminology.stale(id) };
+    const summary = text('summary.md');
+    const provider = summary ? this.deps.terminology.summaryProvider(id, summary) : undefined;
+    return { summary, provider, items: this.deps.items.listByMeeting(id), transcript: fingerprint(text('transcript.md')), stale: this.deps.terminology.stale(id) };
   }
   private editable(id: string): void {
     const m = this.deps.meetings.findById(id);
@@ -68,7 +71,7 @@ export class NotesHistory {
     if (current.transcript !== before.transcript || ![before.summary, after.summary].includes(current.summary)
       || ![fingerprint(before.items), fingerprint(after.items)].includes(fingerprint(current.items)))
       throw new Error('Meeting changed during an interrupted restore. Nothing was overwritten; versions remain available.');
-    this.deps.terminology.restoreSummary(id, after.summary, after.stale);
+    this.deps.terminology.restoreSummary(id, after.summary, after.stale, after.provider);
     this.db.transaction(() => {
       this.deps.items.deleteForMeeting(id);
       const insert = this.db.prepare(`INSERT INTO action_items (id,meeting_id,text,owner_speaker_id,owner_name,due_date,source_quote,status,exported_to,created_at)

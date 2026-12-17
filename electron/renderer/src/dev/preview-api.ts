@@ -105,6 +105,10 @@ const counts = {
 
 export const overrides: PreviewOverrides = {
   meetings: {
+    subscriptionStatus: async () => ({
+      codex: { ready: false, message: 'Only available in the Mac app' },
+      claude: { ready: false, message: 'Only available in the Mac app' },
+    }),
     listPage: async (...args: unknown[]) => {
       const query = (args as [{ filter?: string; groupId?: string | null }])[0] ?? {};
       // Sample meetings are all ungrouped; a named group is empty.

@@ -14,7 +14,12 @@ import type { SummaryTemplate } from '../../shared/summary-templates.js';
 import type { NativeSpeechService } from '../speech/service.js';
 import type { SpeechSelection } from '../../shared/native-speech.js';
 
+import type { SubscriptionSummaries } from '../llm/subscription-summary.js';
+import type { SubscriptionProvider } from '../../shared/subscription-summary.js';
+
 export interface PipelineContext {
+  subscriptions?: Pick<SubscriptionSummaries, 'status' | 'summarize'>;
+  subscriptionProvider?: SubscriptionProvider;
   signal?: AbortSignal;
   onTranscriptionProgress?: (fraction: number) => void;
   nativeSpeech?: NativeSpeechService;

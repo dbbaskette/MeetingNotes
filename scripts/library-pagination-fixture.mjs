@@ -1,7 +1,8 @@
 // Standalone, opt-in. Starts only this synthetic renderer, never the app main.
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { readBaseline } from './ci/baselines/read.mjs';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -14,7 +15,7 @@ if (selected.some(mode => !modes.includes(mode))) throw new Error('Unknown fixtu
 const baselinePath = path.join(root, 'electron/renderer/src/views/.epic243-baseline-transcript.tsx');
 let ownsBaseline = false;
 if (selected.includes('epic243')) {
-  const baseline = execFileSync('git', ['show', '1be1704:electron/renderer/src/views/MeetingTranscriptPanel.tsx'], { cwd: process.env.MN_BENCH_REPO ?? root });
+  const baseline = readBaseline('MeetingTranscriptPanel-1be1704.tsx.txt', '002f3c638d5fbcbc077a72752303574ce98e40ea');
   fs.writeFileSync(baselinePath, baseline, { flag: 'wx' });
   ownsBaseline = true;
 }

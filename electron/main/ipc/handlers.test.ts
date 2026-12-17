@@ -7,6 +7,12 @@ import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { registerIpcHandlers, type IpcServices } from './handlers.js';
 import type * as mergingModule from '../pipeline/stages/merging.js';
 import { LMStudioError } from '../lm-studio/client.js';
+import { NotesHistory } from '../storage/notes-history.js';
+import { TerminologyRepo } from '../storage/terminology-repo.js';
+import { TerminologyService } from '../terminology/service.js';
+import { runSummarizing } from '../pipeline/stages/summarizing.js';
+import { Pipeline } from '../pipeline/pipeline.js';
+import type { PipelineContext } from '../pipeline/context.js';
 import { remergeTranscript } from '../pipeline/stages/merging.js';
 import { ArtifactCache } from '../library/artifact-cache.js';
 import { openDb } from '../storage/db.js';
@@ -307,6 +313,118 @@ describe('paginated meeting summaries', () => {
       expect(meetings.findById('B')?.deletedAt).toBeNull();
       expect(fsSync.existsSync(path.join(libraryRoot, 'A.m4a'))).toBe(false);
       expect(fsSync.readFileSync(path.join(libraryRoot, 'B.m4a'), 'utf8')).toBe('B');
+    } finally {
+      fsSync.rmSync(libraryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('reuses a corrected transcript, saves notes and tasks together and rejects late results', async () => {
+    const libraryRoot = fsSync.mkdtempSync(path.join(os.tmpdir(), 'mn-subscription-'));
+    try {
+      insert('planning');
+      const folder = path.join(libraryRoot, 'meetings', 'planning');
+      fsSync.mkdirSync(folder, {recursive: true});
+      const summary = path.join(folder, 'summary.md'), transcript = path.join(folder, 'transcript.md');
+      fsSync.writeFileSync(summary, 'Original user notes');
+      fsSync.writeFileSync(transcript, 'Alice: Ship the revised design.');
+      actionItems.replaceForMeeting('planning', [{ text: 'Keep my task', owner: 'Bob', due_date: null }]);
+      const original = actionItems.listByMeeting('planning')[0]!;
+      const artifactCache = new ArtifactCache();
+      const terminology = new TerminologyService(new TerminologyRepo(db), {
+        libraryRoot, meetings, speakers, artifactCache, actionItems, userName: () => '',
+        beforeSummaryChange: id => notesHistory.capture(id, 'Before notes changed'),
+      });
+      const notesHistory = new NotesHistory(db, { libraryRoot, meetings, items: actionItems, terminology });
+      const result = { summary: '## Overview\nDesign review\n\n## Action Items\n- Ship the revised design',
+        actionItems: [{ text: 'Ship the revised design', owner: 'Alice', due_date: null }] };
+      const summarize = vi.fn(async () => result);
+      const unexpected = vi.fn(async () => {});
+      const pipeline = new Pipeline({
+        ctx: { libraryRoot, meetings, terminology, artifactCache, notesHistory, actionItems,
+          subscriptions: { summarize }, settings: { get: () => undefined },
+          logger: { info() {}, error() {} }, llmSupervisor: { ensureReady: unexpected },
+        } as unknown as PipelineContext,
+        stages: { transcribing: unexpected, diarizing: unexpected, merging: unexpected, identifying: unexpected,
+          extracting: unexpected, summarizing: runSummarizing },
+      });
+      registerIpcHandlers({ handle: (channel: string, handler: TestHandler) => handlers.set(channel, handler) } as unknown as IpcMain,
+        baseServices({ meetings, speakers, actionItems, libraryRoot, pipeline, terminology, notesHistory, artifactCache }));
+      const request = () => invoke('subscriptions:summarize', 'planning', { provider: 'claude', confirmed: true });
+      expect(() => invoke('subscriptions:summarize', 'planning', { provider: 'claude' })).toThrow(/Confirm/);
+      request();
+      expect(() => request()).toThrow(/Stop/);
+      expect(fsSync.readFileSync(summary, 'utf8')).toBe('Original user notes');
+      await vi.waitFor(() => expect(meetings.findById('planning')?.status).toBe('done'));
+      expect(summarize).toHaveBeenCalledWith('claude', expect.stringContaining('planning'), 'Alice: Ship the revised design.', expect.anything());
+      expect((await invoke('meetings:get', 'planning')).models.llm).toBe('Claude Code');
+      expect(notesHistory.list('planning')).toHaveLength(1);
+      expect(actionItems.listByMeeting('planning')).toEqual(expect.arrayContaining([original,
+        expect.objectContaining({ sourceQuote: 'Ship the revised design' })]));
+      const revision = notesHistory.revision('planning');
+      summarize.mockImplementationOnce(async () => {
+        fsSync.writeFileSync(transcript, 'New transcript');
+        return { ...result, summary: '## Overview\nStale answer' };
+      });
+      request();
+      await vi.waitFor(() => expect(meetings.findById('planning')?.status).toBe('failed'));
+      fsSync.writeFileSync(transcript, 'Alice: Ship the revised design.');
+      expect(notesHistory.revision('planning')).toBe(revision);
+      request();
+      await invoke('pipeline:cancel', 'planning');
+      expect(notesHistory.revision('planning')).toBe(revision);
+      expect(pipeline.pendingProvider('planning')).toBeUndefined();
+      expect(unexpected).not.toHaveBeenCalled();
+      expect(invoke('meetings:delete', 'planning')).toBe(true);
+    } finally {
+      fsSync.rmSync(libraryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('cancels a waiting recording independently, then waits for summary cleanup before allowing deletion', async () => {
+    const libraryRoot = fsSync.mkdtempSync(path.join(os.tmpdir(), 'mn-stop-delete-'));
+    try {
+      for (const id of ['active', 'waiting', 'later']) {
+        const audioPath = path.join(libraryRoot, id + '.m4a');
+        fsSync.writeFileSync(audioPath, id);
+        meetings.insert({ id, slug: id, title: id, startedAt: null, durationS: 60, audioPath, status: 'processing',
+          pipelineStage: id === 'active' ? 'summarizing' : 'discovered' });
+      }
+      let release!: () => void;
+      const cleanup = new Promise<void>(resolve => { release = resolve; });
+      let signal: AbortSignal | undefined;
+      const unexpected = vi.fn(async () => {});
+      const pipeline = new Pipeline({
+        ctx: { libraryRoot, meetings, logger: { info() {}, error() {} } } as unknown as PipelineContext,
+        stages: { transcribing: unexpected, diarizing: unexpected, merging: unexpected, identifying: unexpected,
+          extracting: unexpected, summarizing: async (_, ctx) => { signal = ctx.signal; await cleanup; } },
+      });
+      const changes: string[] = [];
+      pipeline.onMeetingStageChange(id => changes.push(id));
+      registerIpcHandlers({ handle: (channel: string, handler: TestHandler) => handlers.set(channel, handler) } as unknown as IpcMain,
+        baseServices({ meetings, speakers, actionItems, libraryRoot, pipeline }));
+      pipeline.enqueue('active'); pipeline.enqueue('waiting'); pipeline.enqueue('later');
+      pipeline.pause();
+      await invoke('pipeline:cancel', 'waiting');
+      expect(changes).toContain('waiting');
+      expect(signal?.aborted).toBe(false);
+      expect(pipeline.getStatus()).toMatchObject({ currentId: 'active', queueIds: ['later'] });
+      expect(meetings.findById('waiting')?.status).toBe('pending');
+      expect(invoke('meetings:delete', 'waiting')).toBe(true);
+      expect(() => invoke('meetings:start', 'waiting')).toThrow(/not found/);
+      const stopped = invoke('pipeline:cancel', 'active');
+      expect(signal?.aborted).toBe(true);
+      expect(pipeline.getStatus().cancelling).toBe(true);
+      expect(() => invoke('meetings:delete', 'active')).toThrow(/Wait for processing/);
+      release();
+      await stopped;
+      expect(pipeline.getStatus()).toMatchObject({ currentId: null, queueIds: ['later'], paused: true });
+      expect(unexpected).not.toHaveBeenCalled();
+      expect(invoke('meetings:delete', 'active')).toBe(true);
+      for (const id of ['active', 'waiting']) {
+        expect(invoke('meetings:undo-delete', id)).toBe(true);
+        expect(meetings.findById(id)?.status).toBe('pending');
+        expect(fsSync.readFileSync(path.join(libraryRoot, id + '.m4a'), 'utf8')).toBe(id);
+      }
     } finally {
       fsSync.rmSync(libraryRoot, { recursive: true, force: true });
     }

@@ -1,3 +1,4 @@
+import type { SubscriptionProvider } from '../../../../shared/subscription-summary';
 import type { DraftKind } from '../../../../shared/meeting-insights.js';
 // electron/renderer/src/views/meeting-detail/types.ts
 // Shared meeting-page types, moved out of MeetingDetailView.tsx (#256).
@@ -28,6 +29,7 @@ export interface MeetingDetail {
   transcriptMd: string | null;
   rawTranscriptText: string | null;
   summaryMd: string | null;
+  pendingProvider?: SubscriptionProvider;
   personalNotes?: string;
   drafts?: Partial<Record<DraftKind,{baseline:string;body:string}>>;
   summaryStale?: boolean;
