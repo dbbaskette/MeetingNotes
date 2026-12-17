@@ -13,11 +13,15 @@ including Vitest, which needs Electron and the native SQLite module.
 3. Use `kiln --json run wait RUN_ID --timeout 300` until complete. Check
    `cleaned` and read `kiln --json run logs RUN_ID` for the results.
 
-Quick runs the tests, build, source launch, type checks, documentation,
+Quick runs the tests, build, PDF export, source launch, type checks, documentation,
 dependency checks and lint. Full includes quick and starts a second disposable
 Mac for the audio helper, Browse benchmark and UI fixtures. Each clone installs
 checksum-verified Node 22 and media tools in temporary storage. No changes to
 the Golden Image or GitHub runner are required.
+
+The PDF check prints synthetic meeting notes through Electron and reads them
+with macOS PDFKit. Open `pdf-export.pdf` in the first step’s results to inspect
+the page layout, repeating table headers and selected checklist.
 
 Kiln snapshots include Git-listed worktree files and non-ignored new files,
 without Git history. Kiln records the commit and fingerprint on the host.

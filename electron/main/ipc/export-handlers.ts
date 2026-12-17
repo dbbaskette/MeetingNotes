@@ -64,6 +64,7 @@ export function registerExportHandlers(ipc: IpcMain, s: IpcServices): void {
     const result = await exporter.export({
       items, meetingTitle: meeting.title, meetingFolder: folder,
       meetingId: meeting.id, meetingSlug: meeting.slug,
+      meetingStartedAt: meeting.startedAt, meetingDurationS: meeting.durationS,
       ownerIdentity: {
         userSpeakerId: s.settings.get('userSpeakerId'),
         userDisplayName: uniqueOwnerName(s.speakers.list(),s.settings.get('userSpeakerId')),
