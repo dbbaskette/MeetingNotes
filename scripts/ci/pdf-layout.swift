@@ -5,7 +5,7 @@ let file = URL(fileURLWithPath: CommandLine.arguments[1])
 guard let document = PDFDocument(url: file), document.pageCount >= 2 else {
     fatalError("Expected a multipage PDF")
 }
-precondition(document.documentAttributes?[.titleAttribute] as? String == "Summer reading festival")
+precondition(document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String == "Summer reading festival")
 let pages = (0..<document.pageCount).map { document.page(at: $0)?.string ?? "" }
 let text = pages.joined(separator: "\n")
 precondition(pages.prefix(2).allSatisfy { $0.contains("Checkpoint") }, "Table header did not repeat")
