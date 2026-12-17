@@ -37,9 +37,35 @@ it('cancels only the selected current meeting and allows the queued meeting to f
   const done = new Promise<void>(resolve => pipeline.onMeetingComplete(id => { if (id === 'next') resolve(); }));
   pipeline.enqueue('cancel'); pipeline.enqueue('next'); await ready;
   expect(() => pipeline.cancelCurrent('next')).toThrow(/no longer/);
-  pipeline.cancelCurrent('cancel'); await done;
-  expect(signal?.aborted).toBe(true); expect(meetings.findById('cancel')?.status).toBe('failed');
+  const stopped = pipeline.cancelCurrent('cancel');
+  pipeline.enqueue('cancel');
+  await stopped;
+  expect(signal?.aborted).toBe(true);
+  expect(pipeline.getStatus().queueIds).not.toContain('cancel');
+  expect(meetings.findById('cancel')).toMatchObject({status: 'pending', pipelineStage: 'discovered', errorMessage: null});
+  expect(meetings.processingHistory('cancel')).toEqual([]);
+  await done;
   expect(meetings.findById('next')?.status).toBe('done');
+});
+it('does not enter the speaker gate if stopped during the review lookup', async () => {
+  fixture('gate'); meetings.updateSkipSpeakerId('gate', false);
+  const ctx = context();
+  ctx.speakers.linkToMeeting('gate', 'SPEAKER_00', null, 0);
+  let started!: () => void;
+  const ready = new Promise<void>(resolve => { started = resolve; });
+  let finish!: () => void;
+  const lookup = new Promise<void>(resolve => { finish = resolve; });
+  ctx.artifactCache = { readJson: async () => { started(); await lookup; return null; } } as unknown as PipelineContext['artifactCache'];
+  const pipeline = new Pipeline({ ctx, stages: stages() });
+  const gates: string[] = [];
+  pipeline.onAwaitingSpeakerId(id => gates.push(id));
+  pipeline.enqueue('gate');
+  await ready;
+  const stopped = pipeline.cancelCurrent('gate');
+  finish();
+  await stopped;
+  expect(gates).toEqual([]);
+  expect(meetings.findById('gate')?.status).toBe('pending');
 });
 it('notes-first continues without marking unknown voices confirmed', async () => {
   fixture('notes'); meetings.updateSkipSpeakerId('notes', false);
@@ -48,4 +74,60 @@ it('notes-first continues without marking unknown voices confirmed', async () =>
   const pipeline = new Pipeline({ ctx, stages: stages() }); await pipeline.run('notes');
   expect(meetings.findById('notes')?.status).toBe('done');
   expect(ctx.speakers.listForMeeting('notes')[0]?.rosterSpeakerId).toBeNull();
+});
+
+it('binds a subscription to one recording through review and forgets it on removal or restart', async () => {
+  fixture('recording'); fixture('other');
+  meetings.updateSkipSpeakerId('recording', false);
+  const ctx = context();
+  ctx.speakers.linkToMeeting('recording', 'SPEAKER_00', null, 0);
+  ctx.artifactCache = { readJson: async () => null } as unknown as PipelineContext['artifactCache'];
+  const seen: string[] = [];
+  const work = stages();
+  work.transcribing = async () => { seen.push('speech'); };
+  work.summarizing = async (_, run) => { seen.push(run.subscriptionProvider ?? 'configured'); };
+  work.extracting = async () => { seen.push('extract'); };
+  const pipeline = new Pipeline({ctx, stages: work});
+  pipeline.pause();
+  pipeline.enqueue('other', 'claude');
+  pipeline.removeQueued('other');
+  expect(pipeline.pendingProvider('other')).toBeUndefined();
+  pipeline.enqueue('other', 'claude');
+  pipeline.clearQueue();
+  expect(pipeline.pendingProvider('other')).toBeUndefined();
+  pipeline.enqueue('recording', 'codex');
+  const idle = () => new Promise<void>(resolve => {
+    const off = pipeline.onStatusChange(s => { if (!s.currentId && !s.queueLength) { off(); resolve(); } });
+  });
+  const parked = idle();
+  pipeline.resume();
+  await parked;
+  expect(meetings.findById('recording')?.status).toBe('awaiting_user');
+  expect(seen).toEqual(['speech']);
+  expect(new Pipeline({ctx, stages: work}).pendingProvider('recording')).toBeUndefined();
+  meetings.updateStage('recording', 'summarizing');
+  meetings.updateStatus('recording', 'processing');
+  const done = idle();
+  pipeline.enqueue('recording', pipeline.pendingProvider('recording'));
+  pipeline.enqueue('other');
+  await done;
+  expect(seen).toEqual(['speech', 'codex', 'speech', 'configured', 'extract']);
+  expect(pipeline.pendingProvider('recording')).toBeUndefined();
+});
+
+it('quitting aborts and awaits a subscription run instead of leaving its CLI running', async () => {
+  fixture('quit');
+  meetings.updateStage('quit', 'summarizing');
+  const work = stages();
+  let stopped = false;
+  work.summarizing = async (_, ctx) => {
+    await new Promise<void>(resolve => ctx.signal!.addEventListener('abort', () => resolve(), { once: true }));
+    stopped = true;
+  };
+  const pipeline = new Pipeline({ctx: context(), stages: work});
+  pipeline.enqueue('quit', 'claude');
+  await pipeline.drain();
+  expect(stopped).toBe(true);
+  expect(meetings.findById('quit')?.status).toBe('pending');
+  expect(pipeline.getStatus().currentId).toBeNull();
 });

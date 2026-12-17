@@ -31,7 +31,8 @@ export async function report({ out, app, source, artifacts = [] }) {
   const pins = readJson('speech-engine/Package.resolved').pins;
   const timestamp = new Date().toISOString();
   const sourceCode = source ?? sourceIdentity();
-  if (![sourceCode.commit, sourceCode.tree].every((s) => /^[a-f0-9]{40}$/.test(s)))
+  const snapshot = sourceCode.kind === 'kiln-snapshot' && !app && !artifacts.length;
+  if (!/^[a-f0-9]{40}$/.test(sourceCode.tree) || (!snapshot && !/^[a-f0-9]{40}$/.test(sourceCode.commit)))
     throw Error('Missing source identity');
   mkdirSync(out, { recursive: true });
   const hashes = {};
@@ -56,7 +57,7 @@ export async function report({ out, app, source, artifacts = [] }) {
             ? 'npm lockfile (all platforms) and resolved Swift dependencies'
             : 'macOS application archive, Electron, linked Swift dependencies and native files',
       },
-      { name: 'meetingnotes:commit', value: sourceCode.commit },
+      ...(snapshot ? [] : [{ name: 'meetingnotes:commit', value: sourceCode.commit }]),
       { name: 'meetingnotes:tree', value: sourceCode.tree },
     ];
     addSwift(bom, pins, policy, bom === runtime);
@@ -161,13 +162,14 @@ export async function report({ out, app, source, artifacts = [] }) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { values } = parseArgs({
-    options: { out: { type: 'string' }, app: { type: 'string' }, guest: { type: 'boolean' } },
+    options: { out: { type: 'string' }, app: { type: 'string' }, guest: { type: 'boolean' }, snapshot: { type: 'boolean' } },
   });
   const out = values.out ?? path.join('release', 'reports-' + Date.now());
   if (existsSync(path.join(out, 'SHA256SUMS'))) throw Error('Choose a fresh report directory');
+  if (values.snapshot && (!values.guest || values.app)) throw Error('Snapshot provenance is only for guest source checks');
   const source = values.guest
     ? {
-        commit: process.env.MN_SOURCE_COMMIT,
+        ...(values.snapshot ? { kind: 'kiln-snapshot' } : { commit: process.env.MN_SOURCE_COMMIT }),
         tree: process.env.MN_SOURCE_TREE,
         dirty: process.env.MN_SOURCE_DIRTY !== '0',
       }

@@ -8,6 +8,7 @@ import { buildDiagnosticsReport } from '../../lib/diagnostics-report';
 import { useToast } from '../../components/Toasts';
 import { formatLogTimestamp } from '../../lib/log-timestamp.js';
 import { effectiveLlmUrl as providerUrl, isIdleProbe } from '../../../../shared/inference-endpoints.js';
+import { SubscriptionProviders } from '../../components/SubscriptionProviders';
 import { Field } from './Field';
 import type { EditSetting, ProviderAvailability, Settings, UpdateSetting } from './types';
 
@@ -28,6 +29,10 @@ export function SummaryProviderSettings({
 }): React.JSX.Element {
   return (
     <>
+      <Field label="Subscription summaries">
+        <p className="text-xs text-ink-muted mb-2">For one meeting, choose Processing → Summarize with… and confirm what to send. Automatic processing keeps using the provider below. Checking sign-in makes no model request.</p>
+        <SubscriptionProviders />
+      </Field>
       <Field label="Summary provider (LLM lifecycle)">
         <select
           value={s.summaryProvider}

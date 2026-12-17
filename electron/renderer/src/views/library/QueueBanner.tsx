@@ -90,7 +90,7 @@ export function QueueBanner({ status, meetings, onOpen, onChanged, toast }: Queu
         Queue paused{currentId && !cancelling ? ' · Current meeting will finish' : ''}
       </p>}
       <div className={`flex flex-wrap items-center gap-1 px-2 py-2 ${currentId ? 'border-t border-brand-indigo/15' : ''}`}>
-        {queueLength > 0 && <WaitingMeetings status={status} meetings={meetings} onChanged={onChanged} toast={toast} />}
+        {queueLength > 0 && <WaitingMeetings status={status} meetings={meetings} onOpen={onOpen} onChanged={onChanged} toast={toast} />}
         <div className="ml-auto flex items-center gap-1.5">
           <button type="button" disabled={busy} onClick={() => void togglePause()}
             title={paused ? 'Resume queued meetings' : 'Pause the queue after the current meeting'}
@@ -107,7 +107,7 @@ export function QueueBanner({ status, meetings, onOpen, onChanged, toast }: Queu
 
 // The details follow the controls visually so expanding never moves a button
 // under the pointer. Keep long queues bounded and avoid extra meeting fetches.
-function WaitingMeetings({ status, meetings, onChanged, toast }: Omit<QueueProps, 'onOpen'>) {
+function WaitingMeetings({ status, meetings, onOpen, onChanged, toast }: QueueProps) {
   const [expanded, setExpanded] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -136,7 +136,12 @@ function WaitingMeetings({ status, meetings, onChanged, toast }: Omit<QueueProps
     </button>
     {expanded && <div className="order-last min-w-0 basis-full border-t border-brand-indigo/15 pt-2 text-xs">
       <ol className="list-decimal list-inside space-y-1 text-ink-soft">
-        {preview.map(id => <li key={id} className="truncate" title={titles?.get(id)}>{titles?.get(id) || 'Queued meeting'}</li>)}
+        {preview.map(id => <li key={id}>
+          <button type="button" className="block w-full truncate text-left text-brand-indigo hover:underline"
+            title={titles?.get(id)} onClick={() => onOpen(id, { title: titles?.get(id), status: 'processing' })}>
+            {titles?.get(id) || 'Queued meeting'}
+          </button>
+        </li>)}
       </ol>
       <div className="mt-2 flex items-center justify-between">
         <span className="text-ink-muted">{queueLength > preview.length && `+${queueLength - preview.length} more`}</span>

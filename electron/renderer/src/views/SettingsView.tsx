@@ -182,7 +182,7 @@ export function SettingsView({ initialSection,
       <SettingsSection section="Integrations" keywords="Obsidian vault sync">
         <ObsidianSettings />
       </SettingsSection>
-      <SettingsSection section="Advanced" keywords="summary provider lifecycle LLM LM Studio Ollama endpoint URL model">
+      <SettingsSection section="Advanced" keywords="subscription Codex Claude Code summary provider lifecycle LLM LM Studio Ollama endpoint URL model">
         <SummaryProviderSettings s={s} edit={edit} update={update} providers={providers} models={models} modelsLoading={modelsLoading}
           refreshModels={refreshModels} healthCheck={healthCheck} changeLlmModel={changeLlmModel}
           effectiveLlmUrl={effectiveLlmUrl} providerLabel={providerLabel} />

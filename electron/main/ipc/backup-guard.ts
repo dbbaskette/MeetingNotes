@@ -40,6 +40,7 @@ const reads = new Set([
   'llm:detect-providers',
   'llm:probe',
   'pipeline:status',
+  'subscriptions:status',
   'app:get-version',
   'logs:tail',
   'google:auth-status',

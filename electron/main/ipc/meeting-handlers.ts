@@ -1,3 +1,4 @@
+import { subscriptionNames, subscriptionProviders, type SubscriptionProvider } from '../../shared/subscription-summary.js';
 import { type DraftKind, sections, decisionList } from '../../shared/meeting-insights.js';
 import { BrowserWindow, type IpcMain } from 'electron';
 import fs from 'node:fs';
@@ -175,6 +176,8 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
       s.artifactCache.readJson<{ provider?: string; engine?: string }>(path.join(folder, 'processing-speech.json')).catch(() => null),
       s.artifactCache.readText(path.join(folder, 'summary.md')),
     ]);
+    const savedProvider = summaryMd && s.terminology?.summaryProvider?.(id, summaryMd);
+    const pendingProvider = s.pipeline.pendingProvider?.(id);
     const items = s.actionItems.listByMeeting(id);
     // Owner identity for the per-item `isMine` flag — drives the task-app
     // export modal (which lists only the user's own items) and the "set who
@@ -207,6 +210,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
       // Whether the user has set "You are…" — task-app export is gated on this.
       userIdentified: userIsIdentified(me),
       summaryMd,
+      pendingProvider,
       summaryStale: s.terminology?.stale(id as string) ?? false,
       // Voices were named after these notes were written with SPEAKER_00-
       // style labels; the notes panel offers to regenerate them (#252).
@@ -219,7 +223,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
         isMine: isMyItem(ai, me),
       })),
       // The engine pinned for this meeting's last speech run, not the current setting.
-      models: { stt: speech?.provider === 'native' ? TRANSCRIPTION_ENGINE_LABELS[speech.engine === 'whisperkit' ? 'whisperkit' : 'apple'] : undefined, llm: settingsSnapshot.llmModel },
+      models: { stt: speech?.provider === 'native' ? TRANSCRIPTION_ENGINE_LABELS[speech.engine === 'whisperkit' ? 'whisperkit' : 'apple'] : undefined, llm: savedProvider ? subscriptionNames[savedProvider] : settingsSnapshot.llmModel },
     };
   });
 
@@ -314,6 +318,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
         audioPath: m.audioPath, slug: m.slug,
       });
     } catch { /* partial move is fine; restore will recover what it can */ }
+    s.pipeline.forgetProvider?.(id);
     s.meetings.softDelete(id);
     return true;
   });
@@ -347,6 +352,27 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     return s.meetings.findSoftDeleted()
       .sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? ''))
       .map((m) => ({ id: m.id, title: m.title, deletedAt: m.deletedAt }));
+  });
+
+  ipc.handle(IPC_CHANNELS.subscriptionStatus, () => s.pipeline.subscriptionStatus());
+  ipc.handle(IPC_CHANNELS.subscriptionSummarize, (_e, id: string, choice: { provider: SubscriptionProvider; confirmed: true }) => {
+    if (choice?.confirmed !== true || !subscriptionProviders.includes(choice.provider)) throw new Error('Confirm the provider for this meeting.');
+    const m = s.meetings.findById(id);
+    if (!m || m.deletedAt) throw new Error('Meeting no longer exists');
+    if (isSplitting(id)) throw new Error(SPLIT_BUSY_MESSAGE);
+    const status = s.pipeline.getStatus();
+    if (m.status === 'processing' || status.currentId === id || status.queueIds.includes(id))
+      throw new Error('Stop the current run before starting another.');
+    if (s.meetings.drafts(id).summary) throw new Error('Save or discard your summary draft first.');
+    const file = path.join(meetingFolderPath(s.libraryRoot, m.slug), 'transcript.md');
+    const hasText = fs.existsSync(file) && fs.readFileSync(file, 'utf8').trim().length > 0;
+    // A partially completed speech run still needs identification and review.
+    const stage = !hasText ? 'discovered' : m.pipelineStage === 'merging' || m.pipelineStage === 'identifying'
+      ? 'identifying' : m.pipelineStage === 'awaiting_speaker_id' ? 'awaiting_speaker_id' : 'summarizing';
+    clearGateNotified(id, s.gateNotified);
+    s.meetings.updateStage(id, stage);
+    s.meetings.updateStatus(id, 'processing');
+    s.pipeline.enqueue(id, choice.provider);
   });
 
   ipc.handle(IPC_CHANNELS.meetingsRerun, (_e, id: string, fromStage: string) => {
@@ -411,8 +437,8 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
       throw new Error(SPLIT_BUSY_MESSAGE);
     }
     const m = s.meetings.findById(id);
-    if (!m) return false;
-    if (pendingOnly && (m.deletedAt || m.status !== 'pending')) return false;
+    if (!m || m.deletedAt) return false;
+    if (pendingOnly && m.status !== 'pending') return false;
     s.meetings.updateStatus(id, 'processing');
     try {
       s.pipeline.enqueue(id);
@@ -448,7 +474,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
         // Leaving the gate — forget the notified flag so a future re-entry alerts.
         clearGateNotified(id, s.gateNotified);
         s.meetings.updateStatus(id, 'processing');
-        s.pipeline.enqueue(id);
+        s.pipeline.enqueue(id, s.pipeline.pendingProvider?.(id));
       }
     }
   });
@@ -476,7 +502,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     // future ones.)
     s.meetings.updateStage(id, 'summarizing');
     s.meetings.updateStatus(id, 'processing');
-    s.pipeline.enqueue(id);
+    s.pipeline.enqueue(id, s.pipeline.pendingProvider?.(id));
   });
 
   ipc.handle(IPC_CHANNELS.meetingsSaveDraft, (_e,id:string,kind:DraftKind,draft:{baseline:string;body:string}|null)=>s.meetings.saveDraft(id,kind,draft));

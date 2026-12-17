@@ -1,6 +1,10 @@
 // electron/renderer/src/views/meeting-detail/ProcessingMenu.tsx
 // Moved out of MeetingDetailView.tsx (#256).
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { subscriptionNames, type SubscriptionProvider } from '../../../../shared/subscription-summary';
+import { hasMeetingDraft } from '../../lib/unsaved-guard';
+import { ModalShell } from '../../components/ModalShell';
+import { SubscriptionProviders } from '../../components/SubscriptionProviders';
 import { api } from '../../ipc/client';
 import { MeetingTemplatePicker } from '../../components/SummaryTemplates';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -20,6 +24,8 @@ export function ProcessingMenu({
   meeting: MeetingDetail;
   onReload: () => Promise<void>;
 }): React.JSX.Element {
+  const [picker, setPicker] = useState<string | null>(null);
+  const [choice, setChoice] = useState<SubscriptionProvider | null>(null);
   const [open, setOpen] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +45,17 @@ export function ProcessingMenu({
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onPointer); document.removeEventListener('keydown', onKey); };
   }, [open]);
+  function closePicker() { setChoice(null); setPicker(null); }
+  async function summarize(provider: SubscriptionProvider) {
+    if (picker !== meeting.id || busy || meeting.status === 'processing') return;
+    closePicker(); setBusy(true); setOperationError(null);
+    try {
+      if (hasMeetingDraft(meeting.id)) throw new Error('Save or discard your edits first.');
+      await api.meetings.summarizeWith(meeting.id, provider, true);
+      await onReload();
+    } catch (error) { setOperationError((error as Error).message); }
+    finally { setBusy(false); }
+  }
   async function startProcessing(): Promise<void> {
     setBusy(true); setOperationError(null);
     try { await api.meetings.start(meeting.id); await onReload(); }
@@ -62,9 +79,32 @@ export function ProcessingMenu({
 
   return (
     <div ref={container} className="relative shrink-0">
+      {picker === meeting.id && !isProcessing && (choice ? (
+        <ConfirmDialog open title={`Summarize “${meeting.title}” with ${subscriptionNames[choice]}?`}
+          body={<div className="space-y-2 break-words">
+            <p>For this meeting only, {choice === 'codex' ? 'OpenAI' : 'Anthropic'} will receive the speaker-labeled transcript, names, meeting title, template and detail instructions through your signed-in CLI.</p>
+            <p>Transcription and speaker review happen on your Mac. Audio, personal notes and attachments stay out of the request.</p>
+            <p>Account limits, billing settings and provider data policies apply. New notes replace the saved summary after validation. Existing tasks and notes history are kept.</p>
+          </div>}
+          confirmLabel={`Summarize with ${subscriptionNames[choice]}`} onCancel={closePicker} onConfirm={() => void summarize(choice)} />
+      ) : (
+        <ModalShell title="Summarize with…" onClose={closePicker}>
+          <h2 className="text-base font-semibold">Summarize with…</h2>
+          <p className="text-sm text-ink-muted mt-1 mb-4 break-words">{meeting.title}</p>
+          <button type="button" className="w-full rounded-lg border border-surface-border p-3 text-sm text-left font-medium hover:bg-surface-sunken"
+            onClick={() => {
+              closePicker();
+              if (neverProcessed) void startProcessing();
+              else setRerunStage(['discovered', 'transcribing', 'diarizing', 'merging', 'identifying', 'awaiting_speaker_id'].includes(meeting.pipelineStage) ? meeting.pipelineStage : 'summarizing');
+            }}>Configured provider</button>
+          <p className="text-xs text-ink-muted mt-4 mb-2">Use a subscription for this meeting only. Review what will be shared before sending.</p>
+          <SubscriptionProviders choose={setChoice} />
+          <div className="flex justify-end"><button data-dialog-initial-focus type="button" className="text-sm text-ink-muted hover:text-ink py-1 px-2" onClick={closePicker}>Cancel</button></div>
+        </ModalShell>
+      ))}
       <ConfirmDialog open={rerunStage !== null} title="Re-run processing?" body="Generated results from the selected stage onward will be replaced. Notes and action items are saved in history. When a transcript is replaced, its previous version (including edits) is kept as a snapshot in the meeting folder. Original audio and remembered terminology are kept." confirmLabel="Re-run" onCancel={() => setRerunStage(null)} onConfirm={() => { if (rerunStage) void rerunFrom(rerunStage); }}/>
       <div className="flex items-center gap-2">
-        {neverProcessed && (
+        {meeting.status === 'pending' && (
           <button
             type="button"
             onClick={() => void startProcessing()}
@@ -72,7 +112,7 @@ export function ProcessingMenu({
             className="bg-brand-solid text-white text-sm font-semibold rounded-lg px-3 py-1.5 hover:bg-brand-solid/90 transition inline-flex items-center gap-1.5 disabled:opacity-60"
           >
             <Icon name="play" className="w-3.5 h-3.5" />
-            Process recording
+            {neverProcessed ? 'Process recording' : 'Resume processing'}
           </button>
         )}
         {isProcessing && <RunControl meeting={meeting} onReload={onReload} />}
@@ -102,6 +142,11 @@ export function ProcessingMenu({
             </div>
           )}
           <MeetingTemplatePicker meetingId={meeting.id} disabled={isProcessing} />
+          {!isProcessing && <button type="button" disabled={busy} onClick={() => {
+            setOpen(false); setChoice(null); setPicker(meeting.id);
+          }} className="w-full text-left text-[13px] font-semibold border border-surface-border rounded-lg py-2 px-2.5 hover:border-brand-indigo/50">
+            Summarize with…
+          </button>}
           {neverProcessed ? (
             <div className="text-xs text-ink-muted">
               The template applies when you process this recording.
@@ -136,12 +181,15 @@ export function ProcessingMenu({
   );
 }
 
-// Waiting meetings are also marked 'processing' on disk. Only offer to
-// stop the live one, and dismiss its dialog immediately if the queue moves.
+// Waiting and active meetings share the same persisted status. Key by
+// state so a queue advance dismisses an open removal confirmation.
 function RunControl({ meeting, onReload }: { meeting: MeetingDetail; onReload: () => Promise<void> }) {
   const status = usePipelineSnapshot();
   if (status.currentId !== meeting.id) {
-    return status.queueIds.includes(meeting.id) ? <span className="text-xs text-ink-muted">Queued</span> : null;
+    return status.queueIds.includes(meeting.id)
+      ? <CancelProcessingButton key={`queued-${meeting.id}`} meetingId={meeting.id} title={meeting.title}
+          queued placement="detail" onStopped={onReload} />
+      : null;
   }
   return <CancelProcessingButton key={meeting.id} meetingId={meeting.id} title={meeting.title}
     cancelling={status.cancelling} placement="detail" onStopped={onReload} />;

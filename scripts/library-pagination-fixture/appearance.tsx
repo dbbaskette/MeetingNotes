@@ -109,28 +109,52 @@ window.api.pipeline.onMeetingStageChange = listener => {
   return () => { stages.delete(listener); };
 };
 let queue = await window.api.pipeline.status();
-const queueCalls = { cancel: [] as string[], clear: 0 };
+const subscriptions: Array<[string, string, boolean]> = [];
+window.api.meetings.subscriptionStatus = async () => ({
+  codex: { ready: true, message: 'Synthetic account' },
+  claude: { ready: false, message: 'Sign in with your plan' },
+});
+window.api.meetings.summarizeWith = async (id, provider, confirmed) => {
+  subscriptions.push([id, provider, confirmed]);
+  const row = rows.find(item => item.id === id)!;
+  row.models = { ...row.models, llm: 'Codex' };
+};
+const queueCalls = { subscriptions, cancel: [] as string[], clear: 0, deleted: [] as string[] };
 const publish = (patch: Partial<Queue>) => {
   queue = { ...queue, ...patch };
   listeners.forEach(listener => listener(queue));
 };
 window.api.pipeline.onStatusChange = listener => { listeners.add(listener); return () => listeners.delete(listener); };
 window.api.pipeline.status = async () => queue;
-window.api.pipeline.cancel = async id => { queueCalls.cancel.push(id); publish({ cancelling: true }); };
+let releaseRun: (() => void) | undefined;
+window.api.pipeline.cancel = async id => {
+  queueCalls.cancel.push(id);
+  if (queue.currentId === id) {
+    publish({ cancelling: true });
+    await new Promise<void>(resolve => { releaseRun = resolve; });
+    publish({ currentId: null, cancelling: false, speechWork: undefined });
+  } else {
+    const queueIds = queue.queueIds.filter(value => value !== id);
+    publish({ queueIds, queueLength: queueIds.length });
+  }
+  Object.assign(rows.find(row => row.id === id)!, { status: 'pending' });
+  stages.forEach(listener => listener(id));
+};
+window.api.meetings.delete = async id => { queueCalls.deleted.push(id); return true; };
 window.api.pipeline.clear = async () => {
   queueCalls.clear++;
   const cleared = queue.queueIds;
   publish({ queueIds: [], queueLength: 0 });
   return { cleared };
 };
-(window as any).queueTest = { calls: queueCalls, publish, summarize() {
+(window as any).queueTest = { calls: queueCalls, publish, release() { releaseRun?.(); }, summarize() {
   Object.assign(rows[1]!, { pipelineStage: 'summarizing' });
   publish({ speechWork: undefined });
   stages.forEach(listener => listener(rows[1]!.id));
 }, start() {
   Object.assign(rows[1]!, { title: 'Customer feedback and launch planning with the design team', status: 'processing', pipelineStage: 'transcribing' });
   Object.assign(rows[2]!, { status: 'processing', pipelineStage: 'discovered' });
-  publish({ currentId: rows[1]!.id, queueLength: 1, queueIds: [rows[2]!.id],
+  publish({ currentId: rows[1]!.id, paused: false, cancelling: false, queueLength: 1, queueIds: [rows[2]!.id],
     speechWork: { transcription: 'running', transcriptionFraction: 0.62, speakers: 'running', sequential: false } });
 } };
 window.api.meetings.listIds = async filter => rows.filter(row => filter === 'all' || row.status === filter).map(row => row.id);

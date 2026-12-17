@@ -2,6 +2,7 @@
 // Speaker-ID gate controls and the failure banner, moved out of
 // MeetingDetailView.tsx (#256).
 import { useEffect, useRef, useState } from 'react';
+import { subscriptionNames } from '../../../../shared/subscription-summary';
 import { api } from '../../ipc/client';
 import { IconLabel } from '../../components/icons';
 import { isKnownReasoningModel } from '../../lib/reasoning-models';
@@ -81,7 +82,8 @@ export function SpeakerIdControls({
         <div className="flex flex-wrap items-center gap-4">
         <div className="flex-1 min-w-0">
           <div className="font-semibold text-status-warnText text-sm">
-            Paused — name your speakers before summarize runs
+            Paused — name your speakers before summarizing
+            {meeting.pendingProvider ? ' with ' + subscriptionNames[meeting.pendingProvider] : ' with the configured provider'}
           </div>
           <div className="text-xs text-status-warnText/80 mt-0.5">
             {totalSpeakers === 0
@@ -144,6 +146,12 @@ export function FailureBanner({
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
   if (meeting.status !== 'failed') return null;
+
+  if (meeting.errorMessage?.includes('Summarize with…')) {
+    return <div role="alert" className="px-5 py-4 border-b border-surface-border bg-danger-bg text-danger-text text-sm">
+      {meeting.errorMessage.replace(/^Error: /, '')}
+    </div>;
+  }
 
   const failedStep = USER_STEPS[stepIndexFor(meeting.pipelineStage)] ?? null;
   const diagnosis = processingDiagnosis(meeting.errorMessage);

@@ -1,3 +1,4 @@
+import type { SubscriptionAvailability, SubscriptionProvider } from '../shared/subscription-summary.js';
 import type { DraftKind } from '../shared/meeting-insights.js';
 import type {Snapshot} from '../shared/briefing.js';
 import type {MemoryTask} from '../shared/memory.js';
@@ -101,6 +102,8 @@ const IPC_CHANNELS = {
   meetingsSplitHint: 'meetings:split-hint',
   meetingsSplitContext: 'meetings:split-context',
   meetingsSplit: 'meetings:split',
+  subscriptionStatus: 'subscriptions:status',
+  subscriptionSummarize: 'subscriptions:summarize',
   meetingsStart: 'meetings:start',
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
@@ -353,6 +356,10 @@ const api = {
      *  are processed from the start; the original moves to Trash (30 days). */
     split: (id: string, atS: number) =>
       ipcRenderer.invoke(IPC_CHANNELS.meetingsSplit, id, atS) as Promise<SplitResult>,
+    subscriptionStatus: (): Promise<SubscriptionAvailability> =>
+      ipcRenderer.invoke(IPC_CHANNELS.subscriptionStatus),
+    summarizeWith: (id: string, provider: SubscriptionProvider, confirmed: true): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.subscriptionSummarize, id, { provider, confirmed }),
     start: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.meetingsStart, id),
     /** Pending-only snapshot operation. At most 1,000 raw IDs per batch;
      * missing, deleted, non-pending, and failed items remain retryable. */

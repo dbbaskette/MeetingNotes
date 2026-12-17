@@ -66,5 +66,7 @@ app.whenReady().then(async () => {
   assert.equal(await run('document.body.innerText.includes("Needs attention")'), false, '112 finished meetings with unnamed voices produce no alert');
   assert.deepEqual(errors, []);
   console.log('STARTUP PASS: actual populated Library, 600 meetings, three expanded groups, 113 recovery items; subpixel jitter, resize, zoom, view switch and collapse; no React crash');
-  win.destroy(); app.quit();
+  // The test has already awaited its final renderer assertion and screenshot.
+  // A normal quit can stall on the hidden window's unload handlers in CI.
+  app.exit(0);
 }).catch(error => {console.error(error); app.exit(1);});

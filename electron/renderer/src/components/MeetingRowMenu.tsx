@@ -9,6 +9,7 @@ import { hasMeetingDraft } from '../lib/unsaved-guard';
 // mutation so the containing list re-queries.
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMenuKeyboard } from '../lib/menu-keyboard';
+import { usePipelineSnapshot } from '../lib/usePipelineSnapshot';
 import { createPortal } from 'react-dom';
 import { api } from '../ipc/client';
 import { useToast } from './Toasts';
@@ -278,11 +279,15 @@ function DeleteDialog({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const toast = useToast();
+  const pipeline = usePipelineSnapshot();
+  const running = pipeline.currentId === meeting.id;
+  const queued = pipeline.queueIds.includes(meeting.id);
 
   async function confirm(): Promise<void> {
     setBusy(true); setErr(null);
     try {
       if (hasMeetingDraft(meeting.id)) throw new Error('Save or discard your edits before deleting this meeting.');
+      if (running) await api.pipeline.cancel(meeting.id);
       await api.meetings.delete(meeting.id);
       // Offer a quick undo toast (10s) for the "oops, wrong row" case.
       // After the toast is gone, the meeting stays restorable from the
@@ -320,6 +325,8 @@ function DeleteDialog({
       <div className="text-sm text-ink-muted mb-4">
         <span className="font-mono text-ink">{meeting.title}</span>
         <br />
+        {running && <p className="my-2">Processing will stop before this meeting moves to Recently deleted.</p>}
+        {queued && <p className="my-2">This meeting will be removed from the processing queue.</p>}
         Moves the audio file, transcript, summary, and any exports into
         <strong> Recently deleted</strong>, where you can restore it for
         30 days. After that the files are permanently removed.
@@ -338,7 +345,7 @@ function DeleteDialog({
           disabled={busy}
           className="px-3 py-1.5 text-sm font-semibold text-white rounded-lg bg-danger-solid hover:brightness-90 disabled:opacity-50"
         >
-          {busy ? 'Deleting…' : 'Delete'}
+          {busy ? 'Deleting…' : running ? 'Stop and delete' : 'Delete'}
         </button>
       </div>
     </ModalShell>

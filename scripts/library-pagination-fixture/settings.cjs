@@ -29,6 +29,8 @@ app.whenReady().then(async () => {
   await input('input[type=search]','endpoint'); await settle(); assert.equal(await run('document.querySelectorAll("[aria-label=\\"Advanced settings\\"]:not([hidden])").length'),1);
   await input('input[type=search]','zzzzunknown'); await settle(); assert(await run('document.body.innerText.includes("No matching settings")'));
   await click('Advanced'); await settle();
+  assert(await run('document.body.innerText.includes("Use codex login") && document.body.innerText.includes("Signed in with a Claude plan")'));
+  assert.equal(await run('window.fixture.probes.length'), 0, 'Checking subscription status makes no model request');
   const provider = value => run(`(() => {const select = Array.from(document.querySelectorAll('select')).find(s => Array.from(s.options).some(o => o.value === 'ollama')); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,${JSON.stringify(value)}); select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   const testLlm = () => run('Array.from(document.querySelectorAll("[aria-label=\\"Advanced settings\\"] button")).find(b => b.textContent === "Test").click()');
   await provider('ollama'); await settle(); await testLlm(); await settle();

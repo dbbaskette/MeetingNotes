@@ -1,11 +1,10 @@
 // Synthetic, byte-for-byte comparison with the reviewed baseline. No user data.
-import { execFileSync } from 'node:child_process';
+import { readBaseline } from './ci/baselines/read.mjs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import assert from 'node:assert/strict';
 import { browse } from '../electron/main/obsidian/render.ts';
-const repo = process.env.MN_BENCH_REPO ?? process.cwd();
-const source = execFileSync('git', ['-c', `safe.directory=${repo}`, '-C', repo, 'show', 'a801017:electron/main/obsidian/render.ts'], {encoding: 'utf8'});
+const source = readBaseline('render-a801017.ts.txt', '8cc26c9dec833cb8170e0294d52a4861330a26df').toString('utf8');
 const helper = source.split('\n').find(line => line.startsWith('const text ='));
 const legacy = `${helper}\n${source.slice(source.indexOf('export function browse('))}`;
 const compiled = ts.transpile(legacy, {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022});

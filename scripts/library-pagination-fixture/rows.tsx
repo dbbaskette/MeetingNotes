@@ -33,7 +33,10 @@ requests.length = 0;
 const mutations: unknown[] = [];
 let finishDelete: (() => void) | null = null;
 let holdDelete = false;
-window.api = { meetings: {
+window.api = { pipeline: {
+  status: async () => ({ currentId: null, queueIds: [], queueLength: 0, paused: false }),
+  onStatusChange: () => () => {},
+}, meetings: {
   rename: async (id: string, title: string) => { mutations.push({ rename: id, title }); const row = data.find((row) => row.id === id)!; row.title = title; },
   delete: async (id: string) => { mutations.push({ delete: id }); if (holdDelete) await new Promise<void>(resolve => { finishDelete = resolve; }); },
   undoDelete: async () => true,

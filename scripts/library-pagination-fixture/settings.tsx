@@ -6,6 +6,12 @@ const nativeState = {supported: true, appleReady: false, speakerReady: false, bu
 let finishSpeech: (() => void) | undefined;
 (window as any).fixture = fixture;
 window.api = {
+  meetings: {
+    subscriptionStatus: async () => ({
+      codex: { ready: false, message: 'Use codex login' },
+      claude: { ready: true, message: 'Signed in with a Claude plan' },
+    }),
+  },
   nativeSpeech: {status: async () => ({...nativeState}), prepare: async () => {
     fixture.preparations++; Object.assign(nativeState, {busy: true, error: null, phase: 'Preparing Apple language assets', progress: 0.5});
     await new Promise<void>(resolve => {finishSpeech = resolve;});

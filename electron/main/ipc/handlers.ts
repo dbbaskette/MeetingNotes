@@ -321,7 +321,9 @@ export function registerIpcHandlers(ipc: IpcMain, s: IpcServices): void {
   });
 
   ipc.handle(IPC_CHANNELS.pipelineStatus, () => s.pipeline.getStatus());
-  ipc.handle(IPC_CHANNELS.pipelineCancel, (_e, id: string) => s.pipeline.cancelCurrent(id));
+  ipc.handle(IPC_CHANNELS.pipelineCancel, (_e, id: string) => {
+    if (!s.pipeline.removeQueued(id)) return s.pipeline.cancelCurrent(id);
+  });
   ipc.handle(IPC_CHANNELS.pipelinePause, () => { s.pipeline.pause(); });
   ipc.handle(IPC_CHANNELS.pipelineResume, () => { s.pipeline.resume(); });
   ipc.handle(IPC_CHANNELS.pipelineClear, () => {

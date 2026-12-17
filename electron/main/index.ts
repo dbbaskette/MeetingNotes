@@ -98,7 +98,7 @@ app.whenReady().then(async () => {
     // First: no meeting-boundary split may start a recording from here on,
     // and start() refuses, so nothing can begin after the scan below.
     const recordingsSettled = recordingManager.beginShutdown();
-    pipeline.drain();
+    const pipelineSettled = pipeline.drain().catch(() => logger.warn('shutdown:subscription-stop-failed', {}));
     nativeSpeech.close();
     obsidian.stop();
     void (async () => {
@@ -120,6 +120,7 @@ app.whenReady().then(async () => {
         nativeAppDetector.stop();
         clearInterval(trashPurgeTimer);
         await Promise.all([
+          pipelineSettled,
           llmSupervisor.stop(),
           watcher.stop(),
         ]);

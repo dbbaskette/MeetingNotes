@@ -40,6 +40,7 @@ import { RecordingRecoveryService, revealPathInFinder } from './recording/recove
 import { recordingsDirFor, libraryWatchPaths } from './lib/storage-paths.js';
 import { RosterService } from './speakers/roster-service.js';
 import { VoiceProfiles } from './speakers/voice-profiles.js';
+import { SubscriptionSummaries } from './llm/subscription-summary.js';
 import { Pipeline } from './pipeline/pipeline.js';
 import { recoverPendingMeetings } from './pipeline/recovery.js';
 import { runTranscribing } from './pipeline/stages/transcribing.js';
@@ -105,7 +106,7 @@ export async function createServices(smokeRoot: string | null) {
   if (migratedSecrets.length) logger.info('settings:secrets-encrypted', { keys: migratedSecrets });
   const artifactCache = new ArtifactCache();
   const terminology = new TerminologyService(new TerminologyRepo(db), {
-    libraryRoot, meetings, speakers, artifactCache, userName: () => settings.get('userName'),
+    libraryRoot, meetings, speakers, artifactCache, actionItems, userName: () => settings.get('userName'),
     beforeSummaryChange: id => notesHistory.capture(id, 'Before notes changed'),
   });
   const notesHistory = new NotesHistory(db, {libraryRoot, meetings, items: actionItems, terminology});
@@ -331,6 +332,7 @@ export async function createServices(smokeRoot: string | null) {
     : path.join(app.getAppPath(), 'speech-engine', '.build', 'release', 'meeting-notes-speech'), nativeModelFolder());
 
   const ctx = {
+    subscriptions: new SubscriptionSummaries(),
     nativeSpeech,
     summaryTemplateFor: (meetingId: string) => summaryTemplates.effectiveFor(meetingId),
     notesHistory,

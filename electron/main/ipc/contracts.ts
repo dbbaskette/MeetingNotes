@@ -199,6 +199,7 @@ export type ReviewedSpeaker = z.infer<typeof ReviewedSpeakerSchema>;
  * intentionally absent; load them from their dedicated endpoints on demand. */
 export const MeetingDetailSchema = MeetingSummarySchema.extend({
   summaryMd: z.string().nullable(),
+  pendingProvider: z.enum(['codex', 'claude']).optional(),
   audioPath: z.string(),
   /** True when the user has set Settings → "You are…" (userSpeakerId).
    *  Task-app exports (Reminders, Google Tasks) require it. */
@@ -267,6 +268,8 @@ export const IPC_CHANNELS = {
   meetingsSplitContext: 'meetings:split-context',
   /** Split one meeting into two at `atS` seconds; the original moves to Trash. */
   meetingsSplit: 'meetings:split',
+  subscriptionStatus: 'subscriptions:status',
+  subscriptionSummarize: 'subscriptions:summarize',
   meetingsStart: 'meetings:start',
   meetingsStartManyDetailed: 'meetings:start-many-detailed',
   meetingsSetSkipSpeakerId: 'meetings:set-skip-speaker-id',
