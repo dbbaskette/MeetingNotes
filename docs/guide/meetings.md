@@ -144,6 +144,14 @@ Corrections preserve raw transcription, speaker labels and audio timing, and sur
 
 Deleting an individual task offers immediate **Undo**, preserving its identity, source, owner, due date, completion, and export metadata. Undo refuses to overwrite newer task changes.
 
+### Export a PDF
+
+Open the meeting’s export panel and choose **PDF**. Select the tasks to include,
+or choose **None** for notes only. Choose **Export PDF** and pick a save location.
+The PDF includes the meeting date and duration when available. Use your PDF
+reader’s bookmarks to jump to a heading. Markdown tables keep their column
+alignment and repeat the header row when they continue on another page.
+
 ## Actions view
 
 *Every open action item, in one list.*

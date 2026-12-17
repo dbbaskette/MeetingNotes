@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT201260)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-333333?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT211814)
-[![Version](https://img.shields.io/badge/version-1.40.2-brightgreen)](docs/releases/v1.40.2.md)
+[![Version](https://img.shields.io/badge/version-1.41.0-brightgreen)](docs/releases/v1.41.0.md)
 [![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Website](https://img.shields.io/badge/website-dbbaskette.github.io%2FMeetingNotes-FFB224)](https://dbbaskette.github.io/MeetingNotes/)
 
@@ -85,6 +85,10 @@ from the app; see the [1.25.1 release notes](docs/releases/v1.25.1.md).
 summary fails only when the model really stalls, and "thinking Off" uses the
 lowest level a model offers when it can't turn thinking off; see the
 [1.25.2 release notes](docs/releases/v1.25.2.md).
+
+1.41 turns meeting PDFs into paginated reports with numbered sections, bookmarks
+and tables that repeat their column headings across pages. See the
+[1.41 release notes](docs/releases/v1.41.0.md).
 
 ## Optional automatic voice matching
 

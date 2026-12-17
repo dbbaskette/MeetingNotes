@@ -60,6 +60,8 @@ if [[ "$test_mode" == full || "$test_mode" == extended ]]; then
 fi
 run_check build npm run build
 if [[ "$test_mode" != extended ]]; then
+  run_check pdf-export env ELECTRON_RUN_AS_NODE= ./node_modules/.bin/electron scripts/ci/pdf-smoke.mjs "$results_root/pdf-export.pdf"
+  run_check pdf-layout swift scripts/ci/pdf-layout.swift "$results_root/pdf-export.pdf"
   run_check renderer-types npx tsc --noEmit -p tsconfig.json
   run_check fixture-types npx tsc --noEmit -p scripts/library-pagination-fixture/tsconfig.json
   run_check source-launch bash scripts/ci/source-smoke.sh

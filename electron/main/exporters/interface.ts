@@ -5,6 +5,8 @@ export interface ExportableItem {
 export interface ExportInput {
   items: ExportableItem[];
   meetingTitle: string;
+  meetingStartedAt?: string | null;
+  meetingDurationS?: number | null;
   meetingFolder: string;
   meetingId?: string;
   meetingSlug?: string;
