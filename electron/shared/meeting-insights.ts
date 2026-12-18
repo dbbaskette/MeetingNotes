@@ -150,22 +150,41 @@ export const formats = [
   'Next meeting agenda',
 ] as const;
 export type DraftKind = 'summary' | 'personal' | (typeof formats)[number];
+type Commitment = { text: string; ownerName: string | null; dueDate: string | null; status: string; sourceQuote?: string | null };
+export function followUpSources(summary: string, history: DecisionEvent[], tasks: Commitment[], lines: Line[]) {
+  const find = quoteFinder(lines);
+  return [
+    ...decisionList(sections(summary).decisions, history)
+      .filter(d => d.status !== 'Superseded')
+      .map(d => ({ text: d.text, seconds: find(d.source), missing: '' })),
+    ...tasks.filter(t => t.status === 'open').map(t => ({
+      text: t.text,
+      seconds: find(t.sourceQuote || t.text),
+      missing: [!t.ownerName?.trim() && 'Owner needed', !t.dueDate && 'Date needed'].filter(Boolean).join(' · '),
+    })),
+  ];
+}
 export function compose(
   format: (typeof formats)[number],
   title: string,
   summary: string,
   history: DecisionEvent[],
-  tasks: { text: string; ownerName: string | null; dueDate: string | null; status: string }[],
+  tasks: Commitment[],
   resolved: string[] = [],
+  sources = followUpSources(summary, history, tasks, []),
 ) {
+  const time = (i: number) => {
+    const seconds = sources[i]?.seconds;
+    return seconds === undefined ? '' : ` [${stamp(seconds)}]`;
+  };
   const { decisions, questions, overview } = sections(summary);
   const choices = decisionList(decisions, history)
     .filter((d) => d.status !== 'Superseded')
-    .map((d) => d.text + (d.status === 'Pending' ? ' (pending review)' : ''));
+    .map((d, i) => d.text + (d.status === 'Pending' ? ' (pending review)' : '') + time(i));
   const open = tasks
     .filter((t) => t.status === 'open')
-    .map((t) =>
-      [t.text, t.ownerName, t.dueDate ? 'Due ' + t.dueDate : ''].filter(Boolean).join(' · '),
+    .map((t, i) =>
+      [t.text, t.ownerName?.trim() || 'Owner needed', t.dueDate ? 'Due ' + t.dueDate : 'Date needed'].join(' · ') + time(choices.length + i),
     );
   const block = (name: string, rows: string[]) =>
     rows.length ? name + '\n' + rows.map((t) => '• ' + t).join('\n') : '';

@@ -53,6 +53,15 @@ describe('reviewed exports', () => {
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+  it('applies the reviewed preset in the main process and rejects tasks in decisions-only exports', async () => {
+    const summary = '## Overview\nInternal\n## Decisions\nProceed';
+    fs.writeFileSync(file, summary);
+    const doc = { meetingId: 'm', itemIds: [], exporter: 'pdf', review: { title: 'Demo', summary, preset: 'decisions', items: [] } };
+    await run(doc);
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({ summaryMd: '## Decisions\nProceed', items: [] }));
+    await expect(run({ ...doc, itemIds: ['a'], review: { ...doc.review, items: [item] } })).rejects.toThrow(/excludes tasks/);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
   it('blocks stale meeting content, reassigned tasks and empty filtered documents', async () => {
     fs.writeFileSync(file, 'New summary');
     await expect(run({ ...request, exporter: 'pdf', review: { ...review, summary: 'Old' } })).rejects.toThrow(/changed/);

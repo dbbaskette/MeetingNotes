@@ -1,3 +1,4 @@
+import { presetIds } from '../../shared/export.js';
 import { recordingDispositions } from '../../shared/recording-stop.js';
 import { subscriptionProviders } from '../../shared/subscription-summary.js';
 import { formats } from '../../shared/meeting-insights.js';
@@ -46,6 +47,7 @@ const ExportRunInput = z.object({
   itemIds: z.array(Id).max(5000).optional(),
   outputPath: z.string().max(4096).optional(),
   review: z.object({
+    preset: z.enum(presetIds).optional(),
     title: Text,
     summary: Document.optional(),
     items: z.array(z.object({
@@ -111,6 +113,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
     z.object({op:z.literal('resolve'),source:z.string().min(1).max(4000),value:z.boolean()})
   ])]),
   [C.journalWave]:z.tuple([Id]),
+  [C.journalSeriesBrief]: z.tuple([z.string().min(1).max(500), z.string().datetime({ offset: true })]),
   [C.journalSeries]:z.tuple([z.string().min(1).max(500)]),
   [C.journalCompare]:z.tuple([z.array(Id).length(2).refine(ids=>ids[0]!==ids[1])]),
   [C.journalSaveBrief]:z.tuple([z.string().min(1).max(80000)]),

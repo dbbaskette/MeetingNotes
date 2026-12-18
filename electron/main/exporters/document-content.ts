@@ -1,3 +1,4 @@
+import type { DocumentPreset } from '../../shared/export.js';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { toString } from 'mdast-util-to-string';
 import type { ExportInput } from './interface.js';
@@ -26,6 +27,24 @@ export function notesWithoutActionItems(markdown: string): string {
   if (!skippedDepth) kept.push(markdown.slice(start));
   // Preserve indentation of the first line (e.g. an indented code block).
   return kept.join('').replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd();
+}
+
+// Use the same allowlist for the preview and the final export. End each
+// section at the next heading, including subheadings such as Internal risks.
+export function presetNotes(markdown: string, preset: DocumentPreset): string {
+  const notes = notesWithoutActionItems(markdown);
+  if (preset === 'internal') return notes;
+  const headings = fromMarkdown(notes).children.filter(node => node.type === 'heading');
+  return headings.flatMap((heading, i) => {
+    const name = toString(heading).trim().replace(/\s*(?:\(\d+\))?\s*:?$/, '').toLowerCase();
+    const keep = /^(?:decisions?|key decisions|decisions made)$/.test(name)
+      || (preset !== 'decisions' && /^(?:overview|summary|executive summary)$/.test(name))
+      || (preset === 'executive' && /^(?:open|outstanding|unanswered) questions$/.test(name));
+    const start = heading.position?.start.offset;
+    if (!keep || start === undefined) return [];
+    const end = headings[i + 1]?.position?.start.offset;
+    return notes.slice(heading.position?.end.offset, end).trim() ? [notes.slice(start, end).trimEnd()] : [];
+  }).join('\n\n');
 }
 
 export function meetingMetadata({ meetingStartedAt, meetingDurationS }: Pick<ExportInput, 'meetingStartedAt' | 'meetingDurationS'>): string {

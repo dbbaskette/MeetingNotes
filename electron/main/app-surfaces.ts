@@ -275,9 +275,8 @@ export function wireAppSurfaces(services: Services, smokeRoot: string | null) {
   // no MeetingNotes window has focus. Titles are never logged.
   // One list for the buttons and for reading back which one was pressed.
   const BOUNDARY_NOTIFICATION_ACTIONS: readonly { action: BoundaryAction; text: string }[] = [
-    { action: 'split', text: 'Start new recording' },
-    { action: 'keep', text: 'Keep as one' },
-    { action: 'stop', text: 'Stop' },
+    { action: 'keep', text: 'Keep recording' },
+    { action: 'split', text: 'Switch meetings' },
   ];
   let boundaryNotification: Notification | null = null;
   let boundaryNotified: string | null = null;
@@ -301,26 +300,30 @@ export function wireAppSurfaces(services: Services, smokeRoot: string | null) {
     menuBar.refresh();
     // The same question again (its countdown withdrawn) is not news.
     const key = `${prompt.sessionId}:${prompt.kind}:${prompt.nextTitle ?? ''}`;
-    if (key === boundaryNotified) return;
+    if (key === boundaryNotified) {
+      if (prompt.autoActionAtMs === null) closeBoundaryNotification();
+      return;
+    }
     boundaryNotified = key;
     closeBoundaryNotification();
     if (BrowserWindow.getFocusedWindow()) return;
     try {
       if (!Notification.isSupported()) return;
       const body = prompt.kind === 'reminder'
-        ? 'This recording has been running a long time. Start a new recording for the next meeting?'
+        ? 'Recording continues. Switch meetings only if you’ve joined a different call.'
         : prompt.autoActionAtMs !== null
           ? `A new recording starts in ${formatElapsed(prompt.autoActionAtMs - Date.now())} unless you keep this one.`
-          : 'Start a new recording for it?';
+          : 'Your current recording continues unless you choose Switch meetings.';
       // macOS shows the buttons only for a signed app whose notifications are
       // set to Alerts; otherwise the click still opens the window.
       const n = new Notification({
-        title: prompt.kind === 'reminder' ? 'Still the same meeting?' : `${quoteTitle(prompt.nextTitle)} has started`,
+        title: prompt.kind === 'reminder' ? 'Still the same meeting?' : `On your calendar · ${quoteTitle(prompt.nextTitle)}`,
         body,
         actions: BOUNDARY_NOTIFICATION_ACTIONS.map(({ text }) => ({ type: 'button' as const, text })),
       });
       n.on('click', openMainWindow);
       n.on('action', (details) => {
+        if (boundaryNotification !== n) return;
         const answer = BOUNDARY_NOTIFICATION_ACTIONS[details.actionIndex];
         if (answer) answerBoundary(prompt.sessionId, answer.action);
       });

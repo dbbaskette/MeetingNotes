@@ -6,7 +6,7 @@ import { IPC_CHANNELS } from './contracts.js';
 import type { IpcServices } from './handlers.js';
 import { meetingFolderPath } from '../storage/meeting-folder.js';
 import { uniqueOwnerName, isMyItem, userIsIdentified } from '../exporters/owner-filter.js';
-import { notesWithoutActionItems } from '../exporters/document-content.js';
+import { notesWithoutActionItems, presetNotes } from '../exporters/document-content.js';
 import { TaskHistory } from '../exporters/task-history.js';
 import type { ExportReview, TaskDestination } from '../../shared/export.js';
 import { exportTarget } from './export-targets.js';
@@ -62,7 +62,7 @@ export function registerExportHandlers(ipc: IpcMain, s: IpcServices): void {
       id: ai.id, text: ai.text, ownerName: ai.ownerName, ownerSpeakerId: ai.ownerSpeakerId, dueDate: ai.dueDate, status: ai.status,
     }));
     const summaryPath = path.join(folder, 'summary.md');
-    const summaryMd = !target.ownOpenItemsOnly && fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, 'utf8') : null;
+    let summaryMd = !target.ownOpenItemsOnly && fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, 'utf8') : null;
     const { review } = input;
     if (review && (review.title !== meeting.title ||
       (!target.ownOpenItemsOnly && review.summary !== (summaryMd ?? '')) ||
@@ -73,6 +73,10 @@ export function registerExportHandlers(ipc: IpcMain, s: IpcServices): void {
           item.ownerName !== seen.ownerName || item.dueDate !== seen.dueDate;
       }))) {
       throw new Error('This meeting changed. Reopen Export and review the latest version.');
+    }
+    if (review?.preset && (target.kind === 'file' || target.kind === 'document')) {
+      if (review.preset === 'decisions' && items.length) throw new Error('Decisions only excludes tasks.');
+      summaryMd = presetNotes(summaryMd ?? '', review.preset);
     }
     if (items.length === 0 && !target.allowsEmptySelection) throw new Error('No action items selected');
     if (items.length === 0 && !(target.kind === 'integration' ? summaryMd : notesWithoutActionItems(summaryMd ?? ''))) {

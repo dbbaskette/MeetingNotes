@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo, useRef, type ReactNode } from 'react';
 import type { MeetingDetail, Tab } from './types';
 import type { Bookmark, Journal, JournalEdit } from '../../../../shared/journal';
-import { formats, compose, stamp } from '../../../../shared/meeting-insights';
+import { formats, compose, stamp, followUpSources } from '../../../../shared/meeting-insights';
 import type { PlaybackClock } from '../../lib/playback-clock';
 import { parseTranscript } from '../../lib/transcript-lines';
 import { createPortal } from 'react-dom';
@@ -43,7 +43,7 @@ export function MeetingTools({
   const [page, setPage] = useState<Page | null>(null);
   const [journal, setJournal] = useState<Journal | null>(null);
   const [error, setError] = useState('');
-  const [format, setFormat] = useState<Format>(formats[0]);
+  const [format, setFormat] = useState<Format>('Attendee email');
   const [drafts, setDrafts] = useState<MeetingDetail['drafts']>(() => m.drafts ?? {});
   const [saveState, setSaveState] = useState<Partial<Record<Format, string>>>({});
   const writes = useRef(new Map<Format, number>());
@@ -85,7 +85,7 @@ export function MeetingTools({
   }, [journal, onMarks]);
   const lines = useMemo(
     () =>
-      (page === 'Timeline' || page === 'Review') && m.transcriptMd
+      (page !== null) && m.transcriptMd
         ? parseTranscript(m.transcriptMd).lines
         : [],
     [page, m.transcriptMd],
@@ -136,19 +136,23 @@ export function MeetingTools({
     if (showReview) setPage('Review');
   }, [showReview]);
   useEffect(() => {
-    if (page === 'Timeline' || page === 'Review') loadTranscript();
+    if (page !== null) loadTranscript();
   }, [page, loadTranscript]);
   const jump = (s: number) => {
     onTab('transcript');
     onSeek(s);
   };
+  const sources = useMemo(() => page === 'Follow-up' && journal
+    ? followUpSources(m.summaryMd ?? '', journal.history, m.actionItems, lines)
+    : [], [page, m.summaryMd, m.actionItems, journal, lines]);
   const generated = useMemo(
     () =>
       page === 'Follow-up' && journal
-        ? compose(format, m.title, m.summaryMd ?? '', journal.history, m.actionItems, journal.resolved)
+        ? compose(format, m.title, m.summaryMd ?? '', journal.history, m.actionItems, journal.resolved, sources)
         : '',
-    [page, format, m.title, m.summaryMd, m.actionItems, journal],
+    [page, format, m.title, m.summaryMd, m.actionItems, journal, sources],
   );
+  const missing = sources.filter(row => row.missing).length;
   const draft = drafts?.[format];
   const text = draft?.body ?? generated;
   // Queue the write before the user can navigate away. Ignore late acknowledgements.
@@ -332,6 +336,13 @@ export function MeetingTools({
                     Only saved notes, decisions and tasks are included. Private notes and bookmarks stay
                     private.
                   </p>
+                  {sources.length > 0 && <details className="mb-3 text-sm">
+                    <summary className="cursor-pointer">Check sources{missing > 0 && ` · ${missing} ${missing === 1 ? 'task' : 'tasks'} missing details`}</summary>
+                    {sources.map((row, index) => <div key={index} className="py-1.5 break-words">
+                      {row.seconds !== undefined && <button className="mn-link mr-2" onClick={() => { setPage(null); jump(row.seconds!); }}>{stamp(row.seconds)}</button>}
+                      {row.text} {row.missing && <strong className="text-status-warnText">{row.missing}</strong>}
+                    </div>)}
+                  </details>}
                   {preview ? (
                     <article className="mn-preview">{text}</article>
                   ) : (

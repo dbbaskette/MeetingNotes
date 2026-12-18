@@ -202,7 +202,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoStopOnSilence: true,
   silencePromptAfterS: 120,
   silenceCountdownS: 60,
-  autoSplitOnNextMeeting: true,
+  autoSplitOnNextMeeting: false,
   boundaryCountdownS: 90,
   longRecordingReminderMin: 60,
   autoMatchSpeakers: false,

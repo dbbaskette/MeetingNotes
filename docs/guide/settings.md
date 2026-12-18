@@ -59,7 +59,7 @@ Every key in the `Settings` interface ([`settings-repo.ts`](../../electron/main/
 | `autoStopOnSilence` | `true` | Ask whether to stop when every audio source has gone silent, and stop if nobody answers. `false` = never ask and never stop a recording for silence. |
 | `silencePromptAfterS` | `120` | Seconds of continuous silence before asking. Whole seconds, 30–1800. Doubles after each **Continue recording**, up to 30 minutes. |
 | `silenceCountdownS` | `60` | Seconds the question waits before the recording is stopped and saved. Whole seconds, 10–600. |
-| `autoSplitOnNextMeeting` | `true` | When calendar-aware recording sees the next calendar meeting start during a recording, save it and start a new recording if nobody answers. `false` = still ask, never split by itself. See [Recording](recording.md#when-the-next-meeting-starts). |
+| `autoSplitOnNextMeeting` | `false` | Opt in to a countdown for back-to-back calendar events. Overlaps always require a manual switch. See [Recording](recording.md#when-the-next-meeting-starts). |
 | `boundaryCountdownS` | `90` | Seconds the next-meeting question waits before starting a new recording. Whole seconds, 15–600. |
 | `longRecordingReminderMin` | `60` | Ask once whether a recording that has run this many minutes is still the same meeting. Nothing happens automatically. Whole minutes, 15–480; `0` = off. |
 | `calendarAware` | `false` | **Calendar-aware recording.** Titles a recording from the calendar event happening when it starts (a typed or URL title wins) and offers the event's attendees as speaker names. With the Mac source, turning it on asks macOS for calendar access. Read only. See [Recording](recording.md#calendar-aware-recording). |

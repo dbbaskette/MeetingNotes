@@ -23,6 +23,12 @@ describe('pickEventAt', () => {
     expect(pickEventAt([ev({ declined: true })], NOW)).toBeNull();
     expect(pickEventAt([ev({ allDay: true, title: 'Holiday' }), ev({ title: 'Real' })], NOW)?.title).toBe('Real');
   });
+  it('flags simultaneous eligible calendar events even when naming has a winner', async () => {
+    const runner = fakeRunner({ status: '{"status":"fullAccess"}',
+      events: JSON.stringify({ events: [ev({}), ev({ title: 'Other' })] }) });
+    const svc = new CalendarService({ helperPath: '/h', enabled: () => true, runner });
+    expect(await svc.lookup(NOW)).toMatchObject({ conflict: true, event: { title: 'Weekly sync' } });
+  });
   it('prefers the overlapping event whose start is closest to now', () => {
     const picked = pickEventAt([
       ev({ title: 'Long block', start: '2026-11-23T13:00:00Z', end: '2026-11-23T17:00:00Z' }),

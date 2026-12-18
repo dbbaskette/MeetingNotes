@@ -3,6 +3,7 @@ import { api } from '../ipc/client';
 import { APP_SHELL_CLASS } from './AppHeader';
 import type { NavTarget } from './AppNav';
 import type { SearchSeed } from './SearchPalette';
+import { MeetingContinuity } from './MeetingContinuity';
 import { GroupBrief } from './GroupBrief';
 import { useGroupsStore } from '../store/groups';
 import { matchedSeries } from '../../../shared/meeting-insights';
@@ -34,37 +35,35 @@ function load(): Part[] {
   return [...parts];
 }
 type Group = { id: string; name: string };
-function Preparation({ group, prepare }: { group: Group; prepare: (id: string) => void }) {
+function Preparation({ group, event, prepare }: {
+  group?: Group; event: { start: string; seriesId?: string }; prepare: (id: string) => void;
+}) {
   const [brief, setBrief] = useState<Brief>();
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    void api.groups
-      .brief(group.id)
-      .then((value) => {
-        if (live) setBrief(value);
-      })
-      .catch(() => {
-        /* The full brief offers retry. */
-      });
-    return () => {
-      live = false;
+    const load = async () => {
+      if (event.seriesId) return api.journal.seriesBrief(event.seriesId, event.start);
+      if (group) return api.groups.brief(group.id);
     };
-  }, [group.id]);
+    void load().then(value => {
+      if (live) { setBrief(value); setFailed(false); }
+    }).catch(() => { if (live) { setBrief(undefined); setFailed(true); } });
+    return () => { live = false; };
+  }, [event, group]);
   const latest = brief?.meetings[0];
-  const question = brief?.meetings.find((m) => m.questions.length)?.questions[0];
+  if (!group && !latest && !failed) return null;
   return (
     <div className="prep-preview">
+      {failed && <p>Couldn’t load previous meetings.</p>}
+      {latest && <button className="mn-link" onClick={() => requestNavigation({ kind: 'detail', id: latest.id })}>
+        Last meeting · {latest.startedAt ? new Date(latest.startedAt).toLocaleDateString() : latest.title} →
+      </button>}
       {latest?.overview && <p className="line-clamp-3">{latest.overview}</p>}
-      {brief?.actions[0] && (
-        <p>
-          <strong>{brief.actions[0].ownerName ?? 'Unassigned'} · </strong>
-          {brief.actions[0].text}
-        </p>
-      )}
-      {question && <p>{question}</p>}
-      <button className="mn-link" onClick={() => prepare(group.id)}>
+      {brief && <MeetingContinuity brief={brief} />}
+      {group && <button className="mn-link" onClick={() => prepare(group.id)}>
         Prepare for {group.name} →
-      </button>
+      </button>}
     </div>
   );
 }
@@ -153,12 +152,7 @@ function Schedule({
                 {item.linkedGroup && group && <small>Recurring · {group.name}</small>}
               </strong>
             </div>
-            {index > 0 && group && (
-              <button className="mn-link" onClick={() => prepare(group.id)}>
-                Prepare for {group.name} →
-              </button>
-            )}
-            {index === 0 && group && <Preparation key={group.id} group={group} prepare={prepare} />}
+            {(group || item.seriesId) && <Preparation key={item.seriesId ?? group?.id} event={item} group={group} prepare={prepare} />}
           </div>
         );
       })}

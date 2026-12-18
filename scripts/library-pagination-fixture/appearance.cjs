@@ -102,7 +102,10 @@ app.whenReady().then(async () => {
   assert(await run('document.querySelector(".brief-editor textarea").value.includes("When should we share the prototype?")'));
   await screenshot('agenda-preview'); await click('Close');
   await click('Actions'); await until('document.body.innerText.includes("1 open action")');
-  await run('document.querySelector("input[type=checkbox]").click()');
+  await click('Repeated commitments');
+  await until('document.body.innerText.includes("Same task and owner")');
+  await click('All commitments');
+  await run('document.querySelector(".task-row input[type=checkbox]").click()');
   await until('document.body.innerText.includes("0 open actions")');
   await run('window.showView("library")'); await until('document.querySelectorAll(".meeting-row").length === 8');
   // Validate the fallback rather than assuming CSS media queries work.
@@ -327,6 +330,21 @@ app.whenReady().then(async () => {
   await click('Use last saved version');
   await until('document.body.innerText.includes("Use unsaved edits")');
   await screenshot('export-saved-preview');
+  const presetSelector = `document.querySelector('select[aria-label="Document preset"]')`;
+  await run(`(() => { const control = ${presetSelector}; control.value = 'decisions';
+    control.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await until(`document.querySelector('[aria-label="Content preview"]')?.innerText.includes('Keep expandable') &&
+    !document.querySelector('[aria-label="Content preview"]').innerText.includes('Overview') &&
+    !document.querySelector('section[aria-label="Action items"]')`);
+  await until(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Save as default')`);
+  await click('Save as default');
+  await click('Cancel');
+  await run('document.querySelector("button[aria-label=Export]").click()');
+  await until(`${presetSelector}?.value === 'decisions'`);
+  await run(`(() => { const control = ${presetSelector}; control.value = 'internal';
+    control.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await until(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Save as default')`);
+  await click('Save as default');
   await click('Cancel');
   await run(`document.querySelector('[aria-label="Editing format"] button:nth-child(2)').click()`);
   await until(`!!${draft}?.value.includes("**The team reviewed")`);

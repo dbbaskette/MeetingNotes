@@ -140,8 +140,8 @@ describe('silence prompt settings', () => {
 });
 
 describe('next-meeting settings', () => {
-  it('defaults to splitting after 90 seconds and a reminder after an hour', () => {
-    expect(repo.getAll()).toMatchObject({ autoSplitOnNextMeeting: true, boundaryCountdownS: 90, longRecordingReminderMin: 60 });
+  it('defaults to asking without switching and a reminder after an hour', () => {
+    expect(repo.getAll()).toMatchObject({ autoSplitOnNextMeeting: false, boundaryCountdownS: 90, longRecordingReminderMin: 60 });
   });
   it('round-trips a change, keeps 0 as off, and reads a malformed row as a usable value', () => {
     repo.set('autoSplitOnNextMeeting', false);
@@ -151,7 +151,7 @@ describe('next-meeting settings', () => {
     repo.set('autoSplitOnNextMeeting', 'no' as unknown as boolean);
     repo.set('boundaryCountdownS', 5);
     repo.set('longRecordingReminderMin', 'soon' as unknown as number);
-    expect(repo.getAll()).toMatchObject({ autoSplitOnNextMeeting: true, boundaryCountdownS: 15, longRecordingReminderMin: 60 });
+    expect(repo.getAll()).toMatchObject({ autoSplitOnNextMeeting: false, boundaryCountdownS: 15, longRecordingReminderMin: 60 });
     expect(normalizeBoundaryValue('longRecordingReminderMin', 5)).toBe(15);
     expect(normalizeBoundaryValue('longRecordingReminderMin', 9999)).toBe(480);
     expect(normalizeBoundaryValue('longRecordingReminderMin', -3)).toBe(0);

@@ -35,7 +35,7 @@ function row(r: Record<string, unknown>): ActionItemRow {
 export class ActionItemsRepo {
   private deleted = new Map<string,{snapshot:Record<string,unknown>;revision:number;expires:number}>();
   constructor(private readonly db: Database.Database) {}
-  live(filter: ActionFilter, me: { id: string | null; name: string | null }): ActionPage {
+  live(filter: ActionFilter, me: { id: string | null; name: string | null }, meetingIds?: string[]): ActionPage {
     const parsed = ActionFilterSchema.parse(filter);
     const conditions = ["a.status!='done'", 'm.deleted_at IS NULL'];
     const params: Record<string, string | number | null> = {};
@@ -62,6 +62,21 @@ export class ActionItemsRepo {
     } else if (parsed.owner !== 'all') { conditions.push(`${owner}=@owner COLLATE NOCASE`); params.owner = parsed.owner; }
     if (parsed.ungrouped) conditions.push('m.group_id IS NULL');
     else if (parsed.groupId) { conditions.push('m.group_id=@groupId'); params.groupId = parsed.groupId; }
+    if (meetingIds) {
+      conditions.push('m.id IN (SELECT value FROM json_each(@meetingIds))');
+      params.meetingIds = JSON.stringify(meetingIds);
+    }
+    if (parsed.repeated) {
+      // Count distinct meetings before applying due dates and paging. Never merge
+      // records, and keep two different roster identities with the same name apart.
+      const identity = (alias: string) => `coalesce('id:' || ${alias}.owner_speaker_id,
+        'name:' || lower(trim(coalesce(${alias}.owner_name,''))))`;
+      const scope = parsed.ungrouped ? 'AND other.group_id IS NULL' : parsed.groupId ? 'AND other.group_id=@groupId' : '';
+      conditions.push(`(lower(trim(a.text)), ${identity('a')}) IN (
+        SELECT lower(trim(t.text)), ${identity('t')} FROM action_items t JOIN meetings other ON other.id=t.meeting_id
+        WHERE t.status!='done' AND other.deleted_at IS NULL ${scope}
+        GROUP BY 1,2 HAVING count(DISTINCT t.meeting_id)>1)`);
+    }
     if (parsed.due === 'undated') conditions.push('a.due_date IS NULL');
     else if (parsed.due === 'overdue') conditions.push("a.due_date < date('now','localtime')");
     else if (parsed.due === 'soon') conditions.push("a.due_date BETWEEN date('now','localtime') AND date('now','localtime','+7 days')");

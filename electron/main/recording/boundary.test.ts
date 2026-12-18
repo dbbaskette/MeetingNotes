@@ -240,7 +240,40 @@ describe('meeting boundaries: the next calendar meeting', () => {
     expect(t.spawn).toHaveBeenCalledTimes(1);
   });
 
-  it('with automatic splitting off, the question stays and nothing happens', async () => {
+  it('keeps recording through an overlapping invitation even with automatic switching on', async () => {
+    const t = await recording();
+    t.calendar.now = event('Conflict', T0 + 10 * MIN, T0 + 25 * MIN);
+    await t.at(13 * MIN);
+    expect(t.mgr.boundaryState()?.autoActionAtMs).toBeNull();
+    await t.mgr.respondToBoundary(t.sessionId, 'keep');
+    await t.at(24 * MIN);
+    expect(t.prompts).toHaveLength(1);
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+    expect(t.repo.finalize).not.toHaveBeenCalled();
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('refuses a switch when two new events start together', async () => {
+    const t = await recording({ calendarLookup: async now => now.getTime() < T0 + 30 * MIN
+      ? { available: true, event: FIRST } : { available: true, event: NEXT, conflict: true } });
+    await t.at(33 * MIN);
+    expect(t.mgr.boundaryState()?.autoActionAtMs).toBeNull();
+    expect(t.spawn).toHaveBeenCalledTimes(1);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('never switches for a withdrawn event', async () => {
+    const t = await recording();
+    t.calendar.now = NEXT;
+    await t.at(30 * MIN);
+    t.calendar.now = null;
+    await t.advance(COUNTDOWN);
+    expect(t.mgr.state(t.sessionId)).toBe('recording');
+    expect(t.splits).toEqual([]);
+    await t.mgr.stop(t.sessionId);
+  });
+
+  it('with automatic splitting off, the question expires without interruption', async () => {
     const t = await recording({ policy: { autoSplit: false } });
     t.calendar.now = NEXT;
     await t.at(30 * MIN);
@@ -248,9 +281,9 @@ describe('meeting boundaries: the next calendar meeting', () => {
     await t.advance(30 * MIN);
     expect(t.splits).toEqual([]);
     expect(t.spawn).toHaveBeenCalledTimes(1);
-    expect(t.mgr.boundaryState()).not.toBeNull();
+    expect(t.mgr.boundaryState()).toBeNull();
     await t.mgr.stop(t.sessionId);
-    expect(t.cleared).toEqual([`${t.sessionId}:recording-ended`]);
+    expect(t.cleared).toEqual([`${t.sessionId}:superseded`]);
   });
 
   it('turned off during the countdown: the expiry does nothing and the countdown is withdrawn', async () => {
@@ -538,8 +571,8 @@ describe('boundary helpers', () => {
   });
 
   it('reads a missing or broken policy as the defaults', () => {
-    expect(readBoundaryPolicy()).toEqual({ calendarAware: false, autoSplit: true, countdownMs: 90_000, reminderAfterMs: 3_600_000 });
-    expect(readBoundaryPolicy(() => { throw new Error('db closed'); }).autoSplit).toBe(true);
+    expect(readBoundaryPolicy()).toEqual({ calendarAware: false, autoSplit: false, countdownMs: 90_000, reminderAfterMs: 3_600_000 });
+    expect(readBoundaryPolicy(() => { throw new Error('db closed'); }).autoSplit).toBe(false);
     expect(readBoundaryPolicy(() => ({ calendarAware: true, autoSplit: false, countdownMs: -1, reminderAfterMs: 0 })))
       .toEqual({ calendarAware: true, autoSplit: false, countdownMs: 90_000, reminderAfterMs: 0 });
     expect(BOUNDARY_CHECK_INTERVAL_MS).toBe(60_000);

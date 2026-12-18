@@ -88,6 +88,23 @@ export function agenda(data: GroupBrief, today: string) {
         }),
       );
   tasks(true);
+  for (const m of data.meetings) {
+    for (const change of m.changes ?? []) {
+      rows.push({
+        topic: change.status + ' decision',
+        text: change.text === change.source ? change.text : change.source + ' → ' + change.text,
+        meetingId: m.id, source: m.title, quote: change.source,
+      });
+    }
+  }
+  const [latest, previous] = data.meetings;
+  if (latest && previous && !previous.missingNotes) {
+    const known = new Set(previous.decisions.map(normalize));
+    for (const text of latest.decisions) {
+      if (!known.has(normalize(text)) && !latest.changes?.some(c => c.text === text))
+        rows.push({ topic: 'New since last meeting', text, meetingId: latest.id, source: latest.title, quote: text });
+    }
+  }
   for (const m of data.meetings)
     for (const text of m.questions)
       rows.push({ topic: 'Resolve', text, meetingId: m.id, source: m.title, quote: text });
@@ -98,7 +115,7 @@ export function agenda(data: GroupBrief, today: string) {
   tasks(false);
   for (const m of data.meetings)
     for (const text of m.decisions)
-      rows.push({ topic: 'Decision', text, meetingId: m.id, source: m.title, quote: text });
+      if (!m.changes?.some(c => c.text === text)) rows.push({ topic: 'Decision', text, meetingId: m.id, source: m.title, quote: text });
   const seen = new Set<string>();
   return rows.filter((row) => {
     const key = normalize(row.text);
