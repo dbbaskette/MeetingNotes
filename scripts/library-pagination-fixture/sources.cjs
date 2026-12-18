@@ -49,7 +49,7 @@ app.whenReady().then(async () => {
   assert.equal(await run('window.fixture.picks.length'),count);
   await run('Array.from(document.querySelectorAll("button")).find(b => b.textContent === "Start anyway").click()');
   assert.equal(await run('window.fixture.picks.at(-1).targetPid'),600);
-  await run('Array.from(document.querySelectorAll("button")).find(b => b.textContent.includes("All system audio (catch-all)")).click()');
+  await run('Array.from(document.querySelectorAll("button")).find(b => b.textContent.includes("All system audio")).click()');
   await run('document.querySelector(".material-popover input").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",metaKey:true,bubbles:true}))');
   assert.equal(await run('window.fixture.picks.at(-1).targetPid'),'system');
   win.setContentSize(470,390);

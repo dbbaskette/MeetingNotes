@@ -17,11 +17,11 @@ app.whenReady().then(async () => {
   assert(await run('document.body.innerText.includes("Optional; does not block recording")'));
   await click('Transcription'); await settle();
   await click('Test recording…'); await settle();
-  await run('Array.from(document.querySelectorAll("button")).find(b => b.textContent.includes("All system audio (catch-all)")).click()'); await settle();
+  await run('Array.from(document.querySelectorAll("button")).find(b => b.textContent.includes("All system audio")).click()'); await settle();
   assert.equal(await run('window.fixture.captures'),0,'Source selection is not capture authorization');
   await click('Cancel'); await settle(); assert.equal(await run('window.fixture.captures'),0);
   await click('Test recording…'); await settle();
-  await run('Array.from(document.querySelectorAll("button")).find(b => b.textContent.includes("All system audio (catch-all)")).click()'); await settle();
+  await run('Array.from(document.querySelectorAll("button")).find(b => b.textContent.includes("All system audio")).click()'); await settle();
   await click('Start test'); await settle(); assert.equal(await run('window.fixture.captures'),1);
   assert(await run('document.body.innerText.includes("Test audio discarded")'));
   await click('Recording'); await settle();
@@ -99,7 +99,7 @@ app.whenReady().then(async () => {
   assert.equal(await run('/Whisper|Hugging Face/.test(document.body.innerText)'),false);
   await run(`window.api.models.list = async () => ['first', 'second'];
     window.probes = {};
-    window.api.llm.healthCheckModel = model => new Promise(resolve => window.probes[model] = resolve);`);
+    window.api.llm.healthCheckModel = model => new Promise(resolve => window.probes[model] = resolve); void 0;`);
   await click('Next'); await until('document.body.innerText.includes("Setup · step 3 of 3")');
   await until('!!window.probes.first');
   const finish = `[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="Finish")`;

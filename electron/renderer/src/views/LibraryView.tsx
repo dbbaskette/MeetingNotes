@@ -72,8 +72,7 @@ interface Props {
    *  `seekSeconds` is set when the user clicked a transcript snippet
    *  in the search results — the detail view should jump there. */
   onOpen: LibraryOpen;
-  /** Shared nav tabs (Library / Weekly / Settings) — routes through App's
-   *  history-aware navigate(). 'library' never arrives (already active). */
+  /** Sidebar navigation uses the same history and unsaved draft guard as the menu. */
   onNav: (target: NavTarget) => void;
   /** Opens the global ⌘K search palette. Surfaced as a hint inside this
    *  view's own inline search box so users discover the faster overlay
@@ -388,9 +387,10 @@ export function LibraryView({
           <button type="button" onClick={() => void refreshGroups()} className="font-semibold underline">Retry</button>
         </div>}
 
-        {showTools && <SearchFilters inline facets={facets} saveScope={{...(groupId!==undefined?{groupId}:{}),...(libFilter==='all'?{}:{status:libFilter})}} onChange={next => {
+        {(showTools || filtered) && <SearchFilters expanded={showTools}
+          facets={showTools || libFilter === 'all' ? facets : { ...facets, status: libFilter }} saveScope={{...(groupId!==undefined?{groupId}:{}),...(libFilter==='all'?{}:{status:libFilter})}} onChange={next => {
           if(next.groupId!==undefined){changeGroup(next.groupId);next={...next};delete next.groupId;}
-          if (next.status) setLibFilter('all');
+          if (next.status || !showTools) setLibFilter('all');
           setFacets(next);
         }} query={query} onQuery={setQuery}/>}
         {isSearching&&searchCompletion&&<p role="status" className="shrink-0 text-xs text-status-warnText mb-2">{searchCompletion}</p>}

@@ -125,7 +125,7 @@ export function SpeakerIdControls({
           onChange={(e) => void setSkip(e.target.checked)}
           className="w-3.5 h-3.5 accent-brand-indigo"
         />
-        Skip speaker ID step — don&apos;t pause pipeline for this meeting
+        Continue without reviewing speaker names
       </label>
     </div>
   );

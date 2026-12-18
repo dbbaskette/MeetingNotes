@@ -339,7 +339,7 @@ button, a, input, select, textarea {
 }
 .library-browser { display: grid; grid-template-columns: var(--sidebar-size, 186px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .library-sidebar, .browser-main { border-right: 1px solid rgb(var(--surface-border)); padding: 34px 14px 12px; }
-.library-sidebar { background: rgb(var(--sidebar)); display: flex; flex-direction: column; overflow-y: auto; }
+.library-sidebar { background: rgb(var(--sidebar, var(--surface-sunken))); display: flex; flex-direction: column; overflow-y: auto; }
 .library-brand { display: flex; align-items: center; gap: 8px; margin: 19px 3px 26px; font-size: clamp(16px, 1.55vw, 20px); font-weight: 650; letter-spacing: -.05em; }
 .library-brand img { width: 28px; border-radius: 8px; }
 .library-sidebar .record-command { background: rgb(var(--brand-solid)); border-radius: 8px; padding: 10px 12px; width: 100%; margin-bottom: 26px; box-shadow: 0 2px 5px #30246b25; }
@@ -802,3 +802,11 @@ button, a, input, select, textarea {
 /* The running meeting owns Stop. When neither pane shows it the footer does. */
 body:has([data-stop-processing=detail]) :is([data-stop-processing=card], [data-stop-processing=bar]),
 body:not(:has(.reader-panel)):has(.library-workspace:is([data-layout=browse],[data-layout=list]) [data-stop-processing=card]) [data-stop-processing=bar] { display:none; }
+
+.browser-main [data-search-filters] > .space-y-2 {
+  max-height: min(32vh, 310px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.browser-main [data-search-filters] .input-sm { max-width:100%; min-width:0; }
+.browser-main [data-search-filters] label { min-width:0; max-width:100%; }

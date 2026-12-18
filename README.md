@@ -138,9 +138,9 @@ Installed apps need no Xcode, Node, Python or Whisper server. Source builds need
 
 On first launch, the three-step setup wizard covers capture permissions, **Prepare native speech**, and the LLM runtime. Speech setup downloads Apple-managed language assets and about **11 MB** of pinned, integrity-verified public SpeakerKit models, without a token. Downloads can be cancelled and retried in **Settings → Processing**. macOS asks for **Microphone** and **Screen & System Audio Recording** the first time you record. Missing speech assets do not prevent recording; prepare them before processing.
 
-1. Click **Record** and pick an app, or **All system audio**.
-2. Click **Stop**, then confirm.
-3. Open the recording and click **Process**. To skip this step, turn on **Process recordings automatically** in Settings → Processing.
+1. Click **Record**, choose an app or **All system audio**, check the microphone and group, then click **Start recording**.
+2. Choose **Stop** in the title bar. Choose **Stop and process** to start transcription immediately.
+3. To skip processing, choose **Save without processing** or **Stop and discard**. Discarded recordings can be restored from Recently deleted.
 4. If a voice is not recognised, name it and click **Continue**.
 5. Read the notes. Edit them, check off action items, or export.
 

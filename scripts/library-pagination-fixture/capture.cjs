@@ -46,12 +46,12 @@ app.whenReady().then(async()=>{
   assert.equal(await run('document.body.innerText.includes("Recording from")'),false,'Record shortcut does not open a second picker');
   assert.equal(await run('window.fixture.starts.length'),startsBefore);
   await run('window.fixture.setRecordingActive(false)');await settle();
-  const openPicker=async()=>{await run('document.querySelector("#start-controls button").click()');await until('document.body.innerText.includes("All system audio (catch-all)")');};
+  const openPicker=async()=>{await run('document.querySelector("#start-controls button").click()');await until('document.body.innerText.includes("All system audio")');};
   await openPicker();await run('window.fixture.setRecordingActive(true)');await settle();
   assert.equal(await run('document.body.innerText.includes("Recording from")'),false,'A capture started elsewhere closes a stale picker without another start');
   await run('window.fixture.setRecordingActive(false);window.fixture.state="recording";window.fixture.failStart="Already recording or stopping. Finish the active capture first."');await settle();
   await openPicker();
-  await click('All system audio (catch-all)');
+  await click('All system audio');
   assert.equal(await run('window.fixture.starts.length'),startsBefore,'Selecting a source does not start recording');
   await run('const button=Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Start recording");button.click();button.click();');
   await until('document.querySelector(".material-popover div[role=status]")?.textContent.includes("Use Stop")');

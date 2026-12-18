@@ -376,9 +376,8 @@ export function SearchPalette({
                   Private search on this Mac. My notes stay out of Ask and shared results.
                 </p>
               ) : (
-                <>
-                {!subset && Object.keys(facets).length > 0 && <button type="button" className="mn-link mb-2" onClick={() => setFacets({})}>Search everywhere</button>}
                 <SearchFilters
+                  clearLabel={subset ? 'Clear filters' : 'Search everywhere'}
                   facets={facets}
                   onChange={setFacets}
                   query={q}
@@ -386,7 +385,6 @@ export function SearchPalette({
                   configure={seed.configure}
                   savedId={seed.savedId}
                 />
-                </>
               )}
             </div>
             {completion && (

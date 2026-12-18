@@ -22,11 +22,12 @@ if (selected.includes('epic243')) {
 const server = await createServer({ configFile: false, root, plugins: [react()],
   // The final capture fixture uses Markdown recovery details. Pre-optimize
   // those dependencies so a cold run does not reload its assertion sequence.
-  optimizeDeps: { include: ['react-markdown', 'remark-gfm', 'motion/react', '@tiptap/core', '@tiptap/starter-kit', '@tiptap/extension-list', '@tiptap/markdown', 'micromark'] },
+  optimizeDeps: { include: ['react-markdown', 'remark-gfm', 'motion/react', '@tiptap/core', '@tiptap/starter-kit', '@tiptap/extension-list', '@tiptap/markdown', 'micromark', 'mdast-util-from-markdown', 'mdast-util-to-string'] },
   server: { host: '127.0.0.1', port: 5198, strictPort: true } });
 try {
   await server.listen();
   const origin = server.resolvedUrls.local[0];
+  const failures = [];
   for (const mode of selected) {
     const entry = mode === 'rows' ? 'index.html' : `${mode}.html`;
     await new Promise((resolve, reject) => {
@@ -37,6 +38,10 @@ try {
       const timeout = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`${mode} fixture exceeded 120 seconds`)); }, 120000);
       child.once('error', (error) => { clearTimeout(timeout); reject(error); });
       child.once('exit', (code) => { clearTimeout(timeout); code === 0 ? resolve() : reject(new Error(`${mode} fixture exited ${code}`)); });
+    }).catch(error => {
+      console.error(mode, error);
+      failures.push(mode);
     });
   }
+  if (failures.length) throw new Error('Renderer fixtures failed in ' + failures.join(', '));
 } finally { await server.close(); if (ownsBaseline) fs.unlinkSync(baselinePath); }

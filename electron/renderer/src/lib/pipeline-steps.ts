@@ -12,8 +12,8 @@
 // depending on context.
 export const USER_STEPS = [
   'transcribe',
-  'speaker ID',
-  'name voices',
+  'match voices',
+  'review names',
   'summarize',
   'extract',
 ] as const;
@@ -23,9 +23,9 @@ export type UserStep = (typeof USER_STEPS)[number];
 const STAGE_TO_STEP: Record<string, UserStep> = {
   transcribing: 'transcribe',
   diarizing: 'transcribe',
-  merging: 'speaker ID',
-  identifying: 'speaker ID',
-  awaiting_speaker_id: 'name voices',
+  merging: 'match voices',
+  identifying: 'match voices',
+  awaiting_speaker_id: 'review names',
   summarizing: 'summarize',
   extracting: 'extract',
 };

@@ -178,7 +178,7 @@ export function SourcePicker({
       </div>
       <button type="button" aria-pressed={selectedPid === 'system'} onClick={() => choose('system')}
         className="w-full text-left px-2 py-2 mt-1 rounded-md hover:bg-surface-sunken text-sm aria-pressed:bg-surface-sunken aria-pressed:font-semibold aria-pressed:ring-1 aria-pressed:ring-brand-indigo">
-        All system audio (catch-all)
+        All system audio
       </button>
       {showGroupPicker && <>
         <div className="flex flex-wrap items-end justify-between gap-3 border-t border-surface-border mt-3 pt-3">

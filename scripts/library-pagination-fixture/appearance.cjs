@@ -404,6 +404,8 @@ app.whenReady().then(async () => {
   await click('Search everywhere');
   await until('!document.body.innerText.includes("Search everywhere")');
   await closePalette();
+  await click('Filter');
+  await until('document.querySelectorAll(".meeting-row").length > 0');
   await run(`document.querySelector('#detail-tab-personal').click()`);
   await settle();
   await run(`const editor = document.querySelector('#personal-notes');
@@ -413,11 +415,11 @@ app.whenReady().then(async () => {
   await settle();
   await screenshot('personal-notes-workspace');
   assert.equal(await run("window.dispatchEvent(new Event('beforeunload', {cancelable:true}))"), false);
-  await run('document.querySelector(".meeting-row").click()');
+  await run(`[...document.querySelectorAll('.meeting-row')].find(row=>!row.innerText.includes('Weekly product sync')).click()`);
   await until(`document.body.innerText.includes('Discard unsaved notes?')`);
   await run(`Array.from(document.querySelectorAll('[role=dialog] button')).find(b=>b.textContent==='Cancel').click()`);
   await settle();
-  await run('window.originalEditor=document.querySelector("#personal-notes")');
+  await run('window.originalEditor=document.querySelector("#personal-notes"); void 0');
   for (const width of [900,1024,1079,1080,1280]) {
     win.setContentSize(width, 710); await settle();
     const layout = width < 1080 ? 'reader' : 'browse';
