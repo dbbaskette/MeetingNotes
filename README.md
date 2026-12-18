@@ -8,7 +8,7 @@
 
 [![Platform](https://img.shields.io/badge/macOS-26%2B-000000?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT201260)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-333333?logo=apple&logoColor=white)](https://support.apple.com/en-us/HT211814)
-[![Version](https://img.shields.io/badge/version-1.41.0-brightgreen)](docs/releases/v1.41.0.md)
+[![Version](https://img.shields.io/badge/version-1.43.0-brightgreen)](docs/releases/v1.43.0.md)
 [![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Website](https://img.shields.io/badge/website-dbbaskette.github.io%2FMeetingNotes-FFB224)](https://dbbaskette.github.io/MeetingNotes/)
 
@@ -31,7 +31,7 @@ In **Settings → Processing**, optionally enable **Generate notes before naming
 voice**. Later naming resolves exact `SPEAKER_00`-style references in notes and tasks,
 with a Notes history snapshot; it never guesses substitutions for existing names.
 Saved weekly reports remain immutable. Transcription and voice analysis show separate
-progress, long meetings use memory-saving scheduling, and **Cancel run…** asks before stopping
+progress, long meetings use memory-saving scheduling, and **Stop processing…** asks before stopping
 only the current meeting while retaining its audio. See the [1.19 release notes](docs/releases/v1.19.0.md).
 
 **1.20** lets you delete unwanted captures from **Needs attention → Capture recovery**
@@ -88,7 +88,7 @@ lowest level a model offers when it can't turn thinking off; see the
 
 1.41 turns meeting PDFs into paginated reports with numbered sections, bookmarks
 and tables that repeat their column headings across pages. See the
-[1.41 release notes](docs/releases/v1.41.0.md).
+[1.41 release notes](docs/releases/v1.41.0.md) and [1.43 release notes](docs/releases/v1.43.0.md).
 
 ## Optional automatic voice matching
 

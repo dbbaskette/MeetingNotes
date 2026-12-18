@@ -37,7 +37,7 @@ import { parseRecordingFilename } from '../lib/title-from-filename.js';
 import { probeAudio } from '../library/ffprobe.js';
 import { catalogAudio, type CatalogResult } from '../library/catalog.js';
 import { meetingFolderPath } from '../storage/meeting-folder.js';
-import { moveToTrash, restoreFromTrash, trashDirForMeeting } from '../storage/trash.js';
+import { trashMeeting, restoreFromTrash, trashDirForMeeting } from '../storage/trash.js';
 import type { MeetingsRepo } from '../storage/meetings-repo.js';
 import type { GroupsRepo } from '../storage/groups-repo.js';
 import {
@@ -169,7 +169,12 @@ export function recoverInterruptedSplits(deps: Pick<SplitDeps, 'meetings' | 'lib
     const original = typeof journal?.originalId === 'string' ? deps.meetings.findById(journal.originalId) : null;
     if (original && !original.deletedAt && Array.isArray(journal?.files)) {
       if (fs.existsSync(trashDirForMeeting(deps.libraryRoot, original.id))) {
-        try { restoreFromTrash(deps.libraryRoot, original.id); } catch { /* best-effort */ }
+        try {
+          if (!restoreFromTrash(deps.libraryRoot, original.id, deps.meetings)) continue;
+        } catch (error) {
+          deps.logger?.warn('meetings:split-recovery-failed', { meetingId: original.id, error: String(error) });
+          continue; // Keep the parts and journal until the original is safe.
+        }
       }
       removeParts(deps, journal.files.filter((f): f is string => typeof f === 'string'));
       rolledBack++;
@@ -297,13 +302,10 @@ async function splitOnce(deps: SplitDeps, meetingId: string, atS: number): Promi
     deps.beforeTrash?.();
     const refusal = processingRefusal(deps, m.id);
     if (refusal) throw new Error(refusal);
-    try {
-      moveToTrash({ libraryRoot: deps.libraryRoot, meetingId: m.id, audioPath: m.audioPath, slug: m.slug, splitInto: [firstId, secondId] });
-    } catch (error) {
-      try { restoreFromTrash(deps.libraryRoot, m.id); } catch { /* best-effort */ }
-      throw error;
-    }
-    deps.meetings.softDelete(m.id);
+    trashMeeting({
+      libraryRoot: deps.libraryRoot, meetingId: m.id, audioPath: m.audioPath,
+      slug: m.slug, splitInto: [firstId, secondId],
+    }, deps.meetings);
     removeJournal(deps.libraryRoot, m.id); // committed
 
     // 4. Process both from the start.
@@ -314,7 +316,7 @@ async function splitOnce(deps: SplitDeps, meetingId: string, atS: number): Promi
     deps.logger?.info('meetings:split', { meetingId: m.id, atS, firstId, secondId });
     return { firstId, secondId };
   } catch (error) {
-    if (!deps.meetings.findById(m.id)?.deletedAt) {
+    if (!deps.meetings.findById(m.id)?.deletedAt && !fs.existsSync(trashDirForMeeting(deps.libraryRoot, m.id))) {
       removeParts(deps, allFiles, created);
       removeJournal(deps.libraryRoot, m.id);
     }

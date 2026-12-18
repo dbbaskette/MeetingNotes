@@ -1,7 +1,8 @@
 // First-run setup: capture permissions, native speech assets, and summaries.
-import { useEffect, useState } from 'react';
+import { SetupHealth } from '../components/SetupHealth';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../ipc/client';
-import { type StepStatus, statusFromProbe } from '../lib/setup-wizard';
+import { type StepStatus, canAdvance, statusFromProbe } from '../lib/setup-wizard';
 import { isKnownReasoningModel } from '../lib/reasoning-models';
 import { Icon, IconLabel } from '../components/icons';
 import logoUrl from '../assets/logo.png';
@@ -47,6 +48,8 @@ export function OnboardingView({ onFinished }: Props): React.JSX.Element {
     await api.settings.set('onboardedAt', new Date().toISOString());
     onFinished();
   };
+  const [testBusy, setTestBusy] = useState(false);
+  const blocked = testBusy || !canAdvance(stepStatus[step]);
   const done = idx === STEPS.length - 1;
 
   return (
@@ -62,16 +65,13 @@ export function OnboardingView({ onFinished }: Props): React.JSX.Element {
       <div className="p-6 min-h-[260px]">
         {step === 'native' && <NativeSpeechPanel language={language} engine={engine} onReady={ready => setStatus('native', ready ? 'ok' : 'warn')} />}
         {step === 'permissions' && <PermissionsStep onStatus={(s) => setStatus('permissions', s)} />}
+        {step === 'permissions' && <SetupHealth onTestBusy={setTestBusy} />}
         {step === 'llm' && <LlmStep onStatus={(s) => setStatus('llm', s)} />}
       </div>
 
-      {/* Skip lives in the action row, not buried in a corner. Both are
-          first-class buttons so a user who's bailing knows they can — at
-          any step, with one click. "Skip step" advances past this one
-          taking no action; "Skip all" ends the wizard immediately. */}
       <div className="px-6 py-4 border-t border-surface-border flex items-center gap-3">
         <button
-          disabled={idx === 0}
+          disabled={idx === 0 || testBusy}
           onClick={() => setIdx((i) => Math.max(i - 1, 0))}
           className="text-sm text-ink-muted hover:text-ink disabled:opacity-30 px-3 py-1.5 rounded-lg"
         >
@@ -89,20 +89,14 @@ export function OnboardingView({ onFinished }: Props): React.JSX.Element {
         </div>
         {!done && (
           <>
-            <button
-              onClick={next}
-              className="text-sm text-ink-muted hover:text-ink border border-surface-border hover:border-ink/30 px-3 py-1.5 rounded-lg transition"
-            >
-              Skip step
-            </button>
-            <button
+            <button disabled={testBusy}
               onClick={() => void finish()}
               className="text-sm text-ink-muted hover:text-ink border border-surface-border hover:border-ink/30 px-3 py-1.5 rounded-lg transition"
             >
-              Skip all
+              Browse Library
             </button>
             <button
-              onClick={next}
+              disabled={blocked} onClick={next}
               className="btn-primary text-sm px-4 py-1.5"
             >
               <IconLabel icon="arrow-right" className="flex-row-reverse">Next</IconLabel>
@@ -111,7 +105,7 @@ export function OnboardingView({ onFinished }: Props): React.JSX.Element {
         )}
         {done && (
           <button
-            onClick={() => void finish()}
+            disabled={blocked} onClick={() => void finish()}
             className="btn-primary text-sm px-4 py-1.5"
           >
             Finish
@@ -146,11 +140,10 @@ function PermissionsStep({ onStatus }: { onStatus: (s: StepStatus) => void }): R
 
   return (
     <div>
-      <StepHeader title="Grant mic + screen audio permissions" />
+      <StepHeader title="Choose recording permissions" />
       <p className="text-sm text-ink-muted leading-relaxed mb-4">
-        MeetingNotes needs access to your microphone (your voice) and
-        Screen &amp; System Audio Recording (other apps&apos; audio). Both
-        are standard macOS permissions — denying them means no recordings.
+        Allow the microphone for your voice and Screen &amp; System Audio Recording for other apps.
+        You can browse, search and export meetings without recording permissions.
       </p>
       <div className="space-y-2">
         <PermRow
@@ -249,69 +242,81 @@ function LlmStep({ onStatus }: { onStatus: (s: StepStatus) => void }): React.JSX
    *  The choice is SAVED here (#299): this step used to show the first model
    *  as picked without persisting it, so finishing setup left Settings on the
    *  built-in default and the first real summary failed. */
-  async function check(): Promise<void> {
-    setChecking(true); setErr(null);
+  const generation = useRef(0);
+  async function check(next?: SummaryProvider): Promise<void> {
+    const token = ++generation.current;
+    setChecking(true); setErr(null); setHealth(null); onStatus('checking');
     try {
+      if (next) await api.settings.set('summaryProvider', next);
+      if (token !== generation.current) return;
       const settings = (await api.settings.getAll()) as { summaryProvider: SummaryProvider; llmModel: string };
+      if (token !== generation.current) return;
       setProvider(settings.summaryProvider);
       // Same detection the Settings provider dropdown uses — surfaced here so a
       // new user sees "LM Studio found / running" instead of a bare model list.
-      setProviders(await api.llm.detectProviders());
+      const detected = await api.llm.detectProviders();
+      if (token !== generation.current) return;
+      setProviders(detected);
       const models = (await api.models.list()) as string[];
+      if (token !== generation.current) return;
       setLoaded(models);
       // Keep a model the user already saved if the server still offers it;
       // otherwise take the first one and save that.
       const choice = models.includes(settings.llmModel) ? settings.llmModel : models[0] ?? '';
       setPicked(choice);
       if (choice && choice !== settings.llmModel) await api.settings.set('llmModel', choice);
-      if (choice) void runCanary(choice); else setHealth(null);
-      onStatus(models.length > 0 ? 'ok' : 'warn');
+      if (token !== generation.current) return;
+      if (choice) void runCanary(choice, token);
+      else onStatus('warn');
     } catch (e) {
+      if (token !== generation.current) return;
       setErr((e as Error).message);
       setLoaded([]);
       onStatus('warn');
-    } finally { setChecking(false); }
+    } finally { if (token === generation.current) setChecking(false); }
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount; the callback is recreated every render
-  useEffect(() => { void check(); }, []);
+  useEffect(() => { void check(); return () => { generation.current++; }; }, []);
 
   // Fire the exact health-check canary Settings runs, and fold its verdict into
   // the step status. A looping (reasoning) model -> 'warn': visible but the user
   // can still proceed (canAdvance('warn') === true).
-  async function runCanary(modelId: string): Promise<void> {
+  async function runCanary(modelId: string, token: number): Promise<void> {
     if (!modelId) return;
     setHealth('checking'); onStatus('checking');
     try {
       const result = await api.llm.healthCheckModel(modelId);
+      if (token !== generation.current) return;
       setHealth(result.verdict);
       onStatus(statusFromProbe(result));
     } catch {
       // Best-effort canary — a transport error shouldn't trap the user.
-      setHealth(null); onStatus('pending');
+      if (token !== generation.current) return;
+      setHealth(null); onStatus('warn');
     }
   }
 
   async function pick(modelId: string): Promise<void> {
-    setPicked(modelId);
-    await api.settings.set('llmModel', modelId);
-    void runCanary(modelId);
-  }
-
-  /** Switch where summaries run, save it, and re-read that server's models. */
-  async function chooseProvider(next: SummaryProvider): Promise<void> {
-    setProvider(next); setErr(null);
-    try { await api.settings.set('summaryProvider', next); await check(); }
-    catch (e) { setErr((e as Error).message); }
+    const token = ++generation.current;
+    setPicked(modelId); setHealth('checking'); onStatus('checking'); setErr(null);
+    try {
+      await api.settings.set('llmModel', modelId);
+      if (token === generation.current) await runCanary(modelId, token);
+    } catch (error) {
+      if (token !== generation.current) return;
+      setErr((error as Error).message); setHealth(null); onStatus('warn');
+    }
   }
 
   const name = PROVIDER_NAMES[provider];
   return (
     <div>
       <StepHeader title="Pick a summary model" />
+      <p className="text-sm text-ink-muted mb-3">You can also choose Codex or Claude from a meeting’s Processing menu. Those options use your signed-in account and send the transcript to the provider.</p>
       <label className="block text-sm mb-3">
         <span className="block text-xs font-semibold text-ink-muted mb-1">Run summaries with</span>
         <select aria-label="Summary provider" className="input" value={provider} disabled={checking}
-          onChange={(e) => void chooseProvider(e.target.value as SummaryProvider)}>
+          onChange={(e) => void check(e.target.value as SummaryProvider)}>
           <option value="lm-studio" disabled={providers != null && !providers.lmStudio.binary}>
             LM Studio, started for me{providers && !providers.lmStudio.binary ? ' — not installed' : providers?.lmStudio.running ? ' — running' : ''}
           </option>
@@ -374,7 +379,7 @@ function LlmStep({ onStatus }: { onStatus: (s: StepStatus) => void }): React.JSX
                 ? 'Checking whether this model tends to loop on structured tasks…'
                 : health === 'loops'
                   ? 'This model looped on a quick extraction test — expect it to fail on real meetings too. You can continue, but consider a non-reasoning model.'
-                  : <IconLabel icon="check">Passed a quick extraction canary.</IconLabel>}
+                  : <IconLabel icon="check">Passed a quick extraction test.</IconLabel>}
             </div>
           )}
           {picked && isKnownReasoningModel(picked) && (

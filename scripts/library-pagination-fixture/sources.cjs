@@ -26,8 +26,12 @@ app.whenReady().then(async () => {
   assert.equal(await run('window.fixture.refreshes'),3);
   assert.equal(await run('document.querySelector("input[placeholder=\\"Use the default title\\"]").value'),'Platform planning');
   assert.equal(await run('window.fixture.picks.length'),0,'Refreshing never silently chooses a source');
+  const start=()=>run('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Start recording").click()');
   for (const pid of [501,502]) {
+    const before = await run('window.fixture.picks.length');
     await run(`document.querySelector('[data-source-pid="${pid}"]').click()`);
+    assert.equal(await run('window.fixture.picks.length'),before,'Selection requires explicit Start');
+    await start();
     assert.equal(await run('window.fixture.picks.at(-1).targetPid'), pid);
     assert.equal(await run('window.fixture.picks.at(-1).groupId'), 'g');
     assert.equal(await run('window.fixture.picks.at(-1).title'), 'Platform planning');
@@ -36,15 +40,21 @@ app.whenReady().then(async () => {
   await run('Array.from(document.querySelectorAll("button")).find(b => b.textContent.includes("Background processes")).click()');
   await until('!!document.querySelector("[data-source-pid=\\"700\\"]")');
   await run('document.querySelector("[data-source-pid=\\"700\\"]").click()');
+  await start();
   assert.equal(await run('window.fixture.picks.at(-1).targetPid'),700);
   const count = await run('window.fixture.picks.length');
   await run('document.querySelector("[data-source-pid=\\"600\\"]").click()');
+  await start();
   await until('document.body.innerText.includes("Start anyway")');
   assert.equal(await run('window.fixture.picks.length'),count);
   await run('Array.from(document.querySelectorAll("button")).find(b => b.textContent === "Start anyway").click()');
   assert.equal(await run('window.fixture.picks.at(-1).targetPid'),600);
   await run('Array.from(document.querySelectorAll("button")).find(b => b.textContent.includes("All system audio (catch-all)")).click()');
+  await run('document.querySelector(".material-popover input").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",metaKey:true,bubbles:true}))');
   assert.equal(await run('window.fixture.picks.at(-1).targetPid'),'system');
+  win.setContentSize(470,390);
+  await until('innerHeight<500');
+  assert(await run('(()=>{const r=document.querySelector(".material-popover").getBoundingClientRect();return r.top>=0&&r.left>=0&&r.bottom<=innerHeight&&r.right<=innerWidth})()'),'Portal stays inside a short, narrow viewport');
   assert.deepEqual(errors,[]);
   if (process.env.MN_FIXTURE_RESULTS) fs.writeFileSync(path.join(process.env.MN_FIXTURE_RESULTS,'sources.png'),(await win.webContents.capturePage()).toPNG());
   console.log('SOURCE PICKER PASS: distinct audible helpers, app grouping, background disclosure, idle confirmation, group assignment, system fallback');

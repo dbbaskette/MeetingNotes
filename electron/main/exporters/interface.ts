@@ -1,3 +1,5 @@
+import type { TaskDeliveryReport } from '../../shared/export.js';
+
 export interface ExportableItem {
   id: string; text: string; ownerName: string | null; dueDate: string | null; status: string;
   ownerSpeakerId?: string | null;
@@ -14,6 +16,9 @@ export interface ExportInput {
   /** Meeting summary markdown, if available. File-based exporters may include
    *  it; action-only exporters (Apple Reminders) ignore it. */
   summaryMd?: string | null;
+  /** Durably reserve each task immediately before contacting its destination.
+   * Returns a cleanup callback for confirmed rejection or recorded success. */
+  reserveTask?: (id: string) => (sent: boolean) => void;
   /** Called after each item successfully exports. */
   onItemExported?: (id: string) => void;
   /** Destination path override for file-based exporters. Ignored by exporters
@@ -23,7 +28,7 @@ export interface ExportInput {
 }
 export interface Exporter {
   name: string;
-  export(input: ExportInput): Promise<string>;
+  export(input: ExportInput): Promise<string | TaskDeliveryReport>;
 }
 
 // AppleScript double-quoted string literals only escape `\` and `"`. Backslash

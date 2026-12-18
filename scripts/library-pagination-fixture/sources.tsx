@@ -12,6 +12,6 @@ window.api = {
   groups: { list: async () => ({ groups: [{ id: 'g', name: 'Synthetic group', count: 0 }], ungroupedCount: 0 }) },
 } as unknown as typeof window.api;
 const { SourcePicker } = await import('../../electron/renderer/src/components/SourcePicker');
-createRoot(document.getElementById('root')!).render(<div style={{ position: 'relative', width: 500 }}>
+createRoot(document.getElementById('root')!).render(<div hidden>
   <SourcePicker initialGroupId="g" onCancel={() => {}} onPick={source => fixture.picks.push(source)} />
 </div>);

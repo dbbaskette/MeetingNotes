@@ -148,15 +148,44 @@ describe('off-page hydration and confirmations', () => {
 
   it('freezes exact confirmation IDs/counts independently of later selection changes', () => {
     const ids = ['p1', 'off-page', 'p1'];
-    const deletion = selectionConfirmation('delete', ids);
+    const deletion = selectionConfirmation(ids);
     ids.push('later');
     expect(deletion.ids).toEqual(['p1', 'off-page']);
     expect(deletion.title).toBe('Move 2 meetings to Recently deleted?');
-    expect(selectionConfirmation('process', ['p1']).title).toBe('Process 1 pending recording?');
+    const preview = deletion.preview({ currentId: 'p1', queueIds: ['later', 'off-page'] });
+    expect(preview.confirmLabel).toBe('Stop and delete');
+    expect(preview.message).toContain('1 meeting will be removed');
+    expect(preview.message).toContain('30 days');
+    // While the confirmation is open, a selection may no longer be running.
+    const settled = deletion.preview({ currentId: 'later', queueIds: [] });
+    expect(settled.confirmLabel).toBe('Delete');
+    expect(settled.message).not.toContain('processing queue');
   });
 });
 
 describe('bulk delete result retention', () => {
+  it('dequeues selected meetings before releasing the running worker and waits for cancellation', async () => {
+    const order: string[] = [];
+    const result = await runBulkDelete(['running', 'queued'], async id => {
+      order.push(`trash ${id}`);
+      return true;
+    }, {
+      runningId: 'running',
+      cancel: async id => { await Promise.resolve(); order.push(`stopped ${id}`); },
+    });
+    expect(order).toEqual(['trash queued', 'stopped running', 'trash running']);
+    expect(result.succeededIds).toEqual(['running', 'queued']);
+  });
+
+  it('retains a failed cancellation for retry and never deletes the running recording', async () => {
+    const move = vi.fn(async (_id: string) => true);
+    const result = await runBulkDelete(['running', 'queued'], move, {
+      runningId: 'running', cancel: async () => { throw new Error('Still working'); },
+    });
+    expect(move.mock.calls).toEqual([['queued']]);
+    expect(result).toEqual({ succeededIds: ['queued'], failedIds: ['running'], firstError: 'Still working' });
+  });
+
   it('continues after failed rows and returns only successful IDs for removal and Undo', async () => {
     const deleted: string[] = [];
     const result = await runBulkDelete(['p1', 'd1', 'p2'], async (id) => {
@@ -165,7 +194,7 @@ describe('bulk delete result retention', () => {
       return true;
     });
     expect(deleted).toEqual(['p1', 'p2']);
-    expect(result).toEqual({ succeededIds: ['p1', 'p2'], failedIds: ['d1'] });
+    expect(result).toEqual({ succeededIds: ['p1', 'p2'], failedIds: ['d1'], firstError: 'locked' });
   });
 
   it('does not count or undo an earlier row deletion in a retained A/B snapshot', async () => {
@@ -191,7 +220,7 @@ describe('bulk delete result retention', () => {
       if (id === 'uncertain') throw new Error('IPC disconnected');
       return id === 'new';
     });
-    expect(result).toEqual({ succeededIds: ['new'], failedIds: ['missing', 'uncertain'] });
+    expect(result).toEqual({ succeededIds: ['new'], failedIds: ['missing', 'uncertain'], firstError: 'IPC disconnected' });
   });
 });
 

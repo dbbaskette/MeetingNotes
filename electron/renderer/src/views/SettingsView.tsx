@@ -26,12 +26,11 @@ import { StorageSettings } from './settings/StorageSettings';
 import { DiagnosticsSection, SummaryProviderSettings } from './settings/AdvancedSettings';
 
 export function SettingsView({ initialSection,
-  onNav,
   onRunSetupAgain,
 }: {
   /** Shared nav tabs (Library / Weekly / Settings) — routes through
    *  App's history-aware navigate(). 'settings' never arrives. */
-  onNav: (target: NavTarget) => void;
+  onNav?: (target: NavTarget) => void;
   onRunSetupAgain?: () => void;
   /** Deep link: open on this section (for example from "Connect a Google account in Settings"). */
   initialSection?: SettingsSectionName;
@@ -150,7 +149,7 @@ export function SettingsView({ initialSection,
     // does not shift; the form itself stays a narrow column inside it (#296).
     <div className={APP_SHELL_CLASS}>
       <ConfirmDialog open={leaveOpen} title="Leave Settings with unsaved changes?" body="Some changes have not been saved. Stay to finish saving or correct any errors." confirmLabel="Leave Settings" onCancel={() => {leaveResolver.current?.(false); leaveResolver.current = null; setLeaveOpen(false);}} onConfirm={() => {leaveResolver.current?.(true); leaveResolver.current = null; setLeaveOpen(false);}}/>
-      <AppHeader active="settings" onNav={onNav} pageTitle="Settings" className="mb-0">
+      <AppHeader pageTitle="Settings" className="mb-0">
         {onRunSetupAgain && (
           <button
             onClick={onRunSetupAgain}

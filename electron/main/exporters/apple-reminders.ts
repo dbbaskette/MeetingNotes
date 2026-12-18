@@ -1,3 +1,5 @@
+import type { TaskDeliveryReport } from '../../shared/export.js';
+import { deliverTasks, TaskRejected } from './task-delivery.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { type Exporter, type ExportInput, escapeAppleScript } from './interface.js';
@@ -19,7 +21,7 @@ export class AppleRemindersExporter implements Exporter {
     this.listName = deps.listName ?? 'MeetingNotes';
   }
 
-  async export(input: ExportInput): Promise<string> {
+  async export(input: ExportInput): Promise<TaskDeliveryReport> {
     const list = escapeAppleScript(this.listName);
 
     // First run against a clean Reminders DB gave users a cryptic
@@ -38,10 +40,7 @@ export class AppleRemindersExporter implements Exporter {
       );
     }
 
-    const open = input.items.filter((i) => i.status !== 'done');
-    let exported = 0;
-    const failures: string[] = [];
-    for (const it of open) {
+    return deliverTasks(input, async (it) => {
       const body = escapeAppleScript(it.text);
       const owner = it.ownerName ? ` (${escapeAppleScript(it.ownerName)})` : '';
       const name = body + owner;
@@ -63,18 +62,16 @@ export class AppleRemindersExporter implements Exporter {
         script = `tell application "Reminders" to make new reminder at list "${list}" with properties {name:"${name}"}`;
       }
       try {
-        const { stderr } = await this.runner('osascript', ['-e', script]);
-        if (stderr.trim()) throw new Error(stderr.trim());
-        input.onItemExported?.(it.id);
-        exported += 1;
-      } catch (e) {
-        failures.push(`${it.id}: ${String(e)}`);
+        await this.runner('osascript', ['-e', script]);
+      } catch (error) {
+        // osascript includes the entire command (possibly private meeting
+        // text) in its errors. Only expose the actual script diagnostic.
+        const { code, stderr, killed } = error as { code?: number; stderr?: string; killed?: boolean };
+        if (code === 1 && !killed && stderr && !/-1712|timed? out/i.test(stderr)) {
+          throw new TaskRejected(stderr.trim(), { cause: error });
+        }
+        throw error;
       }
-    }
-    if (failures.length > 0 && exported === 0) {
-      throw new Error(`Reminders export failed: ${failures.join('; ')}`);
-    }
-    const suffix = failures.length > 0 ? ` (${failures.length} failed)` : '';
-    return `${exported} reminders added to "${this.listName}"${suffix}`;
+    });
   }
 }

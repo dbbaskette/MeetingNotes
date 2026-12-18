@@ -1,3 +1,17 @@
+/** Only call from a user's Start action, never from a render or an
+ * automatic detector. An explicit denial requires a change in Settings. */
+export async function allowRecordingMic(permissions: {
+  micStatus: () => Promise<string>;
+  requestMic: () => Promise<boolean>;
+}): Promise<boolean> {
+  const status = await permissions.micStatus();
+  if (status === 'granted') return true;
+  if (status === 'denied') return false;
+  return permissions.requestMic();
+}
+
+export const MIC_PERMISSION_MESSAGE = 'Allow microphone access in System Settings or turn off Include microphone, then try again.';
+
 export interface RecordingStartFeedback {
   kind: 'info' | 'error';
   message: string;

@@ -2,6 +2,12 @@
 
 MeetingNotes can save meeting notes locally as Markdown or PDF, send selected action items to Apple Reminders or Google Tasks, create a Google Doc, and deliver meeting data to a webhook. Google exports require an account connection; see [Google setup](google-setup.md).
 
+## Review before export
+
+Open **Export** in a meeting’s toolbar. For PDF, Markdown or Google Docs, compare the preview with the saved summary. If you have unsaved changes you can save them first, use the last saved version or cancel. Review the selected tasks separately. Private notes stay on this Mac.
+
+For Reminders or Google Tasks, check the status of each task after sending. Retry selects only confirmed failures. Sent tasks and tasks with uncertain delivery stay unchecked when you reopen Export. Check the destination before selecting them again because an explicit resend may create duplicates.
+
 ## PDF export
 
 In a meeting's **Export** panel, choose **PDF**. Select the action items to include, or click **None** to save notes without action items. Choose a destination in the macOS Save dialog. The PDF is generated on your Mac from the saved summary and the selected action items; no upload is involved. The summary's own Action Items section is replaced by the selection so items do not appear twice.

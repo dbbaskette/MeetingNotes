@@ -5,30 +5,13 @@ import { micromark } from 'micromark';
 import { gfmTable, gfmTableHtml } from 'micromark-extension-gfm-table';
 import { pdfStyles } from './pdf-styles.js';
 import type { ExportInput, Exporter } from './interface.js';
-import { notesWithoutActionItems } from './document-content.js';
+import { meetingMetadata, notesWithoutActionItems } from './document-content.js';
 export { notesWithoutActionItems } from './document-content.js';
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[char]!);
-}
-
-function meetingMetadata({ meetingStartedAt, meetingDurationS }: ExportInput): string {
-  const details: string[] = [];
-  if (meetingStartedAt && Number.isFinite(Date.parse(meetingStartedAt))) {
-    details.push(new Date(meetingStartedAt).toLocaleDateString('en-US', {
-      month: 'long', day: 'numeric', year: 'numeric',
-    }));
-  }
-  if (meetingDurationS && meetingDurationS > 0 && Number.isFinite(meetingDurationS)) {
-    const minutes = Math.round(meetingDurationS / 60);
-    const hours = Math.floor(minutes / 60);
-    if (!minutes) details.push('Under 1 min');
-    else if (!hours) details.push(`${minutes} min`);
-    else details.push(`${hours} hr` + (minutes % 60 ? ` ${minutes % 60} min` : ''));
-  }
-  return details.join(' · ');
 }
 
 export function renderMeetingPdfHtml(input: ExportInput): string {

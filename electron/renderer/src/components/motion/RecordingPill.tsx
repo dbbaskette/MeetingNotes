@@ -1,8 +1,7 @@
-// Compact recording indicator for views that do not show the Library's
-// inline recording row. It sits in the title-bar strip and expands in place
-// to the full controls (a hand-ported take on Cult UI's Dynamic Island).
+// Persistent recording controls in the title-bar strip.
 import { useEffect, useId, useRef, useState, type ComponentProps } from 'react';
 import { m } from 'motion/react';
+import { Icon } from '../icons';
 import { LiveRecordingRow } from '../LiveRecordingRow';
 import { useElapsed, fmtElapsed } from '../../lib/useElapsed';
 import { SPRING } from './spring';
@@ -14,6 +13,9 @@ const BARS = [0.15, 0.45, 0.75];
 
 export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): React.JSX.Element {
   const [open, setOpen] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [warning, setWarning] = useState<string>();
   const root = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const elapsed = useElapsed(props.startedAt, true);
@@ -57,17 +59,22 @@ export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): R
   const time = elapsed !== null ? fmtElapsed(elapsed) : '0s';
   return (
     <div ref={root} className="fixed top-0.5 left-1/2 z-[950] -translate-x-1/2">
+      <div className="flex items-center gap-1 max-w-[min(252px,calc(100vw-180px))]">
       <button type="button" aria-expanded={open} aria-controls={panelId}
         aria-label={silencePending
           ? `Recording, ${time}. All audio stopped, stopping in ${fmtCountdown(silenceSeconds)}. ${open ? 'Hide' : 'Show'} controls`
           : boundaryPending
             ? `Recording, ${time}. ${boundaryLabel}. ${open ? 'Hide' : 'Show'} controls`
-            : `Recording, ${time}. ${open ? 'Hide' : 'Show'} controls`}
-        title={`Recording: ${props.label}`}
+            : `Recording ${props.label}, ${time}, microphone ${props.micEnabled === false ? 'off' : 'on'}. ${warning ?? ''} ${open ? 'Hide' : 'Show'} controls`}
+        title={warning ?? `Recording: ${props.label}`}
         onClick={() => setOpen((value) => !value)}
-        className={`mx-auto flex h-6 items-center gap-2 rounded-full px-3 text-xs font-semibold tabular-nums shadow-card transition hover:opacity-90 ${silencePending || boundaryPending ? 'bg-status-warnSolid text-white' : 'bg-ink text-surface'}`}>
-        <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-danger-solid" />
-        <span>{silencePending ? `Silent · stopping in ${fmtCountdown(silenceSeconds)}` : boundaryPending ? boundaryLabel : time}</span>
+        className={`flex min-w-0 h-6 items-center gap-2 rounded-full px-3 text-xs font-semibold tabular-nums shadow-card transition hover:opacity-90 ${silencePending || boundaryPending || warning ? 'bg-status-warnSolid text-white' : 'bg-ink text-surface'}`}>
+        {warning && !silencePending && !boundaryPending
+          ? <Icon name="alert-triangle" className="w-3.5 h-3.5 shrink-0" />
+          : <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-danger-solid" />}
+        {!silencePending && !boundaryPending && <span className="truncate" title={props.label}>{props.label}</span>}
+        <span className={silencePending || boundaryPending ? 'truncate' : 'shrink-0'}>{silencePending ? `Silent · stopping in ${fmtCountdown(silenceSeconds)}` : boundaryPending ? boundaryLabel : time}</span>
+        {!silencePending && !boundaryPending && <span className="shrink-0 text-[10px]">{props.micEnabled === false ? 'Mic off' : 'Mic on'}</span>}
         <span aria-hidden="true" className="flex h-3 items-end gap-0.5">
           {BARS.map((threshold, index) => (
             <span key={threshold} style={{ height: `${40 + index * 30}%` }}
@@ -75,6 +82,9 @@ export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): R
           ))}
         </span>
       </button>
+      <button type="button" disabled={stopping} onClick={() => { setOpen(true); setStopOpen(true); }}
+        className="btn-danger h-6 rounded-full px-3 text-xs shrink-0">{stopping ? 'Stopping…' : 'Stop'}</button>
+      </div>
       {/* Stays mounted while collapsed so the row keeps its capture-health
           history; hidden visibility takes it out of tab order and the
           accessibility tree. */}
@@ -85,8 +95,8 @@ export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): R
           animate={open
             ? { opacity: 1, scale: 1, y: 0, visibility: 'visible' }
             : { opacity: 0, scale: 0.96, y: -6, transitionEnd: { visibility: 'hidden' } }}
-          className="material-dialog rounded-xl bg-surface">
-          <LiveRecordingRow {...props} />
+          className="material-dialog rounded-xl bg-surface max-h-[calc(100dvh-3rem)] overflow-y-auto">
+          <LiveRecordingRow {...props} pillStop={{ open: stopOpen, close: () => setStopOpen(false), onBusy: setStopping, onWarning: setWarning }} />
         </m.div>
       </div>
     </div>

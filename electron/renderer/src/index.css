@@ -192,8 +192,7 @@ body {
   .app-view > .app-chrome { margin-inline: -2rem; padding-inline: 2rem; }
 }
 .onboarding-view { border-radius: 8px; box-shadow: 0 6px 24px rgb(var(--material-shadow) / 0.08); }
-.primary-nav { padding: 3px; border-radius: 10px; background: rgb(var(--surface) / 0.45); }
-.primary-nav button[aria-current='page'], .segmented-control button[aria-pressed='true'],
+.segmented-control button[aria-pressed='true'],
 .settings-navigation button[aria-pressed='true'] {
   color: rgb(var(--ink));
 }
@@ -252,7 +251,7 @@ body {
   }
 }
 @media (prefers-contrast: more) {
-  .meeting-row, .material-dialog, .material-popover, .primary-nav, .segmented-control {
+  .meeting-row, .material-dialog, .material-popover, .segmented-control {
     border: 1px solid rgb(var(--ink-muted));
   }
 }
@@ -338,7 +337,7 @@ button, a, input, select, textarea {
   --sidebar: 33 33 46;
   --list: 38 38 51;
 }
-.library-browser { display: grid; grid-template-columns: var(--sidebar-size) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.library-browser { display: grid; grid-template-columns: var(--sidebar-size, 186px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .library-sidebar, .browser-main { border-right: 1px solid rgb(var(--surface-border)); padding: 34px 14px 12px; }
 .library-sidebar { background: rgb(var(--sidebar)); display: flex; flex-direction: column; overflow-y: auto; }
 .library-brand { display: flex; align-items: center; gap: 8px; margin: 19px 3px 26px; font-size: clamp(16px, 1.55vw, 20px); font-weight: 650; letter-spacing: -.05em; }
@@ -401,7 +400,7 @@ button, a, input, select, textarea {
 .reader-voices span:nth-child(3):not(:last-child) { background: #f2d3bd; color: #673b23; }
 .reader-voices span:last-child { margin-left: 12px; }
 .reader-ask { font-size: 12px; color: rgb(var(--ink-muted)); }
-.reader-body .detail-tabs { background: rgb(var(--surface)); padding: 0; gap: 22px; overflow-x: auto; }
+.reader-body .detail-tabs { background: rgb(var(--surface)); padding: 0; gap: 22px; overflow-x: auto; overflow-y: hidden; }
 .reader-body .detail-tabs button { font-size: 14px; text-transform: none; padding: 10px 0; white-space: nowrap; }
 .reader-body #detail-tabpanel { padding: 14px 0 36px; }
 .reader-body .summary-toolbar .btn-secondary { border-color: transparent; background: none; box-shadow: none; color: rgb(var(--ink-muted)); }
@@ -491,9 +490,11 @@ button, a, input, select, textarea {
 /* All desktop sections retain the Library rail. Focus hides the browser
    without remounting the editor or the recording controls. */
 .library-workspace { position: relative; }
-.library-workspace[data-layout=section] { grid-template-columns: var(--sidebar-size) minmax(0, 1fr); }
-.library-workspace[data-layout=section] .browser-main,
-.library-workspace[data-layout=section] .app-view > .app-chrome > :is(div:first-child,.primary-nav) { display: none; }
+.library-workspace:is([data-layout=section],[data-layout=reader]) { grid-template-columns: var(--sidebar-size) minmax(0, 1fr); }
+.library-workspace:is([data-layout=section],[data-layout=reader]) .browser-main { display: none; }
+.library-workspace[data-layout=list] { grid-template-columns:minmax(0,1fr); }
+.library-workspace[data-layout=reader]:has(.reader-panel) { grid-template-columns:0 minmax(0,1fr); }
+.library-workspace[data-layout=reader]:has(.reader-panel) .library-browser { visibility:hidden; }
 .library-workspace[data-layout=section] .app-view { background: transparent; padding-top: 38px; }
 .library-workspace[data-layout=section] .app-view > .app-chrome { min-height: 0; background: none; border: 0; box-shadow:none; margin-top:0; padding-block:0; }
 .library-workspace[data-layout=section] .app-view h1:not(.sr-only) { font: 400 35px/1.15 Georgia,serif; letter-spacing:-.045em; }
@@ -685,7 +686,6 @@ button, a, input, select, textarea {
 
 
 /* Workspaces share the reader's type scale and quiet, ruled lists. */
-.primary-nav { flex-wrap:wrap; }
 .desk { flex:1; min-height:0; overflow:auto; padding:4px 8px 40px; font-size:14px; overflow-wrap:anywhere; }
 .desk-title { display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:0 0 20px; }
 .desk > .desk-title { border-bottom:1px solid rgb(var(--surface-border)); margin-bottom:24px; }
@@ -735,8 +735,6 @@ button, a, input, select, textarea {
 .settings-content h2 { font:400 26px/1.27 Georgia,serif; letter-spacing:-.036em; }
 @media(max-width:900px) {
   .app-chrome > div:first-child:has(img) :is(h1,span) { position:absolute; clip-path:inset(50%); }
-  .primary-nav { gap:0; }
-  .primary-nav button { padding:6px 8px; font-size:13px; }
   .action-controls .scope-switch { margin-left:0; }
   }
 @media(max-width:720px) {
@@ -792,3 +790,15 @@ button, a, input, select, textarea {
 .task-memory summary { cursor:pointer; color:rgb(var(--brand-indigo)); padding-block:7px; }
 .carryover { padding:14px; border-radius:10px; background:rgb(var(--selection)/.5); }
 .carryover .btn-secondary { margin-top:10px; }
+
+
+.workspace-back { display:none; }
+[data-layout=reader] .workspace-back { display:inline-flex; color:rgb(var(--ink-muted)); font-size:13px; }
+.detail-chrome { flex-wrap:wrap; }
+.detail-chrome > .relative { flex-wrap:wrap; max-width:100%; }
+.onboarding-view { max-height:calc(100vh - 80px); overflow-y:auto; }
+
+.reader-body .detail-tabs button:focus-visible { outline-offset:-3px; }
+/* The running meeting owns Stop. When neither pane shows it the footer does. */
+body:has([data-stop-processing=detail]) :is([data-stop-processing=card], [data-stop-processing=bar]),
+body:not(:has(.reader-panel)):has(.library-workspace:is([data-layout=browse],[data-layout=list]) [data-stop-processing=card]) [data-stop-processing=bar] { display:none; }

@@ -53,20 +53,15 @@ export async function verifyPackageSmoke(root: string, win: BrowserWindow, packa
   if (!packaged) throw new Error('This check must run the packaged app, not source Electron');
   let painted = false;
   for (let i = 0; i < 200; i++) {
-    // Clean VMs have no microphone grant. The real production permission
-    // gate is the expected view there; never fake/grant TCC just to show rows.
-    painted = await win.webContents.executeJavaScript('document.body.innerText.includes("Synthetic package meeting") || document.body.innerText.includes("Permissions needed")');
+    // A clean Mac must be able to browse without granting microphone access.
+    painted = await win.webContents.executeJavaScript('document.body.innerText.includes("Synthetic package meeting")');
     if (painted) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  if (!painted) throw new Error('Packaged app did not render its Library or permission gate');
+  if (!painted) throw new Error('Packaged app did not render its Library');
   const state = await win.webContents.executeJavaScript(`(${rendererSnapshot.toString()})()`);
   if (state.rows !== 50 || !state.hasNext || state.active !== 0 || state.openActions !== 0 || state.speakerReviews !== 0 || state.autoProcess !== false) throw new Error('Packaged IPC smoke assertion failed');
-  const view = state.micStatus === 'granted' ? 'library' : 'permissions';
-  if (view === 'library' ? !state.text.includes('Synthetic package meeting')
-    : !['Permissions needed', 'Microphone', 'System audio', 'Grant'].every(label => state.text.includes(label))) {
-    throw new Error('Packaged view does not match the real microphone permission state');
-  }
+  const view = 'library';
   // With GPU rendering disabled, Chromium first tries its software GL backend
   // and, when that fails to start, restarts the GPU process in software
   // compositing mode. A capture requested during that restart is rejected

@@ -34,11 +34,11 @@ app.whenReady().then(async () => {
     for (const view of ['library', 'actions', 'detail', 'weekly', 'settings', 'onboarding']) {
       if (view === 'detail') await run('window.setAutomaticVoice()');
       await run(`window.showView(${JSON.stringify(view)})`); await settle();
-      await until('!!document.querySelector(".app-chrome")');
+      await until('!!document.querySelector(".app-chrome,.app-view,.library-sidebar")');
       if (view === 'detail') {
         await until('document.body.innerText.includes("Overview")');
         await until('document.body.innerText.includes("Auto-matched · similarity 1.00")');
-        await click('My notes');
+        await click('Private notes');
         const note = 'Confirm the revised date on Friday.';
         const editor = 'document.getElementById("personal-notes")';
         if (dark) {
@@ -52,7 +52,7 @@ app.whenReady().then(async () => {
         await until('!document.body.innerText.includes("Auto-matched") && document.body.innerText.includes("Confirmed")');
         await run(`document.getElementById('detail-tab-transcript').click()`); await settle(); await until('document.body.innerText.includes("prototype is ready")');
         await run(`document.getElementById('detail-tab-actions').click()`); await settle(); await until('document.body.innerText.includes("Share the revised design")');
-        await click('My notes');
+        await click('Private notes');
         assert.equal(await run(`${editor}.value`), note, 'Draft survives a shell refresh and tab switches');
         assert(await run(`(() => {
           const save = ${editor}.form.querySelector('button[type=submit]');
@@ -79,7 +79,7 @@ app.whenReady().then(async () => {
   await run('window.showView("library")'); await until('document.querySelectorAll(".meeting-row").length === 8');
   // Check actual navigation, disclosure and a real shared dialog.
   await click('Weekly'); await until('document.body.innerText.includes("Weekly summary")');
-  await click('Library'); await until('document.querySelectorAll(".meeting-row").length === 8');
+  await run('window.showView("library")'); await until('document.querySelectorAll(".meeting-row").length === 8');
   const group = 'document.querySelector("button[aria-controls=group-rows-00000000-0000-4000-8000-000000000001]")';
   await run(`${group}.click()`); await settle(); assert.equal(await run(`${group}.getAttribute('aria-expanded')`), 'false');
   await run(`${group}.click()`); await until('document.querySelectorAll(".meeting-row").length === 8');
@@ -104,7 +104,7 @@ app.whenReady().then(async () => {
   await click('Actions'); await until('document.body.innerText.includes("1 open action")');
   await run('document.querySelector("input[type=checkbox]").click()');
   await until('document.body.innerText.includes("0 open actions")');
-  await click('Library'); await until('document.querySelectorAll(".meeting-row").length === 8');
+  await run('window.showView("library")'); await until('document.querySelectorAll(".meeting-row").length === 8');
   // Validate the fallback rather than assuming CSS media queries work.
   win.webContents.debugger.attach('1.3');
   await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [
@@ -112,8 +112,8 @@ app.whenReady().then(async () => {
     { name: 'prefers-contrast', value: 'more' },
   ] });
   await settle();
-  assert.equal(await run('getComputedStyle(document.querySelector(".app-chrome")).backdropFilter'), 'none');
-  assert.equal(await run('getComputedStyle(document.querySelector(".app-chrome")).backgroundColor.includes("rgba")'), false);
+  assert.equal(await run('getComputedStyle(document.querySelector(".library-sidebar")).backdropFilter'), 'none');
+  assert.equal(await run('getComputedStyle(document.querySelector(".library-sidebar")).backgroundColor.includes("rgba")'), false);
   // Force the CSS keyboard state in this hidden window. Actual keyboard
   // navigation/focus trapping is covered by the existing epic243 fixture.
   await win.webContents.debugger.sendCommand('DOM.enable');
@@ -283,6 +283,14 @@ app.whenReady().then(async () => {
   const toggleFocus = () => run('document.querySelector(".focus-toggle").click()');
   await toggleFocus();
   await until('!!document.querySelector(".library-workspace[data-layout=focus]") && !document.querySelector(".library-sidebar").getClientRects().length');
+  for (const width of [1024,1080,1280]) {
+    win.setContentSize(width, 800); await settle();
+    await run('window.dispatchEvent(new KeyboardEvent("keydown",{key:"r",metaKey:true,bubbles:true}))');
+    await until('!!document.querySelector(".material-popover")');
+    assert(await run('(()=>{const r=document.querySelector(".material-popover").getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight})()'));
+    await click('Cancel');
+  }
+  win.setContentSize(1280, 900); await settle();
   const closeFind = async () => {
     await run('document.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape",bubbles:true}))');
     await until('!document.querySelector(".correction-dialog")');
@@ -314,6 +322,12 @@ app.whenReady().then(async () => {
   await until('!!document.querySelector(".rich-editor p strong")');
   await settle();
   await screenshot('rich-focus');
+  await run('document.querySelector("button[aria-label=Export]").click()');
+  await until('document.body.innerText.includes("Use last saved version")');
+  await click('Use last saved version');
+  await until('document.body.innerText.includes("Use unsaved edits")');
+  await screenshot('export-saved-preview');
+  await click('Cancel');
   await run(`document.querySelector('[aria-label="Editing format"] button:nth-child(2)').click()`);
   await until(`!!${draft}?.value.includes("**The team reviewed")`);
   await click('Revert');
@@ -385,6 +399,11 @@ app.whenReady().then(async () => {
   await click('Filter');
   await until(`!!document.querySelector('select[aria-label="Sort meetings"]')`);
   await screenshot('workspace-filters');
+  await run('window.dispatchEvent(new KeyboardEvent("keydown",{key:"k",metaKey:true,bubbles:true}))');
+  await until('document.body.innerText.includes("Search everywhere")');
+  await click('Search everywhere');
+  await until('!document.body.innerText.includes("Search everywhere")');
+  await closePalette();
   await run(`document.querySelector('#detail-tab-personal').click()`);
   await settle();
   await run(`const editor = document.querySelector('#personal-notes');
@@ -398,11 +417,16 @@ app.whenReady().then(async () => {
   await until(`document.body.innerText.includes('Discard unsaved notes?')`);
   await run(`Array.from(document.querySelectorAll('[role=dialog] button')).find(b=>b.textContent==='Cancel').click()`);
   await settle();
-  win.setContentSize(900, 710); await settle();
-  assert(await run('!document.querySelector(".library-workspace") && !!document.querySelector("#personal-notes")'));
-  win.setContentSize(1280, 900); await settle();
-  assert(await run('!!document.querySelector(".library-workspace #personal-notes")'));
-  assert.equal(await run('document.querySelector("#personal-notes").value'), 'A draft');
+  await run('window.originalEditor=document.querySelector("#personal-notes")');
+  for (const width of [900,1024,1079,1080,1280]) {
+    win.setContentSize(width, 710); await settle();
+    const layout = width < 1080 ? 'reader' : 'browse';
+    await until(`!!document.querySelector(".library-workspace[data-layout=${layout}] .library-sidebar")`);
+    assert(await run('!document.querySelector(".primary-nav") && window.originalEditor === document.querySelector("#personal-notes")'));
+    assert.equal(await run('window.originalEditor.value'), 'A draft');
+    assert(await run('document.documentElement.scrollWidth <= innerWidth'));
+    if (width === 900) await screenshot('workspace-narrow-draft');
+  }
   assert.deepEqual(await run('window.fixture'), { captures: 0, preparations: 0, confirmations: 2 });
   assert.deepEqual(errors, []);
   console.log('APPEARANCE PASS: Today, People, collections, scoped answers, private search, light/dark, desktop/narrow, Actions completion, group pin/preparation, detail tabs, navigation/disclosure/dialog/source picker, focus and opaque/reduced-effects fallback; no capture or setup.');

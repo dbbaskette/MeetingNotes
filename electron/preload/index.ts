@@ -1,3 +1,4 @@
+import type { RecordingDisposition, RecordingStopResult } from '../shared/recording-stop.js';
 import type { SubscriptionAvailability, SubscriptionProvider } from '../shared/subscription-summary.js';
 import type { DraftKind } from '../shared/meeting-insights.js';
 import type {Snapshot} from '../shared/briefing.js';
@@ -8,6 +9,7 @@ import type {Journal, JournalEdit, Reading, PrivateMatch} from '../shared/journa
 // it holds a hand-copied IPC channel list that contracts-parity.test.ts
 // checks against electron/main/ipc/contracts.ts.
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { ExportReview, ExportResult, TaskDestination, TaskOutcome } from '../shared/export.js';
 import type { ActionReview } from '../shared/action-review.js';
 import type { ActionFilter, ActionPage, GroupBrief } from '../shared/productivity.js';
 import type { SpeechWork } from '../shared/processing-progress.js';
@@ -187,6 +189,7 @@ const IPC_CHANNELS = {
   actionItemsReextract: 'action-items:reextract',
   actionItemsApplyReview: 'action-items:apply-review',
   exportRun: 'export:run',
+  taskDeliveryHistory: 'export:task-delivery-history',
   dialogSave: 'dialog:save',
   settingsGet: 'settings:get',
   nativeSpeechStatus: 'native-speech:status',
@@ -461,7 +464,9 @@ const api = {
     listSources: () => ipcRenderer.invoke(IPC_CHANNELS.recordingListSources),
     start: (input: { targetPid: number | 'system'; targetLabel: string; mic: boolean; title?: string; groupId?: string | null }) =>
       ipcRenderer.invoke(IPC_CHANNELS.recordingStart, input),
-    stop: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.recordingStop, sessionId),
+    stop: (sessionId: string, disposition?: RecordingDisposition): Promise<RecordingStopResult | undefined> =>
+      disposition === undefined ? ipcRenderer.invoke(IPC_CHANNELS.recordingStop, sessionId)
+        : ipcRenderer.invoke(IPC_CHANNELS.recordingStop, sessionId, disposition),
     state: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.recordingState, sessionId),
     onLevel: (cb: (e: { sessionId: string; source: 'mic' | 'system' | 'mixed'; peakDb: number }) => void) => {
       const wrapped = (_e: unknown, payload: { sessionId: string; source: 'mic' | 'system' | 'mixed'; peakDb: number }): void => cb(payload);
@@ -599,8 +604,10 @@ const api = {
   export: {
     // `itemIds` is optional — omitting it falls back to exporting every
     // open action item (the pre-modal behavior), so old callers still work.
-    run: (exporter: string, meetingId: string, itemIds?: string[], outputPath?: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.exportRun, { exporter, meetingId, itemIds, outputPath }),
+    run: (exporter: string, meetingId: string, itemIds?: string[], outputPath?: string, review?: ExportReview) =>
+      ipcRenderer.invoke(IPC_CHANNELS.exportRun, { exporter, meetingId, itemIds, outputPath, review }) as Promise<ExportResult>,
+    taskDeliveryHistory: (meetingId: string, exporter: TaskDestination) =>
+      ipcRenderer.invoke(IPC_CHANNELS.taskDeliveryHistory, meetingId, exporter) as Promise<TaskOutcome[]>,
   },
   dialog: {
     // Prompts the user with a native "Save As…" sheet. Returns the chosen

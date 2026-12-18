@@ -98,7 +98,7 @@ export function MeetingTools({
       if (edit.op === 'mark') toast.show({ message: 'Bookmarked ' + stamp(edit.seconds), durationMs: 2300 });
       if (edit.op === 'review' && edit.value) {
         setPage(null);
-        toast.show({ message: 'Marked reviewed', durationMs: 2400 });
+        toast.show({ message: 'Marked reviewed', durationMs: 9000, action: { label: 'Draft follow-up', onClick: () => open('Follow-up') } });
       }
       return true;
     } catch (e) {

@@ -4,6 +4,9 @@ import { LiveBookmark } from './LiveBookmark';
 import { VuMeter } from './VuMeter';
 import { Icon, IconLabel } from './icons';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ModalShell } from './ModalShell';
+import { libraryChanged } from '../lib/library-changes';
+import type { RecordingDisposition, RecordingStopResult } from '../../../shared/recording-stop';
 import { stopRecording } from '../lib/stop-recording';
 import { recordingStartFeedback } from '../lib/recording-start-feedback';
 import { fmtElapsed } from '../lib/useElapsed';
@@ -14,15 +17,7 @@ import { liveCapture, useCapturePeaks, useCaptureSignals } from '../lib/live-cap
 import { fmtCountdown, silencePrompts, useCountdownSeconds, useSilencePrompt } from '../lib/silence-prompt';
 import { boundaryPrompts, boundaryPromptText, useBoundaryPrompt } from '../lib/boundary-prompt';
 
-/** How long the "Confirm stop" state stays armed before reverting to the
- *  plain Stop button. Long enough for a deliberate second click, short
- *  enough that an accidental first click can't lie in wait. */
-const CONFIRM_STOP_MS = 3000;
-
-// Live levels and "what have we heard" live in lib/live-capture, outside this
-// component (#297, #301). The row mounts in the Library and, inside the
-// compact pill, on every other view; holding that history here reset it on
-// each view switch and raised a false "no audio" warning mid-call.
+// Shared levels stay attached when the title-bar controls collapse.
 function LiveVuMeter(): React.JSX.Element {
   return <VuMeter peakDb={useCapturePeaks().mixed} />;
 }
@@ -32,7 +27,7 @@ function PeakReadout({ source }: { source: CaptureLevelSource }): React.JSX.Elem
 }
 
 export function LiveRecordingRow({
-  sessionId, label, startedAt, groupId, title, micEnabled = true, onStopped, onRestarted,
+  sessionId, label, startedAt, groupId, title, micEnabled = true, onStopped, onRestarted, pillStop,
 }: {
   sessionId: string;
   label: string;
@@ -40,20 +35,41 @@ export function LiveRecordingRow({
   groupId?: string | null;
   title?: string;
   micEnabled?: boolean;
-  onStopped: (summary: string) => void;
+  onStopped: (summary: string, result?: RecordingStopResult) => void;
+  pillStop?: {
+    open: boolean;
+    close: () => void;
+    onBusy: (busy: boolean) => void;
+    onWarning: (message: string | undefined) => void;
+  };
   onRestarted: (recording: { sessionId: string; label: string; startedAt: string;
     startInput?: { targetPid: number | 'system'; targetLabel: string; mic: boolean; groupId?: string | null; title?: string } }) => void;
 }): React.JSX.Element {
   const { received, lastAudibleAt } = useCaptureSignals();
   const [nowMs, setNowMs] = useState(Date.now());
-  const [stopping, setStopping] = useState(false);
+  const [stopping, setBusy] = useState(false);
+  function setStopping(busy: boolean): void {
+    setBusy(busy);
+    pillStop?.onBusy(busy);
+  }
   const [confirmingStop, setConfirmingStop] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [continuing, setContinuing] = useState(false);
   const operation = useRef(false);
   const mounted = useRef(true);
-  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [autoProcess, setAutoProcess] = useState(false);
+  const showStop = confirmingStop || !!pillStop?.open;
+  function dismissStop(): void { setConfirmingStop(false); pillStop?.close(); }
+
+  useEffect(() => {
+    if (!showStop) return;
+    let active = true;
+    void api.settings.getAll().then(settings => {
+      if (active) setAutoProcess(settings.autoProcessRecordings === true);
+    }).catch(() => { /* both choices remain explicit */ });
+    return () => { active = false; };
+  }, [showStop]);
   const silence = useSilencePrompt(sessionId);
   const silenceSeconds = useCountdownSeconds(silence?.autoStopAtMs ?? null);
   const boundary = useBoundaryPrompt(sessionId);
@@ -75,6 +91,11 @@ export function LiveRecordingRow({
     micEnabled,
   });
 
+  const onWarning = pillStop?.onWarning;
+  useEffect(() => {
+    onWarning?.(health.message);
+  }, [health.message, onWarning]);
+
   useEffect(() => {
     const release = liveCapture.attach(sessionId);
     const tick = setInterval(() => setNowMs(Date.now()), 1000);
@@ -83,19 +104,28 @@ export function LiveRecordingRow({
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; if (confirmTimer.current) clearTimeout(confirmTimer.current); };
+    return () => { mounted.current = false; };
   }, []);
 
-  async function stop(): Promise<void> {
+  async function stop(disposition?: RecordingDisposition): Promise<void> {
     if (operation.current) return;
     operation.current = true;
+    dismissStop();
     setStopping(true);
     setRestartError(null);
     try {
-      const result = await stopRecording(sessionId, api.recording);
+      const outcome = await stopRecording(sessionId, api.recording, disposition);
       if (!mounted.current) return;
-      if (result.stopped) onStopped(result.message ?? `${captureSummary(liveCapture.seen())}. Check finalized audio in Library.`);
-      else setRestartError(result.message);
+      if (!outcome.stopped) { setRestartError(outcome.message); return; }
+      const result = outcome.result;
+      if (result?.disposition === 'discard') {
+        libraryChanged({ ids: [result.meetingId], deleted: true });
+        onStopped('Recording moved to Recently deleted.', result);
+        return;
+      }
+      const saved = result?.disposition === 'keep' ? 'Saved without processing.'
+        : result?.disposition === 'process' ? 'Queued for processing.' : 'Check finalized audio in Library.';
+      onStopped(outcome.message ?? `${captureSummary(liveCapture.seen())}. ${saved}`, result);
     } finally {
       operation.current = false;
       if (mounted.current) setStopping(false);
@@ -143,19 +173,6 @@ export function LiveRecordingRow({
     finally { if (mounted.current) setAnswering(null); }
   }
 
-  // Two-step stop: the first click arms a danger-styled "Confirm stop" that
-  // auto-reverts after a few seconds; only a second click actually stops.
-  function handleStopClick(): void {
-    if (!confirmingStop) {
-      setConfirmingStop(true);
-      confirmTimer.current = setTimeout(() => setConfirmingStop(false), CONFIRM_STOP_MS);
-      return;
-    }
-    if (confirmTimer.current) clearTimeout(confirmTimer.current);
-    setConfirmingStop(false);
-    void stop();
-  }
-
   const offerRestart = health.warning === 'app-silent' || health.warning === 'all-silent' || health.warning === 'app-starved';
   return (
     <div className="rounded-xl border border-danger-border bg-danger-bg/40 px-4 py-3">
@@ -173,20 +190,28 @@ export function LiveRecordingRow({
         </div>
         <LiveVuMeter />
         <LiveBookmark sessionId={sessionId} startedAt={startedAt} disabled={stopping}/>
-        <button
-          onClick={handleStopClick}
-          disabled={stopping}
-          className={confirmingStop
-            ? 'text-xs font-semibold bg-danger-solid text-white px-3 py-1.5 rounded-md ring-2 ring-danger-border ring-offset-1 animate-pulse disabled:opacity-40'
-            : 'text-xs font-semibold bg-danger-solid text-white px-3 py-1.5 rounded-md hover:brightness-90 disabled:opacity-40'}
-        >
-          {stopping ? 'Stopping…' : confirmingStop ? 'Confirm stop' : <IconLabel icon="stop" iconClassName="w-3 h-3 shrink-0">Stop</IconLabel>}
-        </button>
-        {/* The armed state is only a colour and label change; say it. */}
-        <span className="sr-only" role="status" aria-live="polite">
-          {confirmingStop ? 'Stop is armed. Press Confirm stop within three seconds to stop recording.' : ''}
-        </span>
+        {!pillStop && <button type="button" onClick={() => setConfirmingStop(true)} disabled={stopping}
+          className="btn-danger px-3 py-1.5 text-xs">
+          {stopping ? 'Stopping…' : <IconLabel icon="stop" iconClassName="w-3 h-3 shrink-0">Stop</IconLabel>}
+        </button>}
+        {pillStop && stopping && <span role="status" className="text-xs text-ink-muted">Stopping…</span>}
       </div>
+      {showStop && !stopping && <ModalShell title="Stop recording?" onClose={dismissStop}>
+        <h2 className="text-lg font-semibold">Stop recording?</h2>
+        <p className="mt-1 mb-4 text-sm text-ink-muted truncate">{title || label} · {elapsed !== null ? fmtElapsed(elapsed) : '0s'}</p>
+        <div className="space-y-2">
+          <button type="button" className={`w-full text-sm px-3 py-2 ${autoProcess ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => void stop('process')}>Stop and process</button>
+          <button type="button" className={`w-full text-sm px-3 py-2 ${autoProcess ? 'btn-secondary' : 'btn-primary'}`}
+            onClick={() => void stop('keep')}>Save without processing</button>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-surface-border pt-3">
+            <button type="button" className="py-1 text-sm text-danger font-semibold"
+              onClick={() => void stop('discard')}>Stop and discard</button>
+            <button type="button" data-dialog-initial-focus className="btn-secondary" onClick={dismissStop}>Keep recording</button>
+          </div>
+          <p className="text-xs text-ink-muted">Discarded audio goes to Recently deleted without processing.</p>
+        </div>
+      </ModalShell>}
       {/* "All audio stopped" prompt (#305). Main owns the countdown; if it
           runs out the recording is stopped and saved automatically. */}
       {silence && !stopping && (
@@ -217,11 +242,11 @@ export function LiveRecordingRow({
           <button type="button" className="btn-secondary" disabled={answering !== null} onClick={() => void answerBoundary('keep')}>
             {answering === 'keep' ? 'Keeping…' : 'Keep as one'}
           </button>
-          <button type="button" className="btn-danger px-2.5 py-1 text-xs" disabled={answering !== null} onClick={() => void stop()}>Stop</button>
+          {!pillStop && <button type="button" className="btn-danger px-2.5 py-1 text-xs" disabled={answering !== null} onClick={() => void stop()}>Stop</button>}
         </div>
       )}
       {health.state === 'checking' && !stopping && (
-        <div className="mt-2 text-xs text-ink-muted px-3 py-1">Checking microphone, app audio, and recording file…</div>
+        <div className="mt-2 text-xs text-ink-muted px-3 py-1">{micEnabled ? 'Checking microphone, app audio and recording file…' : 'Checking app audio and recording file…'}</div>
       )}
       {health.state === 'warning' && !stopping && !silence && (
         <div className="mt-2 flex items-center gap-2 rounded-md bg-status-warnBg text-status-warnText text-xs font-medium px-3 py-1.5">

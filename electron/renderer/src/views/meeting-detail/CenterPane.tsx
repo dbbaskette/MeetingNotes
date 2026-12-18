@@ -16,9 +16,7 @@ import { useContentVersion } from './hooks/useContentVersion';
 import type { MeetingDetail, SummaryMode, Tab } from './types';
 
 const DETAIL_TABS = ['summary', 'transcript', 'actions', 'personal'] as const;
-// The first tab holds what every other surface (banners, history, menus,
-// the Library) calls "Notes"; it used to be the one place saying "Summary".
-const TAB_LABELS: Record<typeof DETAIL_TABS[number], string> = { summary: 'Notes', transcript: 'Transcript', actions: 'Actions', personal: 'My notes' };
+const TAB_LABELS: Record<typeof DETAIL_TABS[number], string> = { summary: 'Summary', transcript: 'Transcript', actions: 'Actions', personal: 'Private notes' };
 
 export function CenterPane({
   marks, embedded, meeting, onPersonalDirty, tab, onTab, playbackClock, seekRevision, onSeek, onReload, onShowSource, provenance,

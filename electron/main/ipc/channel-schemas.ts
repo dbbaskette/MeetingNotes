@@ -1,3 +1,4 @@
+import { recordingDispositions } from '../../shared/recording-stop.js';
 import { subscriptionProviders } from '../../shared/subscription-summary.js';
 import { formats } from '../../shared/meeting-insights.js';
 // electron/main/ipc/channel-schemas.ts
@@ -44,6 +45,14 @@ const ExportRunInput = z.object({
   meetingId: Id,
   itemIds: z.array(Id).max(5000).optional(),
   outputPath: z.string().max(4096).optional(),
+  review: z.object({
+    title: Text,
+    summary: Document.optional(),
+    items: z.array(z.object({
+      id: Id, text: Text, ownerName: Text.nullable(), dueDate: Text.nullable(), status: Label,
+    })).max(5000),
+    resendIds: z.array(Id).max(5000).optional(),
+  }).optional(),
 });
 
 const TranscriptExportInput = z.object({
@@ -132,7 +141,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
   // Recording and recovery
   [C.recordingListSources]: none,
   [C.recordingStart]: z.tuple([handlerValidated]),
-  [C.recordingStop]: z.tuple([Id]),
+  [C.recordingStop]: z.tuple([Id, z.enum(recordingDispositions).optional()]),
   [C.recordingState]: z.tuple([Id]),
   [C.recordingActive]: none,
   [C.recordingContinueSilence]: z.tuple([Id]),
@@ -191,6 +200,7 @@ export const IPC_ARG_SCHEMAS: Record<string, ArgSchema> = {
 
   // Exports and integrations
   [C.exportRun]: z.tuple([ExportRunInput]),
+  [C.taskDeliveryHistory]: z.tuple([Id, z.enum(['reminders', 'google-tasks'])]),
   [C.webhookTestSend]: none,
   [C.googleAuthStart]: none,
   [C.googleCalendarConnect]: none,

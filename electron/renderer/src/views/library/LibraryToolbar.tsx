@@ -85,9 +85,8 @@ export function LibraryHeaderRow({
  *  row visually stable as state evolves. Search yields width
  *  first on narrow via flex-1. */
 export function LibraryFilterBar({
-  libFilter, setLibFilter, libCounts, sortKey, changeSort, isSearching, children,
+  libFilter, setLibFilter, libCounts, sortKey, changeSort, isSearching,
 }: {
-  children?: React.ReactNode;
   libFilter: LibFilter;
   setLibFilter: Dispatch<SetStateAction<LibFilter>>;
   libCounts: MeetingCounts;
@@ -150,7 +149,6 @@ export function LibraryFilterBar({
               <option key={o.key} value={o.key}>{o.label}</option>
             ))}
           </select>
-          {children}
         </div>
   );
 }

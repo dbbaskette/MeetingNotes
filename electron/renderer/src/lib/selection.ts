@@ -116,15 +116,38 @@ export async function hydrateSelection(
   return partitionSelection(snapshot, await hydrateMeetingIds([...snapshot], getMany));
 }
 
-export function selectionConfirmation(action: 'process' | 'delete', input: readonly string[]) {
-  const ids = [...new Set(input)];
-  const n = ids.length;
+type Queue = { currentId: string | null; queueIds: readonly string[] };
+
+export function selectionConfirmation(input: readonly string[]) {
+  const selected = new Set(input);
+  const n = selected.size;
   return {
-    action, ids,
-    title: action === 'delete'
-      ? `Move ${n} meeting${n === 1 ? '' : 's'} to Recently deleted?`
-      : `Process ${n} pending recording${n === 1 ? '' : 's'}?`,
+    ids: [...selected],
+    title: `Move ${n} meeting${n === 1 ? '' : 's'} to Recently deleted?`,
+    // Keep the selected IDs fixed, but reflect queue changes while the dialog is open.
+    preview({ currentId, queueIds }: Queue) {
+      const runningId = currentId && selected.has(currentId) ? currentId : null;
+      const queued = queueIds.filter(id => selected.has(id)).length;
+      return {
+        runningId,
+        confirmLabel: runningId ? 'Stop and delete' : 'Delete',
+        message: [
+          runningId && (n === 1 ? 'Processing will stop first.' : 'One selected meeting is processing and will be stopped.'),
+          queued > 0 && `${queued} meeting${queued === 1 ? '' : 's'} will be removed from the processing queue.`,
+          'Recordings and files in meeting folders move to Recently deleted for 30 days. Copies saved elsewhere stay where they are.',
+        ].filter(Boolean).join(' '),
+      };
+    },
   };
+}
+
+type StopProcessing = { runningId: string | null; cancel: (id: string) => Promise<void> };
+
+export async function deleteMeeting(
+  id: string, deleteOne: (id: string) => Promise<boolean>, stop?: StopProcessing,
+): Promise<boolean> {
+  if (stop?.runningId === id) await stop.cancel(id);
+  return deleteOne(id);
 }
 
 export interface SelectionOperationResult { succeededIds: string[]; failedIds: string[] }
@@ -148,15 +171,25 @@ export async function runBulkProcess(
 }
 
 export async function runBulkDelete(
-  input: readonly string[], deleteOne: (id: string) => Promise<boolean>,
-): Promise<SelectionOperationResult> {
+  input: readonly string[], deleteOne: (id: string) => Promise<boolean>, stop?: StopProcessing,
+): Promise<SelectionOperationResult & { firstError?: string }> {
   const ids = [...new Set(input)];
-  const results = await Promise.allSettled(ids.map(async (id) => deleteOne(id)));
-  // A fulfilled IPC may be an idempotent no-op. Only newly deleted rows
-  // belong to this operation's count, deselection, and Undo snapshot.
-  const newlyDeleted = results.map((result) => result.status === 'fulfilled' && result.value === true);
+  const succeeded = new Set<string>();
+  let firstError: string | undefined;
+  const attempt = async (id: string) => {
+    try {
+      // False is a no-op, never part of this operation's Undo snapshot.
+      if (await deleteMeeting(id, deleteOne, stop)) succeeded.add(id);
+    } catch (error) {
+      firstError ??= error instanceof Error ? error.message : String(error);
+    }
+  };
+  // Remove selected queued items before cancellation releases the worker.
+  await Promise.all(ids.filter(id => id !== stop?.runningId).map(attempt));
+  if (stop?.runningId && ids.includes(stop.runningId)) await attempt(stop.runningId);
   return {
-    succeededIds: ids.filter((_, index) => newlyDeleted[index]),
-    failedIds: ids.filter((_, index) => !newlyDeleted[index]),
+    succeededIds: ids.filter(id => succeeded.has(id)),
+    failedIds: ids.filter(id => !succeeded.has(id)),
+    ...(firstError ? { firstError } : {}),
   };
 }

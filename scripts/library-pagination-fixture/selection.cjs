@@ -84,7 +84,7 @@ app.whenReady().then(async () => {
   assert.deepEqual(await run('window.fixture.calls.delete.slice().sort()'), retained);
   assert.deepEqual(await selected(), ['selection-0', 'selection-11']);
   await until('document.body.innerText.includes("108 meetings moved to Recently deleted")');
-  assert.equal(await run('document.body.innerText.includes("2 not deleted; still selected for retry.")'), true);
+  assert.equal(await run('document.body.innerText.includes("2 still selected for retry.")'), true);
   await click('Undo');
   await until('window.fixture.calls.undo.length === 108');
   assert.deepEqual(await run('window.fixture.calls.undo.slice().sort()'), ids(12, 120));

@@ -1,8 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { recordingStartFeedback, RECORDING_ACTIVE_MESSAGE } from './recording-start-feedback';
+import { allowRecordingMic, recordingStartFeedback, RECORDING_ACTIVE_MESSAGE } from './recording-start-feedback';
 
 const busy = 'Already recording or stopping. Finish the active capture first.';
 const wrapped = (message: string) => new Error(`Error invoking remote method 'recording:start': Error: ${message}`);
+
+describe('user-initiated microphone authorization', () => {
+  it.each(['granted', 'denied'])('respects an existing %s decision without requesting again', async status => {
+    const requestMic = vi.fn(async () => true);
+    expect(await allowRecordingMic({ micStatus: async () => status, requestMic })).toBe(status === 'granted');
+    expect(requestMic).not.toHaveBeenCalled();
+  });
+  it('honours the response to a new permission prompt', async () => {
+    const requestMic = vi.fn(async () => false);
+    expect(await allowRecordingMic({ micStatus: async () => 'not-determined', requestMic })).toBe(false);
+    expect(requestMic).toHaveBeenCalledOnce();
+  });
+});
 
 describe('recording start feedback', () => {
   it.each([new Error(busy), wrapped(busy), busy])('replaces duplicate-start transport errors with neutral guidance', async error => {

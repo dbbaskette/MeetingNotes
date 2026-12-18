@@ -1,52 +1,52 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconLabel } from './icons';
+import { shortcutMod } from '../lib/shortcut';
+import type { RecordingStartFeedback } from '../lib/recording-start-feedback';
 import { ModalShell } from './ModalShell';
 import { api } from '../ipc/client';
 import { GroupPicker } from './GroupPicker';
 import { audioSourceLabel, groupAudioSources, type SourceItem } from '../lib/audio-source-groups';
 
-export interface PickedSource { title?: string; targetPid: number | 'system'; targetLabel: string; groupId?: string | null; }
+export interface PickedSource {
+  title?: string;
+  targetPid: number | 'system';
+  targetLabel: string;
+  groupId?: string | null;
+  mic: boolean;
+}
 
+// Only a successful setup can be reused in this window. Never carry forward
+// an old meeting title or silently change the current group.
+export type CapturePreset = Pick<PickedSource, 'targetPid' | 'targetLabel' | 'mic'>;
 
 export function SourcePicker({
-  onPick, onCancel, initialGroupId, showGroupPicker = true, align = 'right',
-}: { onPick: (src: PickedSource) => void; onCancel: () => void; initialGroupId?: string | null; showGroupPicker?: boolean;
-  /** Which edge of the trigger's container the popover lines up with. */
-  align?: 'left' | 'right' }): React.JSX.Element {
-  // Dismissal and focus (#297): Escape and a click outside close the picker,
-  // focus moves into it on open and returns to where it was on close.
-  const root = useRef<HTMLDivElement>(null);
-  const cancel = useRef(onCancel);
-  cancel.current = onCancel;
+  onPick, onCancel, initialGroupId, showGroupPicker = true, busy = false, feedback, permission, preset,
+}: {
+  onPick: (src: PickedSource) => void;
+  onCancel: () => void;
+  initialGroupId?: string | null;
+  showGroupPicker?: boolean;
+  busy?: boolean;
+  preset?: CapturePreset;
+  feedback?: RecordingStartFeedback | null;
+  permission?: 'Microphone' | 'ScreenCapture' | null;
+}): React.JSX.Element {
+  const [mic, setMic] = useState(preset?.mic ?? true);
+  const [selection, setSelection] = useState<Pick<PickedSource, 'targetPid' | 'targetLabel'> | undefined>(preset);
+  const [micStatus, setMicStatus] = useState<Awaited<ReturnType<typeof api.permissions.micStatus>>>('unknown');
   useEffect(() => {
-    const el = root.current;
-    const previous = document.activeElement as HTMLElement | null;
-    // The title field when it is shown; otherwise the first enabled control
-    // (Refresh is disabled while the list loads, and cannot take focus).
-    (el?.querySelector<HTMLElement>('input:not([type=checkbox]):not(:disabled)') ?? el?.querySelector<HTMLElement>('button:not(:disabled)'))?.focus();
-    // A confirm dialog opened from the picker owns Escape and its own backdrop.
-    const modalOpen = (): boolean => document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
-    const onDown = (event: MouseEvent): void => {
-      const target = event.target as Node;
-      // The trigger shares our positioning container; its own click handles toggling.
-      if (modalOpen() || el?.parentElement?.contains(target)) return;
-      // Menus the picker opens (group list) may render outside it.
-      if ((target as Element).closest?.('[role="listbox"],[role="menu"],[role="dialog"]')) return;
-      cancel.current();
+    if (!showGroupPicker || !mic) return;
+    let current = true;
+    // Checking TCC state never requests permission or opens a stream.
+    const check = (): void => {
+      void api.permissions?.micStatus?.().then(status => {
+        if (current) setMicStatus(status);
+      }).catch(() => { /* Start retries the authoritative check */ });
     };
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || modalOpen() || event.defaultPrevented) return;
-      event.stopPropagation();
-      cancel.current();
-    };
-    document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-      if (el?.contains(document.activeElement) || document.activeElement === document.body) previous?.focus?.();
-    };
-  }, []);
+    check();
+    window.addEventListener('focus', check);
+    return () => { current = false; window.removeEventListener('focus', check); };
+  }, [showGroupPicker, mic]);
   const [title, setTitle] = useState('');
   const [groupId, setGroupId] = useState<string | null>(initialGroupId ?? null);
   const [sources, setSources] = useState<SourceItem[]>([]);
@@ -61,14 +61,14 @@ export function SourcePicker({
   const refresh = useCallback(async () => {
     const token = ++request.current;
     setLoading(true); setError(null);
-      try {
-        const list = (await api.recording.listSources()) as SourceItem[];
-        if (token === request.current) setSources(list);
-      } catch (e) {
-        if (token === request.current) setError((e as Error).message);
-      } finally {
-        if (token === request.current) setLoading(false);
-      }
+    try {
+      const list = (await api.recording.listSources()) as SourceItem[];
+      if (token === request.current) setSources(list);
+    } catch (e) {
+      if (token === request.current) setError((e as Error).message);
+    } finally {
+      if (token === request.current) setLoading(false);
+    }
   }, []);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the ref is a request counter; cleanup must read its latest value
   useEffect(() => { void refresh(); return () => { request.current++; }; }, [refresh]);
@@ -96,35 +96,60 @@ export function SourcePicker({
     };
   }, [sources]);
 
-  function pickOrConfirm(s: SourceItem): void {
-    if (!s.isRunningOutput && s.isMeetingApp) {
-      setConfirmIdle(s);
+  const selected = selection?.targetPid === 'system' ? 'system'
+    : sources.find(s => s.pid === selection?.targetPid && audioSourceLabel(s) === selection.targetLabel);
+  const selectedPid = selected === 'system' ? 'system' : selected?.pid ?? null;
+  const selectedLabel = selected === 'system' ? 'All system audio' : selected && audioSourceLabel(selected);
+
+  function submit(source: SourceItem | 'system', allowIdle = false): void {
+    if (busy) return;
+    if (source !== 'system' && !allowIdle && !source.isRunningOutput && source.isMeetingApp) {
+      setConfirmIdle(source);
       return;
     }
-    onPick({ targetPid: s.pid, targetLabel: audioSourceLabel(s), groupId, title });
+    onPick({
+      targetPid: source === 'system' ? 'system' : source.pid,
+      targetLabel: source === 'system' ? 'All system audio' : audioSourceLabel(source),
+      groupId, title, mic,
+    });
+  }
+
+  function choose(source: SourceItem | 'system'): void {
+    // Setup's disposable test has a separate review and confirmation step.
+    if (!showGroupPicker) { submit(source); return; }
+    setSelection(source === 'system' ? { targetPid: 'system', targetLabel: 'All system audio' }
+      : { targetPid: source.pid, targetLabel: audioSourceLabel(source) });
   }
 
   return (
-    <div ref={root} role="dialog" aria-label="Choose what to record" tabIndex={-1}
-      className={`material-popover absolute ${align === 'left' ? 'left-0' : 'right-0'} top-full mt-2 z-30 w-80 max-w-[calc(100vw-2rem)] bg-surface border border-surface-border rounded-xl shadow-pop p-2`}>
-      <div className="flex items-center justify-between text-xs text-ink-muted px-2 py-1">
+    <ModalShell title="Choose what to record" onClose={onCancel} busy={busy} className="material-popover p-5">
+      <fieldset disabled={busy} className="min-w-0" onKeyDown={event => {
+        if (event.defaultPrevented || event.repeat || confirmIdle || !selected || loading || busy) return;
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          submit(selected);
+        }
+      }}>
+      <h2 className="mb-3 text-lg font-semibold">{showGroupPicker ? 'Record a meeting' : 'Choose a test source'}</h2>
+      {showGroupPicker && <label className="block text-xs text-ink-muted">Meeting title (optional)
+        <input data-dialog-initial-focus maxLength={200} value={title} onChange={event => setTitle(event.target.value)}
+          placeholder="Use the default title" className="input mt-1 w-full" />
+      </label>}
+      <div className="flex items-center justify-between text-xs text-ink-muted mt-3 mb-1">
         <span>Recording from</span>
         <button type="button" disabled={loading} onClick={() => void refresh()}
           className="rounded px-2 py-1 font-semibold hover:text-ink disabled:opacity-50">{loading ? 'Refreshing…' : 'Refresh'}</button>
       </div>
       {loading && sources.length === 0 && <div role="status" className="px-2 py-3 text-sm text-ink-muted">Looking for audio sources…</div>}
       {error && <div role="alert" className="px-2 py-3 text-xs text-danger">Could not refresh sources. {error} <button type="button" onClick={() => void refresh()} className="underline">Retry</button></div>}
-      <label className="block px-2 py-1 text-xs text-ink-muted">Meeting title (optional)
-        <input maxLength={200} value={title} onChange={event => setTitle(event.target.value)} placeholder="Use the default title" className="input mt-1" />
-      </label>
-      <div className="max-h-[45vh] overflow-y-auto">
+      <div className="max-h-[min(30dvh,15rem)] overflow-y-auto rounded-lg bg-surface p-1 border border-surface-border">
       {!loading && audible.length === 0 && (
         <div className="px-2 py-2 text-[11px] text-ink-muted italic">
           Nothing is currently playing audio. Start a meeting or play a sound,
           then choose Refresh.
         </div>
       )}
-      <SourceRows sources={audible} onPick={pickOrConfirm} />
+      <SourceRows sources={audible} onPick={choose} selectedPid={selectedPid} />
 
       {idle.length > 0 && (
         <>
@@ -132,7 +157,7 @@ export function SourcePicker({
           <div className="px-2 pt-1 pb-0.5 text-[10px] font-mono uppercase tracking-wider text-ink-muted/70">
             Idle (not currently audible)
           </div>
-          <SourceRows sources={idle} onPick={pickOrConfirm} />
+          <SourceRows sources={idle} onPick={choose} selectedPid={selectedPid} />
         </>
       )}
 
@@ -146,46 +171,62 @@ export function SourcePicker({
           >
             <IconLabel icon={showBackground ? 'chevron-down' : 'chevron-right'}>Background processes ({background.length})</IconLabel>
           </button>
-          {showBackground && <SourceRows sources={background} onPick={pickOrConfirm} />}
+          {showBackground && <SourceRows sources={background} onPick={choose} selectedPid={selectedPid} />}
         </>
       )}
 
       </div>
-      <div className="border-t border-surface-border my-1" />
-      <button
-        onClick={() => onPick({ targetPid: 'system', targetLabel: 'All system audio', groupId, title })}
-        className="w-full text-left px-2 py-1.5 rounded-md hover:bg-surface-sunken text-sm"
-      >
+      <button type="button" aria-pressed={selectedPid === 'system'} onClick={() => choose('system')}
+        className="w-full text-left px-2 py-2 mt-1 rounded-md hover:bg-surface-sunken text-sm aria-pressed:bg-surface-sunken aria-pressed:font-semibold aria-pressed:ring-1 aria-pressed:ring-brand-indigo">
         All system audio (catch-all)
       </button>
-      <div className="border-t border-surface-border my-1" />
-      {showGroupPicker && <div className="px-2 py-1">
-        <div className="text-[10px] font-mono uppercase tracking-wider text-ink-muted mb-1">Save to group</div>
-        <GroupPicker value={groupId} onSelect={(choice) => setGroupId(choice ?? null)} compact />
-      </div>}
-      <button onClick={onCancel} className="w-full text-left px-2 py-1.5 rounded-md text-sm text-ink-muted hover:text-ink">
-        Cancel
-      </button>
-
-      {confirmIdle && (
-        <IdleConfirmDialog
-          source={confirmIdle}
-          onClose={() => setConfirmIdle(null)}
-          onProceed={() => {
-            const s = confirmIdle;
-            setConfirmIdle(null);
-            onPick({ targetPid: s.pid, targetLabel: audioSourceLabel(s), groupId, title });
-          }}
-        />
-      )}
-    </div>
+      {showGroupPicker && <>
+        <div className="flex flex-wrap items-end justify-between gap-3 border-t border-surface-border mt-3 pt-3">
+          <div className="min-w-0 max-w-full">
+            <div className="text-xs text-ink-muted mb-1">Save to group</div>
+            <GroupPicker value={groupId} onSelect={(choice) => setGroupId(choice ?? null)} compact />
+          </div>
+          <label className="inline-flex items-center gap-2 py-1 text-sm">
+            <input type="checkbox" checked={mic} onChange={event => setMic(event.target.checked)} />
+            Include microphone
+          </label>
+        </div>
+        <p className="mt-3 text-xs text-ink-muted break-words" role="status">
+          {selected && selected !== 'system'
+            ? `${selectedLabel} · ${selected.isRunningOutput ? 'Playing audio' : 'Idle'}`
+            : selected === 'system' ? 'All system audio · Every audible app'
+              : 'Select an app or all system audio to start.'}
+          {selected && (mic ? micStatus === 'granted' ? ' · Microphone on'
+            : micStatus === 'denied' ? ' · Microphone blocked' : ' · Microphone access on start'
+            : ' · Microphone off')}
+        </p>
+        {feedback && (permission !== 'Microphone' || mic) && <div role={feedback.kind === 'info' ? 'status' : 'alert'}
+          className={`mt-2 text-sm ${feedback.kind === 'info' ? 'text-ink-muted' : 'text-danger'}`}>
+          {feedback.message}
+          {permission && <button type="button" className="block font-semibold underline mt-1"
+            onClick={() => void api.onboarding.openExternal(`x-apple.systempreferences:com.apple.preference.security?Privacy_${permission}`)}>Open System Settings</button>}
+        </div>}
+      </>}
+      <div className="flex flex-wrap items-center justify-end gap-2 mt-4">
+        {showGroupPicker && selected && <kbd aria-hidden="true" className="mr-auto text-xs text-ink-muted">{shortcutMod()}↩</kbd>}
+        <button type="button" onClick={onCancel} className="btn-secondary">Cancel</button>
+        {showGroupPicker && <button type="button" className="btn-primary px-3 py-2 text-sm"
+          title={`Start recording (${shortcutMod()}+Enter)`} disabled={!selected || loading || busy}
+          onClick={() => selected && submit(selected)}>
+          {busy ? 'Starting…' : 'Start recording'}
+        </button>}
+      </div>
+      </fieldset>
+      {confirmIdle && <IdleConfirmDialog source={confirmIdle} onClose={() => setConfirmIdle(null)}
+        onProceed={() => { setConfirmIdle(null); submit(confirmIdle, true); }} />}
+    </ModalShell>
   );
 }
 
-function SourceRows({ sources, onPick }: { sources: SourceItem[]; onPick: (source: SourceItem) => void }): React.JSX.Element {
+function SourceRows({ sources, onPick, selectedPid }: { sources: SourceItem[]; onPick: (source: SourceItem) => void; selectedPid: PickedSource['targetPid'] | null }): React.JSX.Element {
   const row = (source: SourceItem) => <button key={source.pid} type="button" onClick={() => onPick(source)}
-    data-source-pid={source.pid} title={audioSourceLabel(source)}
-    className="w-full text-left px-2 py-1.5 rounded-md hover:bg-surface-sunken text-sm flex items-center gap-2">
+    data-source-pid={source.pid} aria-pressed={selectedPid === source.pid} title={audioSourceLabel(source)}
+    className="w-full text-left px-2 py-1.5 rounded-md hover:bg-surface-sunken aria-pressed:bg-surface-sunken aria-pressed:font-semibold aria-pressed:ring-1 aria-pressed:ring-brand-indigo text-sm flex items-center gap-2">
     <span title={source.isRunningOutput ? 'Currently audible' : 'Not currently playing audio'} aria-label={source.isRunningOutput ? 'Currently audible' : 'Not currently playing audio'}
       className={`w-1.5 h-1.5 rounded-full shrink-0 ${source.isRunningOutput ? 'bg-status-ok' : 'bg-ink-muted/40'}`} />
     <span className="flex-1 min-w-0 truncate">{audioSourceLabel(source)}</span>

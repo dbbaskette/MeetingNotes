@@ -1,3 +1,4 @@
+import { api } from '../ipc/client';
 // electron/renderer/src/views/MeetingDetailView.tsx
 // The meeting page. State and effects live in meeting-detail/hooks and the
 // sub-components in meeting-detail/ (#256); this file keeps the layout.
@@ -17,6 +18,7 @@ import { EditableTitle } from './meeting-detail/EditableTitle';
 import { DetailSkeleton, DetailUnavailable } from './meeting-detail/DetailStates';
 import { FailureBanner, SpeakerIdControls } from './meeting-detail/PipelineBanners';
 import { StageTimeline } from './meeting-detail/StageTimeline';
+import { MeetingExportPanel } from './MeetingExportPanel';
 import { ProcessingMenu } from './meeting-detail/ProcessingMenu';
 import { CenterPane } from './meeting-detail/CenterPane';
 import { RightRail } from './meeting-detail/RightRail';
@@ -116,9 +118,8 @@ export function MeetingDetailView({
             itself — do NOT guard again here, or a dirty summary would
             prompt the discard dialog twice. */}
         <button
-          hidden={embedded}
+          className={embedded ? "workspace-back" : ""}
           onClick={onBack}
-          className="text-ink-muted hover:text-ink text-sm shrink-0"
         >
           <IconLabel icon="arrow-left">Back</IconLabel>
         </button>
@@ -147,20 +148,26 @@ export function MeetingDetailView({
             viewing no longer exists. */}
         <div className="relative flex items-center justify-end gap-2 shrink-0">
           <div className="reader-actions" ref={setActions} />
+          <MeetingExportPanel meeting={m} onReload={reload} summaryDraft={summaryDraft} summarySaved={summarySaved}
+            onSaveDraft={async () => {
+              const result = await api.meetings.saveSummary(m.id, summaryDraft, summarySaved);
+              if (!result.saved) throw new Error('The saved summary changed. Close Export and resolve the changes in the editor.');
+              setSummarySaved(summaryDraft);
+              await reload();
+            }} />
           <ProcessingMenu meeting={m} onReload={reload} />
           <button
             type="button"
             aria-pressed={railOpen}
-            title={railOpen ? 'Hide speakers and export' : 'Show speakers and export'}
-            aria-label={railOpen ? 'Hide speakers and export' : 'Show speakers and export'}
+            title={railOpen ? 'Hide speakers' : 'Show speakers'}
+            aria-label={railOpen ? 'Hide speakers' : 'Show speakers'}
             onClick={toggleRail}
-            className="hidden lg:inline-flex text-ink-muted hover:text-ink border border-surface-border rounded-lg p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-indigo"
+            className="inline-flex text-ink-muted hover:text-ink border border-surface-border rounded-lg p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-indigo"
           >
             <svg viewBox="0 0 20 20" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
               <rect x="2.5" y="3.5" width="15" height="13" rx="2" /><path d="M12.5 3.5v13" />
               {railOpen && <path d="M14.5 7h1M14.5 10h1" strokeLinecap="round" />}
             </svg>
-            {embedded && <span className="ml-2 text-xs">Speakers &amp; export</span>}
           </button>
           <MeetingRowMenu
             meeting={{ id: m.id, title: m.title, groupId: m.groupId, groupName: m.groupName }}
@@ -223,8 +230,8 @@ export function MeetingDetailView({
             • Below lg (stacked): the grid itself scrolls as one column
               because per-section overflow would create awkward nested
               scrollbars on narrow widths. */}
-      <div className={`relative grid grid-cols-1 ${railOpen && !embedded ? 'lg:grid-cols-[minmax(0,1fr)_260px]' : ''} flex-1 min-h-0 overflow-y-auto lg:overflow-hidden`}>
-        <div className="meeting-reader order-1 lg:order-none min-w-0 lg:overflow-y-auto">
+      <div className={`relative grid grid-cols-1 ${railOpen && !embedded ? 'lg:grid-cols-[minmax(0,1fr)_260px]' : ''} flex-1 min-h-0 overflow-hidden`}>
+        <div className="meeting-reader order-1 lg:order-none min-w-0 overflow-y-auto">
           <header className="reader-heading">
             <h1><EditableTitle id={m.id} title={m.title} onRenamed={() => void reload()} /></h1>
             <div className="reader-meta">{m.speakers.length > 0 && <button className="reader-voices" onClick={toggleRail} title="Review speakers">
@@ -263,7 +270,7 @@ export function MeetingDetailView({
             onRetryTranscript={() => void artifacts.request(id, 'transcript')}
           />
         </div>
-        <div className={`detail-inspector order-3 min-w-0 lg:overflow-y-auto ${railOpen ? '' : 'lg:hidden'}`}><RightRail meeting={m} onReload={reload}
+        <div className={`detail-inspector order-3 min-w-0 overflow-y-auto ${railOpen ? '' : 'hidden'}`}><RightRail meeting={m} onReload={reload}
           speakerReviewState={speakerReview} onRetrySpeakerReview={retrySpeakerReview} /></div>
       </div>
 

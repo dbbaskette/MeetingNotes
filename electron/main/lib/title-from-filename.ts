@@ -16,11 +16,6 @@
 //
 // Return UTC instants: external filename wall clocks are interpreted locally;
 // built-in filenames encode UTC (RecordingManager uses toISOString).
-//
-// `parseAudioHijackFilename` is the legacy export retained for
-// backward compatibility with callers + tests. Prefer the new
-// `parseRecordingFilename` going forward — same shape, all
-// formats supported.
 
 import path from 'node:path';
 import { meetingInstant } from './meeting-instant.js';
@@ -78,7 +73,3 @@ export function parseRecordingFilename(filename: string): ParsedFilename {
 
   return { autoTitle: base, startedAtIso: null };
 }
-
-/** @deprecated Use parseRecordingFilename — same shape, also handles
- *  the built-in recorder format. Kept for legacy import paths. */
-export const parseAudioHijackFilename = parseRecordingFilename;

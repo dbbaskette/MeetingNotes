@@ -43,8 +43,10 @@ export function SearchFilters({
   configure,
   savedId,
   saveScope,
+  inline = false,
 }: {
   saveScope?: SearchFacets;
+  inline?: boolean;
   configure?: boolean;
   savedId?: string;
   facets: SearchFacets;
@@ -53,7 +55,7 @@ export function SearchFilters({
   onQuery: (q: string) => void;
 }): React.JSX.Element {
   const groups = useGroupsStore((s) => s.groups);
-  const [open, setOpen] = useState(!!configure),
+  const [open, setOpen] = useState(inline || !!configure),
     [speakers, setSpeakers] = useState<{ id: string; displayName: string }[]>([]);
   const [saved, setSaved] = useState(readFilters),
     [selected, setSelected] = useState(savedId ?? ''),
@@ -112,14 +114,14 @@ export function SearchFilters({
   return (
     <div data-search-filters className="shrink-0 text-xs mb-2">
       <div className="flex flex-wrap gap-2 items-center">
-        <button
+        {!inline && <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
           className="btn-secondary"
         >
           Filters{Object.keys(facets).length ? ` (${Object.keys(facets).length})` : ''}
-        </button>
+        </button>}
         {Object.entries(facets).map(([key, value]) => (
           <button
             key={key}

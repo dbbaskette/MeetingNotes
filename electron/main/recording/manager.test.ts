@@ -185,6 +185,22 @@ describe('RecordingManager', () => {
     expect(mgr.active()).toHaveLength(1); proc.emit('exit', 0);
     expect(mgr.active()).toHaveLength(0); expect(repo.finalize).toHaveBeenCalledOnce(); expect(finalized).not.toHaveBeenCalled();
   });
+  it('binds one disposition to the active session and waits for helper exit before discarding', async () => {
+    const repo = fakeRepo();
+    const { proc } = fakeRecordingProcess({ autoExitOnTerm: false });
+    const outcome = { disposition: 'discard' as const, meetingId: 'm' };
+    const onFinalized = vi.fn(async () => outcome);
+    const manager = new RecordingManager({ helperPath: '/h', recordingsDir: '/tmp', repo, spawn: () => proc, onFinalized });
+    const { sessionId, outputPath } = await manager.start({ targetPid: 'system', targetLabel: 'All', mic: true });
+    await expect(manager.stopWithDisposition('stale', 'discard')).rejects.toThrow();
+    expect(proc.kill).not.toHaveBeenCalled();
+    const stopped = manager.stopWithDisposition(sessionId, 'discard');
+    await expect(manager.stopWithDisposition(sessionId, 'process')).rejects.toThrow();
+    expect(onFinalized).not.toHaveBeenCalled();
+    proc.emit('exit', 0);
+    expect(await stopped).toEqual(outcome);
+    expect(onFinalized).toHaveBeenCalledExactlyOnceWith(sessionId, outputPath, 'discard');
+  });
   it('isolates explicit disposable capture while sharing the global slot', async () => {
     const repo = fakeRepo(), finalized = vi.fn();
     const { proc } = fakeRecordingProcess();
@@ -194,6 +210,7 @@ describe('RecordingManager', () => {
     expect(result.outputPath.startsWith('/tmp/owned-test/')).toBe(true);
     expect(repo.insert).not.toHaveBeenCalled();
     await expect(manager.start(input)).rejects.toThrow(/Already recording/);
+    await expect(manager.stopWithDisposition(result.sessionId, 'discard')).rejects.toThrow();
     await manager.stop(result.sessionId);
     expect(repo.finalize).not.toHaveBeenCalled(); expect(finalized).not.toHaveBeenCalled();
   });

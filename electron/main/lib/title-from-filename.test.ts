@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseRecordingFilename, parseAudioHijackFilename } from './title-from-filename.js';
+import { parseRecordingFilename } from './title-from-filename.js';
 
 describe('parseRecordingFilename — Audio Hijack format', () => {
   it('extracts ISO date and title from AH default format', () => {
@@ -44,12 +44,5 @@ describe('parseRecordingFilename — fallback', () => {
     const r = parseRecordingFilename('random-recording.mp3');
     expect(r.autoTitle).toBe('random-recording');
     expect(r.startedAtIso).toBeNull();
-  });
-});
-
-describe('parseAudioHijackFilename (legacy alias)', () => {
-  it('still works, dispatches through the same parser', () => {
-    const r = parseAudioHijackFilename('Session 2026-04-17 14.32.mp3');
-    expect(r.startedAtIso).toBe(new Date('2026-04-17T14:32:00').toISOString());
   });
 });

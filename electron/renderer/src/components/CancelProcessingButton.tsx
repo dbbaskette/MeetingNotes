@@ -18,7 +18,7 @@ export function CancelProcessingButton({
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const label = queued ? 'Remove from queue…' : placement === 'detail' ? 'Cancel processing…' : 'Cancel run…';
+  const label = queued ? 'Remove from queue…' : 'Stop processing…';
 
   async function stop(): Promise<void> {
     setConfirming(false);
@@ -35,7 +35,7 @@ export function CancelProcessingButton({
   }
 
   return <>
-    <button type="button" aria-haspopup="dialog" disabled={busy || cancelling}
+    <button type="button" data-stop-processing={queued ? undefined : placement} aria-haspopup="dialog" disabled={busy || cancelling}
       className={`shrink-0 rounded-md border border-danger-border bg-surface text-xs font-semibold text-danger-text hover:bg-danger-bg disabled:opacity-50 ${placement === 'bar' ? 'px-2 py-0.5' : 'px-1.5 py-1.5'}`}
       onClick={() => setConfirming(true)}>
       {busy || cancelling ? 'Cancelling…' : label}

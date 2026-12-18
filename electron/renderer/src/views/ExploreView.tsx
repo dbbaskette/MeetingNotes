@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { APP_SHELL_CLASS, AppHeader } from '../components/AppHeader';
+import { APP_SHELL_CLASS } from '../components/AppHeader';
 import type { NavTarget } from '../components/AppNav';
 import { Commitments } from '../components/Today';
 import { ReadingList } from '../components/ReadingList';
@@ -209,16 +209,14 @@ function People({ search }: { search: Search }) {
 
 export function ExploreView({
   kind,
-  onNav,
   onSearch,
 }: {
   kind: 'people' | 'collections';
-  onNav: (target: NavTarget) => void;
+  onNav?: (target: NavTarget) => void;
   onSearch: Search;
 }) {
   return (
     <div className={APP_SHELL_CLASS}>
-      <AppHeader active={kind} onNav={onNav} className="mb-3" />
       <main className="desk" key={kind}>
         {kind === 'people' ? <People search={onSearch} /> : <Collections search={onSearch} />}
       </main>

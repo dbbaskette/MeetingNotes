@@ -2,7 +2,7 @@ import type { MeetingsRepo } from '../storage/meetings-repo.js';
 import type { RecordingSessionsRepo } from '../storage/recording-sessions-repo.js';
 import { createMeetingFolder } from '../storage/meeting-folder.js';
 import { makeSlug, shortId } from '../lib/slug.js';
-import { parseAudioHijackFilename } from '../lib/title-from-filename.js';
+import { parseRecordingFilename } from '../lib/title-from-filename.js';
 import { probeAudio } from './ffprobe.js';
 import { waitForBackup } from '../storage/backup-gate.js';
 
@@ -35,7 +35,7 @@ export async function catalogAudio(audioPath: string, deps: {
   // Inserts below are synchronous: recheck after the only async boundary.
   const concurrent = deps.meetings.findByAudioPath(audioPath);
   if (concurrent) return { kind: 'existing', meeting: concurrent };
-  const parsed = parseAudioHijackFilename(audioPath);
+  const parsed = parseRecordingFilename(audioPath);
   const dateIso = parsed.startedAtIso?.slice(0, 10) ?? new Date().toISOString().slice(0, 10);
   const createFolder = deps.createFolder ?? createMeetingFolder;
   const makeId = deps.id ?? shortId;

@@ -387,6 +387,7 @@ export const IPC_CHANNELS = {
   actionItemsReextract: 'action-items:reextract',
   actionItemsApplyReview: 'action-items:apply-review',
   exportRun: 'export:run',
+  taskDeliveryHistory: 'export:task-delivery-history',
   dialogSave: 'dialog:save',
   settingsGet: 'settings:get',
   nativeSpeechStatus: 'native-speech:status',

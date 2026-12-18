@@ -1,3 +1,4 @@
+import { recordingDispositions } from '../../shared/recording-stop.js';
 import type { IpcMain } from 'electron';
 import { z } from 'zod';
 import { IPC_CHANNELS, OptionalGroupScopeSchema } from './contracts.js';
@@ -35,13 +36,14 @@ export function registerRecordingHandlers(ipc: IpcMain, s: IpcServices): void {
       title: z.string().max(200).optional(),
     }).parse(input);
     // A group may have been deleted while the picker was open. Capture is
-    // more important than filing; keep the one-click start and ungroup it.
+    // more important than filing; start ungrouped in that case.
     const validGroupId = groupId && s.groups.exists(groupId) ? groupId : null;
     return s.recordingManager.start({ targetPid, targetLabel, mic, groupId: validGroupId, title });
   });
-  ipc.handle(IPC_CHANNELS.recordingStop, async (_e, sessionId: unknown) => {
+  ipc.handle(IPC_CHANNELS.recordingStop, async (_e, sessionId: unknown, disposition?: unknown) => {
     if (typeof sessionId !== 'string') throw new Error('sessionId required');
-    return s.recordingManager.stop(sessionId);
+    if (disposition === undefined) return s.recordingManager.stop(sessionId);
+    return s.recordingManager.stopWithDisposition(sessionId, z.enum(recordingDispositions).parse(disposition));
   });
   ipc.handle(IPC_CHANNELS.recordingState, (_e, sessionId: unknown) => {
     if (typeof sessionId !== 'string') throw new Error('sessionId required');

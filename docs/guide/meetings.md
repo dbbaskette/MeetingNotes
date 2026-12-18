@@ -1,8 +1,8 @@
 # Working with meetings
 
-Use the sidebar or top navigation to switch between **Library**, **Today**, **Actions**, **People**, **Collections**, **Weekly** and **Settings**. A meeting page has four tabs, **Notes**, **Transcript**, **Actions** and **My notes**.
+Use the sidebar or top navigation to switch between **Library**, **Today**, **Actions**, **People**, **Collections**, **Weekly** and **Settings**. A meeting page has four tabs, **Notes**, **Transcript**, **Actions** and **Private notes**.
 
-Open a meeting from the Library and choose **My notes** to jot down a reminder while processing runs. Click **Save notes** to keep it with that meeting. You can return to edit it after processing finishes. Regenerating the summary preserves your personal notes.
+Open a meeting from the Library and choose **Private notes** to jot down a reminder while processing runs. Click **Save notes** to keep it with that meeting. You can return to edit it after processing finishes. Regenerating the summary preserves your personal notes.
 
 ## Choose a summary provider
 
@@ -30,6 +30,8 @@ Choose **Collections** to find recordings by source or status, or select **New c
 
 ## Reading a meeting
 
+In narrow windows, the same sidebar stays visible while the meeting list and reader take turns. Use **Back** to return to the list. Widening the window keeps your reader and draft open. Choose **Filter** to change the sort order or refine the list. **⌘K** opens search with the current query, group and filters. **Search everywhere** removes those restrictions.
+
 In the three-pane Library, completed meetings can show an open task or speaker names below the title. Select a row to read its notes. Standard notes surface decisions and next steps before discussion. Editing, copying and exporting use the original Markdown order. Times beside decisions or tasks link to exact passages when the transcript is available. Select a time to play it.
 
 The compact player includes a seek bar, elapsed time, playback speed, mute and bookmarks. Drag the waveform to move through the recording. When a waveform cannot be generated, the seek bar still works for playable audio.
@@ -44,7 +46,7 @@ Choose **Review** to check uncertain speakers, dictionary matches, and assignmen
 
 **Follow-up** drafts an executive recap, attendee email, Slack or Teams update, decisions and commitments, or next meeting agenda. It uses saved meeting content locally. Edit, choose **Preview**, then **Approve and copy**. Nothing is sent. Each edited format saves separately on this Mac. Check the save status before leaving. A saved draft survives switching meetings and is included in local library backups. If the meeting changes, use **Reset draft** to replace your edits with a fresh version.
 
-In **My notes**, insert a timestamp while listening and use it to jump back. Select a passage or position the cursor on a line, choose **Make task from selection** and review the text before creating a shared action. Use **Today → Search my notes** or **⌘K → My notes** for local, opt-in search of saved personal notes. Personal notes and bookmarks are excluded from AI and shared exports. They are stored in the local library database and included in library backups.
+In **Private notes**, insert a timestamp while listening and use it to jump back. Select a passage or position the cursor on a line, choose **Make task from selection** and review the text before creating a shared action. Use **Today → Search my notes** or **⌘K → My notes** for local, opt-in search of saved personal notes. Personal notes and bookmarks are excluded from AI and shared exports. They are stored in the local library database and included in library backups.
 
 ## The speaker-ID gate
 
@@ -52,7 +54,7 @@ In **My notes**, insert a timestamp while listening and use it to jump back. Sel
 
 After diarize + identify, meetings continue automatically when no voices need review, including recordings with no detected voices. The pipeline uses the same **Needs review** rules as the Speakers panel: an unknown voice, a match below 80% confidence, or fewer than two diarization segments pauses at `awaiting_speaker_id`. The library row turns amber with a `NAME VOICES` chip and (if the app isn't focused) a native notification. In the detail view each voice shows **Unknown**, **Probably <name>** (legacy), **Auto-matched · similarity …**, or **Confirmed**, plus confidence, speaking duration, impacted transcript lines, and a short playable sample. Ranked suggestions can be confirmed in one click; select multiple voices to assign them to one roster entry in a single operation, with an impact preview before transcript lines change. **Continue** re-merges the transcript with real names and proceeds; automatic continuation also re-merges names before summarizing. Don't care for this meeting? Tick **Skip speaker ID step** and it runs straight through.
 
-Expanding an unnamed voice shows why it needs review. To stop the meeting instead, use **Cancel processing**; its audio is kept.
+Expanding an unnamed voice shows why it needs review. To stop the meeting instead, use **Stop processing**; its audio is kept.
 
 ### Optional automatic voice matching
 
@@ -146,7 +148,7 @@ Deleting an individual task offers immediate **Undo**, preserving its identity, 
 
 ### Export a PDF
 
-Open the meeting’s export panel and choose **PDF**. Select the tasks to include,
+Click **Export** in the meeting toolbar and choose **PDF**. Check the preview and, if you have edits, choose whether to save them first or use the last saved version. Select the tasks to include,
 or choose **None** for notes only. Choose **Export PDF** and pick a save location.
 The PDF includes the meeting date and duration when available. Use your PDF
 reader’s bookmarks to jump to a heading. Markdown tables keep their column
@@ -181,10 +183,10 @@ Reports generated by older versions retain their original overview, themes, deci
 - **Permanent status bar** at the bottom shows the in-flight run from any view (`Summarizing "…" — 17s · ~3m · 2 queued`), or `Ready` when idle.
 - <kbd>⌘K</kbd> opens a global search across titles, notes, and transcript text. Type a question and press <kbd>Shift</kbd>+<kbd>Enter</kbd> (or click **Ask**) for an answer from your summary model, with numbered links to the meetings it came from. See [Asking your meetings](#asking-your-meetings).
 - **Keyboard** — <kbd>j</kbd> / <kbd>k</kbd> move between meetings in both Library views and <kbd>Enter</kbd> opens the highlighted one. <kbd>⌘1</kbd> Library, <kbd>⌘2</kbd> Weekly, <kbd>⌘3</kbd> Actions. In the notes editor <kbd>⌘S</kbd> saves; <kbd>Tab</kbd> indents, and <kbd>Esc</kbd> then <kbd>Tab</kbd> leaves the editor.
-- Click the purple **processing card** in the Library to open the current meeting in the reader. The progress bar measures audio transcribed. **Pause queue** lets this meeting finish and holds the next one until you choose **Resume**. Click the queued count to preview the next meetings. **Clear queue…** asks before removing waiting meetings and keeps their recordings.
+- Click the purple **processing card** in the Library to open the current meeting in the reader. The progress bar measures audio transcribed. **Pause after current** lets this meeting finish and holds the next one until you choose **Resume**. Click the queued count to preview the next meetings. **Clear queue…** asks before removing waiting meetings and keeps their recordings.
 - Open a waiting meeting from the queued count or Library and choose **Remove from queue…** to skip just that meeting. Its recording stays in the Library.
-- **Cancel run…** on the card or status bar targets the current meeting. You can also open that meeting and choose **Cancel processing…**. Confirm **Stop processing** to return it to Pending and keep the audio. Other meetings stay in order.
-- To delete a recording, open its **⋯** menu and choose **Delete…**. Confirm **Stop and delete** if it’s running, or **Delete** if it’s waiting. You can restore it from **Recently deleted** for 30 days.
+- **Stop processing…** targets the running meeting. Find it in that meeting’s header, on the queue card or in the status bar when working elsewhere. Confirm to keep the audio and return the meeting to Pending.
+- To delete one or several recordings, choose **Delete…** and check the running and queued counts. Confirming stops those meetings before moving them to **Recently deleted** for 30 days. External exports and cloud copies remain. If a restore destination is occupied, move the conflicting file aside before retrying.
 - **Find in transcript** marks every match inside the lines. <kbd>Esc</kbd> or the clear button empties the search.
 - **Actions** — see [Actions view](#actions-view). Overdue tasks are flagged.
 - **Prepare next meeting** (a group's **⋯** menu in the Library) lists open actions with check-off, the decisions and open questions from recent notes, and template sections such as *Topics for Next Time* and *Blockers*. **Copy Markdown** copies the brief; **Open in Actions** shows the group's full task list.

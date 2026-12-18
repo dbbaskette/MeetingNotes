@@ -1,4 +1,4 @@
-import { readingOrder } from './reading-order';
+import { readingOrder, taskKey } from './reading-order';
 import { parseTranscript } from '../../lib/transcript-lines';
 import { quoteFinder, stamp } from '../../../../shared/meeting-insights';
 // electron/renderer/src/views/meeting-detail/SummaryPanel.tsx
@@ -176,7 +176,7 @@ export function SummaryPanel({
       {mode==='edit' && <>
         <div className="flex items-center flex-wrap gap-3 mb-2">
           <SegmentedControl label="Editing format" value={format} onChange={value=>{setFallback(false);setFormat(value);}} options={[{value:'formatted',label:'Formatted'},{value:'markdown',label:'Markdown'}]}/>
-          <span className="text-xs text-ink-muted">{fallback?'This document uses formatting best preserved in Markdown.':'Saved as Markdown · '+shortcutMod()+'S to save'}</span>
+          <span className="text-xs text-ink-muted">{fallback?'This document uses formatting best preserved in Markdown.':'Markdown · '+shortcutMod()+'S to save'}</span>
         </div>
         {format==='formatted'? <Suspense fallback={<p role="status">Opening editor…</p>}>
           <RichNotesEditor value={draft} saving={saving} onChange={onDraft} onSave={()=>void save()} fallback={()=>{setFormat('markdown');setFallback(true);}}/>
@@ -258,20 +258,14 @@ function MarkdownPreview({
 }): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  // Normalize the way we compare item-source text to rendered markdown text:
-  // markdown may render "—" / smart quotes differently than the on-disk
-  // bullet, and whitespace collapses. Lowercase + strip non-alphanumerics so
-  // "Ship the v2 API — Dan" matches the rendered "Ship the v2 API — Dan".
-  const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
   useEffect(() => {
     const root = rootRef.current;
     if (!root || !highlight?.quote) return;
-    const target = norm(highlight.quote);
+    const target = taskKey(highlight.quote);
     if (!target) return;
     // Search list items first (action items are bullets), then paragraphs.
     const nodes = Array.from(root.querySelectorAll('li, p')) as HTMLElement[];
-    const hit = nodes.find((n) => norm(n.textContent ?? '').includes(target));
+    const hit = nodes.find((n) => taskKey(n.textContent ?? '').includes(target));
     if (!hit) return;
     hit.classList.add('provenance-flash');
     hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -290,14 +284,14 @@ function MarkdownPreview({
   const rendered = useMemo(() => {
     if(!actions)return <ReactMarkdown remarkPlugins={[remarkGfm]}>{source}</ReactMarkdown>;
     const locate=transcript?quoteFinder(parseTranscript(transcript).lines):undefined;
-    const normalize=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-    const byText=new Map(actions.map(item=>[normalize(item.text),item]));
-    return <ReactMarkdown remarkPlugins={[remarkGfm,readingOrder]} components={{
+    const byId = new Map(actions.map(item => [item.id, item]));
+    return <ReactMarkdown remarkPlugins={[remarkGfm, [readingOrder, actions]]} components={{
       li({node,children,...props}){
         if(!node?.properties?.dataOutcome && !node?.properties?.['data-outcome'])return <li {...props}>{children}</li>;
         const start=node.position?.start.offset, end=node.position?.end.offset;
         const text=source.slice(start,end).replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim();
-        const task=byText.get(normalize(text));
+        const taskId = node.properties?.['data-task-id'] ?? node.properties?.dataTaskId;
+        const task = typeof taskId === 'string' ? byId.get(taskId) : undefined;
         const seconds=locate?.(task?.sourceQuote || text);
         return <li {...props}>
           {seconds!==undefined && onSeek && <button className="quote-time" title="Play this passage" onClick={()=>onSeek(seconds)}>{stamp(seconds)}</button>}

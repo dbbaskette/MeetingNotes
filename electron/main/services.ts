@@ -51,9 +51,9 @@ import { runSummarizing } from './pipeline/stages/summarizing.js';
 import { runExtracting } from './pipeline/stages/extracting.js';
 import {guardLibraryIpc} from './ipc/backup-guard.js';
 import {backupIsLocked} from './storage/backup-gate.js';
-import { purgeTrashDir, TRASH_RETENTION_MS } from './storage/trash.js';
+import { purgeTrashDir, recoverInterruptedTrash, trashMeeting, TRASH_RETENTION_MS } from './storage/trash.js';
 import { Logger } from './logging/logger.js';
-import { parseAudioHijackFilename } from './lib/title-from-filename.js';
+import { parseRecordingFilename } from './lib/title-from-filename.js';
 import { createPeakThrottle } from './lib/peak-throttle.js';
 import { boundsVisibleOn, sanitizeBounds } from './lib/window-bounds.js';
 import { ArtifactCache } from './library/artifact-cache.js';
@@ -102,6 +102,9 @@ export async function createServices(smokeRoot: string | null) {
   const actionItems = new ActionItemsRepo(db);
   const stageDurations = new StageDurationsRepo(db);
   const logger = new Logger(path.join(smokeRoot ?? path.join(os.homedir(), 'Library', 'Logs', 'MeetingNotes'), 'app.log'));
+  // Reconcile file moves before indexing recordings or resuming processing.
+  try { recoverInterruptedTrash(libraryRoot, meetings, logger); }
+  catch (error) { logger.warn('trash:recovery-failed', { error: String(error) }); }
   setWindowLog((msg, data) => logger.warn(msg, data));
   if (migratedSecrets.length) logger.info('settings:secrets-encrypted', { keys: migratedSecrets });
   const artifactCache = new ArtifactCache();
@@ -239,10 +242,10 @@ export async function createServices(smokeRoot: string | null) {
     helperPath,
     recordingsDir,
     repo: recordingSessionsRepo,
-    onFinalized: (id, audioPath) => {
+    onFinalized: (id, audioPath, disposition) => {
       activeRecordings.delete(id);
       app.dock?.setBadge(activeRecordings.size > 0 ? 'REC' : '');
-      void completedCapture.finalized(id, audioPath);
+      return completedCapture.finalized(id, audioPath, disposition);
     },
     // Read on every use, so a Settings change reaches a recording in progress.
     getSilencePolicy: () => ({
@@ -318,7 +321,7 @@ export async function createServices(smokeRoot: string | null) {
     const missing = meetings.findMissingStartedAt();
     let filled = 0;
     for (const m of missing) {
-      const parsed = parseAudioHijackFilename(m.audioPath);
+      const parsed = parseRecordingFilename(m.audioPath);
       if (!parsed.startedAtIso) continue;
       meetings.setStartedAt(m.id, parsed.startedAtIso);
       filled += 1;
@@ -399,7 +402,20 @@ export async function createServices(smokeRoot: string | null) {
     enabled: () => settings.get('autoProcessRecordings'),
     catalog: catalogRecording,
     verify: probeAudio,
-    queued: (id) => { meetings.updateStatus(id, 'processing'); notifyMeetingAdded(id); },
+    discard: (id, audioPath) => {
+      const meeting = meetings.findById(id);
+      const status = pipeline.getStatus();
+      if (!meeting || meeting.deletedAt || meeting.audioPath !== audioPath || meeting.status !== 'pending'
+        || status.currentId === id || status.queueIds.includes(id)) throw new Error('Recording changed before discard.');
+      trashMeeting({ libraryRoot, meetingId: id, audioPath, slug: meeting.slug }, meetings);
+      notifyMeetingAdded(id);
+    },
+    queued: (id) => {
+      const meeting = meetings.findById(id);
+      if (!meeting || meeting.deletedAt || meeting.status !== 'pending') throw new Error('Recording changed during verification.');
+      meetings.updateStatus(id, 'processing');
+      notifyMeetingAdded(id);
+    },
     enqueue: (id) => pipeline.enqueue(id),
     failed: (sessionId, error) => logger.warn('recording:completion-catalog-failed', { sessionId, error: String(error), note: 'Audio retained for recovery; not auto-processed.' }),
   });
@@ -461,7 +477,7 @@ export async function createServices(smokeRoot: string | null) {
     const cutoff = new Date(Date.now() - TRASH_RETENTION_MS).toISOString();
     const expired = meetings.findSoftDeleted(cutoff);
     for (const m of expired) {
-      purgeTrashDir(libraryRoot, m.id);
+      if (!purgeTrashDir(libraryRoot, m.id)) continue;
       meetings.hardDelete(m.id);
       logger.info('trash:purged', { meetingId: m.id });
     }

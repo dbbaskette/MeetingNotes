@@ -1,9 +1,11 @@
 import React, {useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import '../../electron/renderer/src/index.css';
-const fixture = {failStop:true,failRetry:true,state:'recording',stops:0,stopped:0,starts:[] as unknown[],retries:0,reloads:0,holdStop:false,resolveStop:null as null|(()=>void),level:null as any,revision:0,failStart:null as string|null,manualStarted:0,setRecordingActive:null as null|((active:boolean)=>void)};
+const fixture = {micStatus:'granted',dispositions:[] as string[],failStop:true,failRetry:true,state:'recording',stops:0,stopped:0,starts:[] as unknown[],retries:0,reloads:0,holdStop:false,resolveStop:null as null|(()=>void),level:null as any,revision:0,failStart:null as string|null,manualStarted:0,setRecordingActive:null as null|((active:boolean)=>void)};
 (window as any).fixture=fixture;
-window.api={recording:{onLevel:(cb:any)=>{fixture.level=cb;return()=>{fixture.level=null;};},stop:async()=>{fixture.stops++;if(fixture.holdStop)await new Promise<void>(resolve=>{fixture.resolveStop=resolve;});if(fixture.failStop)throw new Error('Synthetic Stop unavailable');fixture.state='idle';},state:async()=>fixture.state,active:async()=>[{state:fixture.state,disposable:false}],listSources:async()=>[],start:async(input:unknown)=>{fixture.starts.push(input);if(fixture.failStart)throw new Error(`Error invoking remote method 'recording:start': Error: ${fixture.failStart}`);return{sessionId:'next'};}},
+window.api={recording:{onLevel:(cb:any)=>{fixture.level=cb;return()=>{fixture.level=null;};},stop:async(_sessionId:string,disposition?:string)=>{fixture.stops++;if(disposition)fixture.dispositions.push(disposition);if(fixture.holdStop)await new Promise<void>(resolve=>{fixture.resolveStop=resolve;});if(fixture.failStop)throw new Error('Synthetic Stop unavailable');fixture.state='idle';return disposition?{disposition,meetingId:'m'}:undefined;},state:async()=>fixture.state,active:async()=>[{state:fixture.state,disposable:false}],listSources:async()=>[],start:async(input:unknown)=>{fixture.starts.push(input);if(fixture.failStart)throw new Error(`Error invoking remote method 'recording:start': Error: ${fixture.failStart}`);return{sessionId:'next'};}},
+  permissions:{micStatus:async()=>fixture.micStatus},
+  settings:{getAll:async()=>({autoProcessRecordings:true})},
   groups:{list:async()=>({groups:[],ungroupedCount:0})},
   meetings:{rerun:async()=>{fixture.retries++;if(fixture.failRetry)throw new Error('Synthetic service unavailable');}},
   speakers:{list:async()=>[{id:'dan',displayName:'Dan'}],sample:async()=>null,review:async()=>[],assignBulk:async()=>{}},

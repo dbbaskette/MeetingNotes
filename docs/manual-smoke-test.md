@@ -37,7 +37,7 @@ Paths below use the default Library, `~/Documents/MeetingNotes`. If **Settings �
 ### Cancel a run
 
 - [ ] Queue two meetings. Open the current meeting from the purple card with a click or Enter. At the narrowest list width, confirm the stage, title and controls have separate space. Pause the queue and check the current meeting continues. Resume, expand the queued count and dismiss **Clear queue…**.
-- [ ] Try **Cancel processing…** on the meeting page and **Cancel run…** from both the bottom status bar and Library card. Confirm each dialog names the meeting, starts on **Keep processing** and dismisses on Escape. If the queue advances, the old confirmation must close.
+- [ ] Try **Stop processing…** on the meeting page and **Stop processing…** from both the bottom status bar and Library card. Confirm each dialog names the meeting, starts on **Keep processing** and dismisses on Escape. If the queue advances, the old confirmation must close.
 - [ ] Confirm **Stop processing**. Check the recording is still playable, can be retried and other queued meetings continue.
 
 ### Notes before names
@@ -61,7 +61,7 @@ Paths below use the default Library, `~/Documents/MeetingNotes`. If **Settings �
 ### First-launch permissions
 
 - [ ] On a fresh user account (or after `tccutil reset Microphone com.dbbaskette.meetingnotes` and a similar reset of "Screen & System Audio Recording" for the bundle ID), launch the `.app`.
-- [ ] After the three-step setup (Permissions, Speech, Summary model; each can be skipped), **Permissions needed** appears with two rows, Microphone and System audio, if either is still missing.
+- [ ] Choose Browse Library with microphone access denied. Search, read and export. Open Record and check the permission guidance with the microphone enabled.
 - [ ] **Grant** requests microphone access. **Open System Settings** goes to Privacy & Security, where "Screen & System Audio Recording" is.
 - [ ] Toggle MeetingNotes on in each pane.
 - [ ] The dialog closes within a few seconds (it rechecks every 2 seconds).

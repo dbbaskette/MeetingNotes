@@ -1,5 +1,5 @@
 import {useWorkspacePanes} from './components/WorkspacePanes';
-import { onLibraryChange } from './lib/library-changes';
+import { libraryChanged, onLibraryChange } from './lib/library-changes';
 // electron/renderer/src/App.tsx
 //
 // Kept as one file on purpose (#256): AppInner is the renderer root that
@@ -9,7 +9,7 @@ import { onLibraryChange } from './lib/library-changes';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { RenameDialog } from './components/MeetingRowMenu';
 import { LibraryView } from './views/LibraryView';
-import { PermissionsModal } from './components/PermissionsModal';
+import type { RecordingStopResult } from '../../shared/recording-stop';
 import { ToastHost, useToast } from './components/Toasts';
 import { LazyMotion, MotionConfig } from 'motion/react';
 
@@ -104,13 +104,7 @@ export function App(): React.JSX.Element {
 }
 
 function AppInner(): React.JSX.Element {
-  const [desktop] = useState(() => window.matchMedia('(min-width: 1080px)'));
-  const [wide, setWide] = useState(desktop.matches);
-  useEffect(() => {
-    const resize = () => setWide(desktop.matches);
-    desktop.addEventListener('change', resize);
-    return () => desktop.removeEventListener('change', resize);
-  }, [desktop]);
+  const searchScope = useRef<SearchSeed>({});
   const [view, setView] = useState<View>({ kind: 'library' });
 
   // Navigation history (#190). Semantics live in lib/nav-history (unit-
@@ -130,7 +124,6 @@ function AppInner(): React.JSX.Element {
   // so destructuring is safe.
   const { navigate, back: goBack, forward: goForward } = navRef.current;
 
-  const [permsOk, setPermsOk] = useState(true);
   const [liveRecording, setLiveRecordingState] = useState<LiveRecording | null>(null);
   // Ref mirror so the once-registered onStateChange listener can read the
   // current session without re-subscribing on every state change.
@@ -159,23 +152,13 @@ function AppInner(): React.JSX.Element {
   const [dragActive, setDragActive] = useState(false);
   const dragCounter = useRef(0);
   const toast = useToast();
-  // ⌘R and File ▸ Record from any view. The Record control lives in the
-  // Library, so from elsewhere go there first and then open its picker; with
-  // a recording already running, say so instead of doing nothing.
   const viewRef = useRef(view);
   viewRef.current = view;
   const showToast = toast.show;
   const toggleRecord = useCallback((): void => {
-    const fire = (): void => { window.dispatchEvent(new CustomEvent('mn:toggle-record')); };
-    if (viewRef.current.kind === 'library' || (desktop.matches && viewRef.current.kind === 'detail')) { fire(); return; }
     if (liveRecordingRef.current) { showToast({ message: RECORDING_ACTIVE_MESSAGE, durationMs: 5000 }); return; }
-    void Promise.resolve(navigate({ kind: 'library' })).then(() => {
-      // Two frames: the Library must be the active view (its Record button
-      // listens only then). A refused navigation (unsaved edits) leaves the
-      // view unchanged and nothing fires.
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (viewRef.current.kind === 'library') fire(); }));
-    });
-  }, [navigate, showToast, desktop]);
+    window.dispatchEvent(new CustomEvent('mn:toggle-record'));
+  }, [showToast]);
 
   // One settings read at launch, shared by the theme and first-run effects
   // below (#301) — each used to issue its own `settings:getAll`.
@@ -233,7 +216,7 @@ function AppInner(): React.JSX.Element {
       );
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
-        setSearchOpen(v => v ? null : {});
+        setSearchOpen(v => v ? null : searchScope.current);
         return;
       }
       if (!editable && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'r') {
@@ -287,17 +270,6 @@ function AppInner(): React.JSX.Element {
   useEffect(() => {
     if (forceOpenSetup) setOnboardStatus(firstRunStatus('forced', { forceOpen: true }));
   }, [forceOpenSetup]);
-
-  useEffect(() => {
-    void (async () => {
-      // Use the authoritative Electron mic-status API, not the helper's
-      // probe — the helper falsely reports 'granted' because its audio_capture
-      // check creates an empty tap which always succeeds. Audio-capture grant
-      // is checked at first Record click via the actual Process Tap call.
-      const mic = (await api.permissions.micStatus()) as string;
-      setPermsOk(mic === 'granted');
-    })();
-  }, []);
 
   // If the helper exits on its own (target app quit, parent-watch timeout,
   // idle stop), the main process broadcasts a state change. A USER-initiated
@@ -420,7 +392,7 @@ function AppInner(): React.JSX.Element {
           void goForward();
           break;
         case 'open-search':
-          setSearchOpen({});
+          setSearchOpen(searchScope.current);
           break;
       }
     });
@@ -526,8 +498,19 @@ function AppInner(): React.JSX.Element {
   }, [toast]);
 
   const [renameAfterStop,setRenameAfterStop]=useState<{id:string;title:string}|null>(null);
-  function stopped(summary:string):void {
+  function stopped(summary:string, result?: RecordingStopResult):void {
     const sessionId=liveRecording?.sessionId;setLiveRecording(null);
+    if (result?.disposition === 'discard') {
+      const id = result.meetingId;
+      toast.show({ message: summary, durationMs: 15000, action: { label: 'Undo', onClick: async () => {
+        try {
+          if (!await api.meetings.undoDelete(id)) throw new Error('Recording is no longer in Recently deleted.');
+          libraryChanged({ ids: [id] });
+          toast.show({ message: 'Recording restored to Library' });
+        } catch (error) { toast.show({ message: (error as Error).message, variant: 'error' }); }
+      } } });
+      return;
+    }
     toast.show({message:summary,durationMs:5000});
     if(sessionId)void api.recording.meeting(sessionId).then(meeting=>{if(meeting)toast.show({message:'Recording saved to Library',durationMs:15000,action:{label:'Rename',onClick:()=>setRenameAfterStop(meeting)}});}).catch(()=>{});
   }
@@ -545,9 +528,9 @@ function AppInner(): React.JSX.Element {
   const openSearch = useCallback((seed: SearchSeed = {}) => setSearchOpen(seed), []);
   const visitedWeekly = useRef(false);
   if (view.kind === 'weekly') visitedWeekly.current = true;
-  const readyForViews = onboardStatus === 'done' && permsOk;
-  const workspace = readyForViews && wide && (view.kind === 'library' || view.kind === 'detail');
-  const shell=readyForViews && wide;
+  const readyForViews = onboardStatus === 'done';
+  const workspace = readyForViews && (view.kind === 'library' || view.kind === 'detail');
+  const shell = readyForViews;
   const panes=useWorkspacePanes(workspace && view.kind==='detail'?view.id:undefined);
   const libraryVisible = view.kind === 'library' || (workspace && !panes.focused);
   const libraryView = (
@@ -555,14 +538,14 @@ function AppInner(): React.JSX.Element {
     <ErrorBoundary scope="library" label="The Library">
     <LibraryView
       active={libraryVisible}
-      wide={wide}
+      autoOpenFirst={!panes.compact}
+      searchScope={searchScope}
       screen={view.kind==='detail'?'library':view.kind}
       currentId={view.kind === 'detail' ? view.id : undefined}
       onOpen={openFromLibrary}
       onNav={navFromLibrary}
       onOpenSearch={openSearch} liveRecording={liveRecording}
       onStartRecording={setLiveRecording}
-      onRecordingStopped={stopped}
     /></ErrorBoundary></div>
   );
   const weeklyView = visitedWeekly.current && (
@@ -577,9 +560,7 @@ function AppInner(): React.JSX.Element {
     <div className="p-8 text-sm text-ink-muted">Loading…</div>
   ) : onboardStatus === 'needed' ? (
     <OnboardingView onFinished={() => { setForceOpenSetup(false); setOnboardStatus('done'); }} />
-  ) : !permsOk ? (
-    <PermissionsModal onAllGranted={() => setPermsOk(true)} />
-  ) : workspace && view.kind === 'library' ? (
+  ) : workspace && !panes.compact && view.kind === 'library' ? (
     <div className="flex items-center justify-center flex-col gap-2 bg-surface text-ink-muted">
       <h2 className="font-serif text-3xl text-ink">Select a meeting</h2>
       <p className="text-sm">Choose a recording to read its notes or transcript.</p>
@@ -608,16 +589,15 @@ function AppInner(): React.JSX.Element {
   // Each view fails on its own (#251): the recording banner, status bar and
   // the other views sit outside these boundaries and stay usable. The active
   // view's boundary is keyed so opening another meeting clears a failure.
-  const activeScope = onboardStatus === 'needed' ? 'onboarding' : !permsOk ? 'permissions' : view.kind;
+  const activeScope = onboardStatus === 'needed' ? 'onboarding' : view.kind;
   const activeLabel = view.kind === 'detail' ? 'This meeting' : view.kind === 'settings' ? 'Settings' : 'This screen';
   const body = <Suspense fallback={<div className="p-8 text-sm text-ink-muted" role="status">Loading view…</div>}>{readyForViews && libraryView}{readyForViews && weeklyView}
     {activeView && <ErrorBoundary scope={activeScope} label={activeLabel} resetKey={view.kind === 'detail' ? `detail:${view.id}` : activeScope}
       onLeave={readyForViews ? () => void navigate({ kind: 'library' }) : undefined}>{activeView}</ErrorBoundary>}</Suspense>;
 
-  // Compact recording pill on views that don't show the LibraryView's inline
-  // live row. Keeps the user aware that capture is still going even when
-  // they've drilled into a meeting or wandered into settings.
-  const showTopBanner = liveRecording && !libraryVisible;
+  const showTopBanner = !!liveRecording;
+  const layout = panes.focused ? 'focus' : !workspace ? 'section' : !panes.compact ? 'browse'
+    : view.kind === 'library' ? 'list' : 'reader';
 
   return (
     <>
@@ -632,7 +612,7 @@ function AppInner(): React.JSX.Element {
       <div className="h-full flex flex-col">
         {/* Meeting detection on every view (#297). The Library shows the same
             banner inline; elsewhere it floats under the title bar. */}
-        {readyForViews && !liveRecording && !libraryVisible && (
+        {readyForViews && !liveRecording && (!libraryVisible || layout === 'reader') && (
           <div className="fixed left-1/2 top-9 z-[940] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2">
             <MeetingDetectedBanner className="material-dialog bg-surface shadow-pop" onStartRecording={({ sessionId, label, startInput }) => setLiveRecording({
               sessionId, label, startInput, startedAt: new Date().toISOString(),
@@ -640,7 +620,7 @@ function AppInner(): React.JSX.Element {
           </div>
         )}
         {showTopBanner && (
-          <RecordingPill
+          <RecordingPill key={liveRecording!.sessionId}
             sessionId={liveRecording!.sessionId}
             label={liveRecording!.label}
             startedAt={liveRecording!.startedAt}
@@ -652,10 +632,10 @@ function AppInner(): React.JSX.Element {
           />
         )}
         <div className={`flex-1 min-h-0 ${shell ? 'library-workspace' : ''}`} style={shell?panes.style:undefined}
-          data-layout={shell?(panes.focused?'focus':workspace?'browse':'section'):undefined}>
+          data-layout={shell ? layout : undefined}>
           {body}
           {shell && !panes.focused && panes.sidebar}
-          {workspace && !panes.focused && panes.list}
+          {layout === 'browse' && panes.list}
         </div>
         {onboardStatus === 'done' && (
           <PipelineStatusBar onOpenMeeting={(id) => void navigate({ kind: 'detail', id })} />

@@ -24,7 +24,7 @@ import {
   shouldClearActionItems,
   shouldClearSpeakerLinks,
 } from '../pipeline/clear-artifacts.js';
-import { moveToTrash, restoreFromTrash, purgeTrashDir, TRASH_RETENTION_MS } from '../storage/trash.js';
+import { trashMeeting, restoreFromTrash, readTrashManifest, purgeTrashDir, TRASH_RETENTION_MS } from '../storage/trash.js';
 import { remergeTranscript } from '../pipeline/stages/merging.js';
 import { clearGateNotified } from '../pipeline/gate-alert.js';
 import { uniqueOwnerName,isMyItem, userIsIdentified } from '../exporters/owner-filter.js';
@@ -34,7 +34,6 @@ import { listMeetingSpeakers, unidentifiedCount, speakerReviewForFolder } from '
 import {
   isSplitting, recoverInterruptedSplits, splitContext, splitHint, splitMeeting, splitPreview, SPLIT_BUSY_MESSAGE,
 } from '../meetings/split.js';
-import { readTrashManifest } from '../storage/trash.js';
 
 const RerunSchema = z.object({
   id: z.string().min(1),
@@ -302,24 +301,22 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     if (typeof id !== 'string' || id.length === 0) throw new Error('invalid args');
     const m = s.meetings.findById(id);
     if (!m || m.deletedAt) return false; // idempotent no-op, not a new deletion
+    if (isSplitting(id)) throw new Error(SPLIT_BUSY_MESSAGE);
+    if (s.recordingManager?.active?.().some(recording => recording.outputPath === m.audioPath)) {
+      throw new Error('Stop recording before deleting this meeting.');
+    }
     const pipelineStatus = s.pipeline.getStatus?.();
     if (pipelineStatus ? pipelineStatus.currentId === id : m.status === 'processing') {
       throw new Error('Wait for processing to finish or cancel it before deleting this meeting.');
     }
-    if (pipelineStatus?.queueIds.includes(id)) {
-      s.pipeline.removeQueued?.(id);
+    if (pipelineStatus?.queueIds.includes(id) && !s.pipeline.removeQueued(id)) {
+      throw new Error('Could not remove the meeting from the queue. Check its status and try again.');
     }
-    // Soft-delete: move files to the per-meeting trash dir, stamp
-    // deleted_at on the row. The undo path (meetingsUndoDelete) moves
-    // everything back. Purge expired entries on startup + on a timer.
-    try {
-      moveToTrash({
-        libraryRoot: s.libraryRoot, meetingId: id,
-        audioPath: m.audioPath, slug: m.slug,
-      });
-    } catch { /* partial move is fine; restore will recover what it can */ }
+    trashMeeting({
+      libraryRoot: s.libraryRoot, meetingId: id,
+      audioPath: m.audioPath, slug: m.slug,
+    }, s.meetings);
     s.pipeline.forgetProvider?.(id);
-    s.meetings.softDelete(id);
     return true;
   });
 
@@ -332,9 +329,9 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     // Library, and the renderer says so (truthy object, so callers that only
     // test for success are unchanged).
     const splitInto = readTrashManifest(s.libraryRoot, id)?.splitInto;
-    const restored = restoreFromTrash(s.libraryRoot, id);
-    if (restored) s.meetings.restore(id);
-    if (restored && splitInto && splitInto.length > 0) return { restored: true as const, splitInto };
+    const restored = restoreFromTrash(s.libraryRoot, id, s.meetings);
+    if (!restored) throw new Error('The recovery file for this meeting is missing. Check the library’s .trash folder.');
+    if (splitInto && splitInto.length > 0) return { restored: true as const, splitInto };
     return restored;
   });
 
@@ -345,7 +342,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     // in main/index.ts — this just runs it on demand.
     const cutoff = new Date(Date.now() - TRASH_RETENTION_MS).toISOString();
     for (const m of s.meetings.findSoftDeleted(cutoff)) {
-      purgeTrashDir(s.libraryRoot, m.id);
+      if (!purgeTrashDir(s.libraryRoot, m.id)) continue;
       s.meetings.hardDelete(m.id);
       s.logger.info('trash:purged', { meetingId: m.id });
     }
@@ -383,6 +380,7 @@ export function registerMeetingHandlers(ipc: IpcMain, s: IpcServices): void {
     if (!meeting || meeting.deletedAt) throw new Error('Meeting no longer exists');
     if (meeting.status === 'processing') throw new Error('Wait for processing to finish before restarting');
     if (isSplitting(parsed.id)) throw new Error(SPLIT_BUSY_MESSAGE);
+    if (s.meetings.drafts?.(parsed.id)?.summary) throw new Error('Save or discard your summary draft first.');
     if (shouldClearActionItems(parsed.fromStage)) s.notesHistory?.capture(parsed.id, 'Before reprocessing');
     s.meetings.recordProcessingEvent(parsed.id, 'retry', parsed.fromStage, 'User requested reprocessing; original audio retained and existing notes/action items saved to history when present.');
     if (meeting) {

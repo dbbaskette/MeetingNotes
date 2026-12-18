@@ -1,3 +1,4 @@
+import type { RecordingDisposition, RecordingStopResult } from '../../shared/recording-stop.js';
 import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import crypto from 'node:crypto';
 import { captureTitle } from '../../shared/capture-title.js';
@@ -137,6 +138,8 @@ interface SessionEntry {
   /** Last report kept for each repeating diagnostic stage. */
   repeating: Map<string, { count: number; at: number; running: number | undefined }>;
   stopPromise: Promise<void> | null;
+  disposition?: RecordingDisposition;
+  outcome?: Promise<RecordingStopResult | undefined>;
   exited: boolean;
   started: boolean;
   finalized: boolean;
@@ -181,7 +184,7 @@ export class RecordingManager {
     getSilencePolicy?: () => SilencePolicy;
     /** Called once a recording has been stopped and finalized for silence. */
     onAutoStop?: (sessionId: string, silentForMs: number) => void;
-    onFinalized?: (sessionId: string, outputPath: string) => void;
+    onFinalized?: (sessionId: string, outputPath: string, choice?: RecordingDisposition) => void | Promise<RecordingStopResult | undefined>;
     onDiagnostic?: (sessionId: string, diagnostic: CaptureDiagnostic) => void;
     /** Calendar-aware recording (#253): the event happening at `now`, or
      *  null. Runs alongside capture, never before it; expected to call
@@ -385,6 +388,18 @@ export class RecordingManager {
     return { sessionId, outputPath };
   }
 
+  async stopWithDisposition(sessionId: string, disposition: RecordingDisposition): Promise<RecordingStopResult | undefined> {
+    const entry = this.sessions.get(sessionId);
+    // Bind the choice before sending SIGTERM. A split, another window or a
+    // late exit must never apply a stale discard to a different recording.
+    if (!entry || entry.disposable || entry.stopPromise || this.splitting) {
+      throw new Error('Recording changed or is already stopping.');
+    }
+    entry.disposition = disposition;
+    await this.stop(sessionId);
+    return entry.outcome;
+  }
+
   /** Stop a recording: the user asked (window, menu bar, shortcut, URL,
    *  notification). During a split this also cancels the new recording. */
   async stop(sessionId: string): Promise<void> {
@@ -471,7 +486,10 @@ export class RecordingManager {
     if (!entry.disposable) this.deps.repo.finalize(sessionId);
     entry.finalized = true;
     if (eligible && !entry.disposable) {
-      try { this.deps.onFinalized?.(sessionId, entry.outputPath); } catch { /* observer cannot invalidate a completed stop */ }
+      try {
+        const outcome = this.deps.onFinalized?.(sessionId, entry.outputPath, entry.disposition);
+        if (outcome) entry.outcome = outcome.catch(() => undefined);
+      } catch { /* observer cannot invalidate a completed stop */ }
     }
   }
 

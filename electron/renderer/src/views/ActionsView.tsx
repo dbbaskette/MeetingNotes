@@ -4,7 +4,7 @@ import { QuickAction } from '../components/QuickAction';
 import { humanDate, postpone } from '../lib/due-date';
 import { api } from '../ipc/client';
 import type { NavTarget } from '../components/AppNav';
-import { AppHeader, APP_SHELL_CLASS } from '../components/AppHeader';
+import { APP_SHELL_CLASS } from '../components/AppHeader';
 import { Icon } from '../components/icons';
 import { useToast } from '../components/Toasts';
 import { requestNavigation } from '../lib/deep-link';
@@ -238,7 +238,6 @@ export function ActionsView({
   const groupValue = filter.ungrouped ? UNGROUPED : (filter.groupId ?? '');
   return (
     <div className={APP_SHELL_CLASS}>
-      <AppHeader active="actions" onNav={onNav} className="mb-3" />
       <div className="action-controls shrink-0 pb-3 border-b border-surface-border">
         <div className="desk-title">
           <div>
