@@ -42,6 +42,20 @@ describe('AppleRemindersExporter', () => {
     expect(stdout.trim()).toBe(`${year}, ${month}, ${day}, 32400`);
   });
 
+  it('separates confirmed sends, rejected reminders and ambiguous timeouts', async () => {
+    const runner = vi.fn().mockResolvedValueOnce({ stdout: '', stderr: '' })
+      .mockResolvedValueOnce({ stdout: 'one', stderr: '' })
+      .mockRejectedValueOnce({ code: 1, stderr: 'Permission denied' })
+      .mockRejectedValueOnce({ code: 1, stderr: 'AppleEvent timed out. (-1712)' });
+    const mark = vi.fn();
+    const result = await new AppleRemindersExporter({ runner }).export({
+      items: ['1', '2', '3'].map((id) => ({ id, text: 'Task ' + id, ownerName: null, dueDate: null, status: 'open' })),
+      meetingTitle: 'Fixture', meetingFolder: '/unused', onItemExported: mark,
+    });
+    expect(result.outcomes.map((item) => item.status)).toEqual(['sent', 'failed', 'uncertain']);
+    expect(mark.mock.calls).toEqual([['1']]);
+  });
+
   it('creates one reminder per item via osascript', async () => {
     const runner = vi.fn(async () => ({ stdout: '', stderr: '' }));
     const exp = new AppleRemindersExporter({ runner, listName: 'MeetingNotes' });

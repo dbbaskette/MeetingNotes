@@ -20,14 +20,12 @@ import { RecordButton } from '../components/RecordButton';
 import type { SearchSeed } from '../components/SearchPalette';
 import { GroupBrief } from '../components/GroupBrief';
 import { MoveToGroupDialog } from '../components/MoveToGroupDialog';
-import { LiveRecordingRow } from '../components/LiveRecordingRow';
 import { MeetingDetectedBanner } from '../components/MeetingDetectedBanner';
 import { NeedsAttentionPanel } from '../components/NeedsAttentionPanel';
 import { useToast } from '../components/Toasts';
 import { useGroupsStore } from '../store/groups';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import type { NavTarget } from '../components/AppNav';
-import { AppHeader } from '../components/AppHeader';
 import { useMenuKeyboard } from '../lib/menu-keyboard';
 import { api } from '../ipc/client';
 import { librarySelection, selectionScope } from '../lib/selection';
@@ -62,7 +60,9 @@ import { Icon } from '../components/icons';
 import {LibrarySidebar} from './library/LibrarySidebar';
 
 interface Props {
-  wide?: boolean;
+  autoOpenFirst?: boolean;
+  initialFiltersOpen?: boolean;
+  searchScope?: { current: SearchSeed };
   screen?:NavTarget;
   currentId?: string;
   active?: boolean;
@@ -72,8 +72,7 @@ interface Props {
    *  `seekSeconds` is set when the user clicked a transcript snippet
    *  in the search results — the detail view should jump there. */
   onOpen: LibraryOpen;
-  /** Shared nav tabs (Library / Weekly / Settings) — routes through App's
-   *  history-aware navigate(). 'library' never arrives (already active). */
+  /** Sidebar navigation uses the same history and unsaved draft guard as the menu. */
   onNav: (target: NavTarget) => void;
   /** Opens the global ⌘K search palette. Surfaced as a hint inside this
    *  view's own inline search box so users discover the faster overlay
@@ -83,11 +82,10 @@ interface Props {
    *  LibraryView just reads + notifies on start/stop. */
   liveRecording: LiveRecording | null;
   onStartRecording: (r: LiveRecording) => void;
-  onRecordingStopped: (summary: string) => void;
 }
 
 export function LibraryView({
-  active = true, screen='library', wide = false, currentId, onOpen, onNav, onOpenSearch, liveRecording, onStartRecording, onRecordingStopped,
+  active = true, screen='library', autoOpenFirst = false, initialFiltersOpen = false, searchScope, currentId, onOpen, onNav, onOpenSearch, liveRecording, onStartRecording,
 }: Props): React.JSX.Element {
   // Shallow-selected, and deliberately without `refreshing`: that flag flips
   // twice on every 3 s poll, and subscribing to it here re-rendered the whole
@@ -97,8 +95,8 @@ export function LibraryView({
     items: meetings, counts, total, hasMore, loadingInitial, loadingMore,
     error, query: pageQuery, setQuery: setPageQuery, refresh: refreshPages, invalidate: invalidatePages, loadMore, retry,
   } = useMeetingsStore(useShallow(selectLibraryPage));
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const showTools = !wide || filtersOpen;
+  const [filtersOpen, setFiltersOpen] = useState(initialFiltersOpen);
+  const showTools = filtersOpen;
   const [facets,setFacets]=useState<SearchFacets>({});
   const [comparison,setComparison]=useState<string[]|null>(null);
   const [prepareGroupId, setPrepareGroupId] = useState<string | null>(null);
@@ -116,7 +114,7 @@ export function LibraryView({
   const [viewMode, setViewMode] = useState<'organized' | 'flat'>(() => {
     try {
       const saved = window.localStorage.getItem(VIEW_STORAGE_KEY);
-      return saved === 'flat' || (!saved && wide) ? 'flat' : 'organized';
+      return saved === 'flat' || (!saved && !initialFiltersOpen) ? 'flat' : 'organized';
     }
     catch { return 'organized'; }
   });
@@ -241,7 +239,7 @@ export function LibraryView({
   const selectionUniverse = isSearching ? `search:${scopeToken}:${query.trim()}:${libFilter}:${JSON.stringify(facets)}` : `browse:${scopeToken}:${libFilter}`;
   const opened = useRef(false);
   useEffect(() => {
-    if (!wide || !active || currentId || isSearching || groupId !== undefined) {
+    if (!autoOpenFirst || !active || currentId || isSearching || groupId !== undefined) {
       opened.current = true;
       return;
     }
@@ -249,7 +247,7 @@ export function LibraryView({
     opened.current = true;
     const first = meetings.find(m => m.status !== 'pending');
     if (first) onOpen(first.id, first);
-  }, [wide, active, currentId, isSearching, groupId, loadingInitial, organizedFull, meetings, onOpen]);
+  }, [autoOpenFirst, active, currentId, isSearching, groupId, loadingInitial, organizedFull, meetings, onOpen]);
   const scopeReady = isSearching
     ? !searchPending && !searchError && previousSearchQuery.current === selectionUniverse
     : !loadingInitial && (!organizedFull || groupsLoaded) && pageQuery.filter === libFilter && pageQuery.groupId === groupId;
@@ -285,14 +283,13 @@ export function LibraryView({
   });
 
   useEffect(() => {
-    if (!wide) return;
     window.addEventListener('mn:detail-changed', rowChanged);
     return () => window.removeEventListener('mn:detail-changed', rowChanged);
-  }, [wide, rowChanged]);
+  }, [rowChanged]);
 
   const record = (
         <RecordButton
-          active={active || (wide && screen!=='library')}
+          active
           recordingActive={!!liveRecording}
           groupId={groupId}
           onStarted={({ sessionId, label, startInput }) => onStartRecording({
@@ -300,38 +297,40 @@ export function LibraryView({
           })}
         />
   );
-  const searchField = <LibrarySearchField compact={wide} isSearching={isSearching} searchPending={searchPending}
-    groupId={groupId} scopeName={scopeName} query={query} setQuery={setQuery} onOpenSearch={()=>onOpenSearch({query,facets:{...facets,...(groupId!==undefined?{groupId}:{}),...(libFilter==='all'?{}:{status:libFilter})}})} />;
   const filtered = libFilter !== 'all' || Object.keys(facets).length > 0;
+  const searchSeed = useMemo<SearchSeed>(() => ({
+    query, facets: { ...facets, ...(groupId !== undefined ? {groupId} : {}), ...(libFilter === 'all' ? {} : {status: libFilter}) }
+  }), [query, facets, groupId, libFilter]);
+  useEffect(() => {
+    if (searchScope) searchScope.current = screen === 'library' ? searchSeed : {};
+  }, [searchScope, searchSeed, screen]);
+  const search = () => onOpenSearch(screen === 'library' ? searchSeed : {});
+  const searchField = <LibrarySearchField compact isSearching={isSearching} searchPending={searchPending}
+    groupId={groupId} scopeName={scopeName} query={query} setQuery={setQuery} onOpenSearch={search} />;
+
   return (
-    <div className={wide ? 'library-browser relative h-full' : 'app-view relative h-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col'}>
-      {wide ? (
-        <LibrarySidebar onOpenSearch={()=>onOpenSearch()} screen={screen} groupId={groupId} groups={groups} record={record} onNav={onNav}
-          changeGroup={id=>{changeGroup(id);if(screen!=='library')onNav('library');}}
+    <div className="library-browser relative h-full">
+        <LibrarySidebar onOpenSearch={search} screen={screen} groupId={groupId} groups={groups} record={record} onNav={onNav}
+          changeGroup={id=>{changeGroup(id);if(screen !== 'library' || (currentId && !autoOpenFirst)) onNav('library');}}
           onCreate={()=>{setGroupError(null);setGroupDialog('create');}}
           onTrash={trash.length ? ()=>{
-            if(screen!=='library')onNav('library');
+            if(screen !== 'library' || (currentId && !autoOpenFirst)) onNav('library');
             requestAnimationFrame(()=>{
               const button=listRef.current?.querySelector<HTMLButtonElement>('[data-trash-toggle]');
               if(button?.ariaExpanded==='false')button.click();
               button?.focus();button?.scrollIntoView({block:'start'});
             });
           }:undefined}/>
-      ) : (
-        <AppHeader active="library" onNav={onNav} navKey={active ? 'shown' : 'hidden'}>
-          <div className="flex-1" />{record}
-        </AppHeader>
-      )}
-      <div className={wide ? 'browser-main flex flex-col min-w-0 min-h-0' : 'contents'}>
-      {wide && <header className="browser-title">
+      <div className="browser-main flex flex-col min-w-0 min-h-0">
+      <header className="browser-title">
         <h1 className="truncate">{groupId === undefined ? 'Library' : scopeName}</h1>
         <button aria-expanded={filtersOpen} onClick={() => { setFiltersOpen(!filtersOpen); listRef.current?.scrollTo({top:0}); }}>
           <Icon name="filters" className="w-4 h-4" />{filtered ? 'Filtered' : 'Filter'}
         </button>
-      </header>}
-      {wide && searchField}
+      </header>
+      {searchField}
 
-      {!liveRecording && (
+      {active && !liveRecording && (!currentId || autoOpenFirst) && (
         <div className="shrink-0">
           <MeetingDetectedBanner
             groupId={groupId}
@@ -342,27 +341,6 @@ export function LibraryView({
         </div>
       )}
 
-      {active && liveRecording && (
-        <div className="shrink-0 mb-6">
-          <LiveRecordingRow
-            sessionId={liveRecording.sessionId}
-            label={liveRecording.label}
-            startedAt={liveRecording.startedAt}
-            groupId={liveRecording.startInput?.groupId}
-            title={liveRecording.startInput?.title}
-            micEnabled={liveRecording.startInput?.mic}
-            onStopped={(summary) => {
-              onRecordingStopped(summary);
-              void invalidate();
-              window.setTimeout(() => { void refreshRecovery(); }, 800);
-            }}
-            onRestarted={onStartRecording}
-          />
-        </div>
-      )}
-
-      {/* Keep capture controls reachable while browsing. Only the inbox and
-          Library share scrolling; a busy inbox cannot squeeze rows to zero. */}
       <div ref={listRef} role="region" aria-label="Meeting library"
         className={`flex-1 min-h-0 overflow-y-auto -mr-2 pr-2 ${selected.size > 0 ? 'pb-28' : 'pb-8'}`}>
       <div className="shrink-0">
@@ -375,7 +353,7 @@ export function LibraryView({
         />
       </div>
 
-      <NeedsAttentionPanel compact={wide}
+      <NeedsAttentionPanel compact={!initialFiltersOpen}
         sync={syncAttention}
         meetings={attentionMeetings}
         recovery={recoveryItems}
@@ -409,9 +387,10 @@ export function LibraryView({
           <button type="button" onClick={() => void refreshGroups()} className="font-semibold underline">Retry</button>
         </div>}
 
-        {showTools && <SearchFilters facets={facets} saveScope={{...(groupId!==undefined?{groupId}:{}),...(libFilter==='all'?{}:{status:libFilter})}} onChange={next => {
+        {(showTools || filtered) && <SearchFilters expanded={showTools}
+          facets={showTools || libFilter === 'all' ? facets : { ...facets, status: libFilter }} saveScope={{...(groupId!==undefined?{groupId}:{}),...(libFilter==='all'?{}:{status:libFilter})}} onChange={next => {
           if(next.groupId!==undefined){changeGroup(next.groupId);next={...next};delete next.groupId;}
-          if (next.status) setLibFilter('all');
+          if (next.status || !showTools) setLibFilter('all');
           setFacets(next);
         }} query={query} onQuery={setQuery}/>}
         {isSearching&&searchCompletion&&<p role="status" className="shrink-0 text-xs text-status-warnText mb-2">{searchCompletion}</p>}
@@ -420,9 +399,7 @@ export function LibraryView({
             if (facets.status) { const other = {...facets}; delete other.status; setFacets(other); }
             setLibFilter(next);
           }} libCounts={libCounts} sortKey={sortKey} changeSort={changeSort}
-          isSearching={isSearching}>
-          {!wide && searchField}
-        </LibraryFilterBar>}
+          isSearching={isSearching} />}
 
         {isSearching && (
           <p className="shrink-0 mb-2 text-[11px] text-ink-muted">
@@ -461,7 +438,7 @@ export function LibraryView({
         {selected.size > 0 && selectionError && <p role="status" className="shrink-0 mb-2 text-xs text-danger-text">{selectionError}</p>}
 
         <LibraryResults currentId={currentId}
-          byDay={wide && !isSearching && !organizedFull && (sortKey === 'newest' || sortKey === 'oldest')}
+          byDay={!isSearching && !organizedFull && (sortKey === 'newest' || sortKey === 'oldest')}
           libFilter={libFilter} setLibFilter={setLibFilter} sortKey={sortKey} groupId={groupId} scopeName={scopeName}
           scopeToken={scopeToken} changeGroup={changeGroup} organizedFull={organizedFull} listRef={listRef}
           meetings={meetings} browseList={browseList} total={total} hasMore={hasMore} loadingInitial={loadingInitial}
@@ -485,7 +462,11 @@ export function LibraryView({
         <TrashSection
           trash={trash}
           onRestore={async (m) => {
-            const restored = await api.meetings.undoDelete(m.id);
+            const restored = await api.meetings.undoDelete(m.id).catch((error: Error) => {
+              toast.show({ message: error.message, variant: 'error' });
+              return undefined;
+            });
+            if (restored === undefined) return;
             if (restored) {
               // A recording that was split: its two parts are not removed.
               const splitNote = splitRestoreNotice(restored);
@@ -537,7 +518,7 @@ export function LibraryView({
           setGroupBusy(true); setGroupError(null);
           try {
             const group = await createGroup(name);
-            if (wide) changeGroup(group.id);
+            if (!organizedFull) changeGroup(group.id);
             else { setRevealGroupId(group.id); changeViewMode('organized'); }
             setGroupDialog(null);
             void invalidate();
@@ -578,16 +559,11 @@ export function LibraryView({
       <ConfirmDialog
         open={confirmation !== null}
         title={confirmation?.title ?? ''}
-        body={
-          <>
-            Each meeting&rsquo;s audio file, transcript, summary, and any exports
-            move to <strong>Recently deleted</strong>, restorable for 30 days.
-          </>
-        }
-        confirmLabel="Delete"
+        body={confirmation?.preview(pipelineStatus).message}
+        confirmLabel={confirmation?.preview(pipelineStatus).confirmLabel}
         destructive
         busy={bulkBusy}
-        onConfirm={() => void applyConfirmation()}
+        onConfirm={() => void applyConfirmation(pipelineStatus)}
         onCancel={() => setConfirmation(null)}
       />
     </div>

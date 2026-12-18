@@ -43,8 +43,12 @@ export function SearchFilters({
   configure,
   savedId,
   saveScope,
+  expanded,
+  clearLabel = 'Clear filters',
 }: {
   saveScope?: SearchFacets;
+  expanded?: boolean;
+  clearLabel?: string;
   configure?: boolean;
   savedId?: string;
   facets: SearchFacets;
@@ -53,8 +57,9 @@ export function SearchFilters({
   onQuery: (q: string) => void;
 }): React.JSX.Element {
   const groups = useGroupsStore((s) => s.groups);
-  const [open, setOpen] = useState(!!configure),
+  const [disclosed, setOpen] = useState(!!configure),
     [speakers, setSpeakers] = useState<{ id: string; displayName: string }[]>([]);
+  const open = expanded ?? disclosed;
   const [saved, setSaved] = useState(readFilters),
     [selected, setSelected] = useState(savedId ?? ''),
     [name, setName] = useState(saved.find((f) => f.id === savedId)?.name ?? ''),
@@ -112,14 +117,16 @@ export function SearchFilters({
   return (
     <div data-search-filters className="shrink-0 text-xs mb-2">
       <div className="flex flex-wrap gap-2 items-center">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="btn-secondary"
-        >
-          Filters{Object.keys(facets).length ? ` (${Object.keys(facets).length})` : ''}
-        </button>
+        {expanded === undefined && (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="btn-secondary"
+          >
+            Filters{Object.keys(facets).length ? ` (${Object.keys(facets).length})` : ''}
+          </button>
+        )}
         {Object.entries(facets).map(([key, value]) => (
           <button
             key={key}
@@ -156,205 +163,214 @@ export function SearchFilters({
         ))}
         {Object.keys(facets).length > 0 && (
           <button className="btn-secondary" type="button" onClick={() => onChange({})}>
-            Clear filters
+            {clearLabel}
           </button>
         )}
       </div>
       {open && (
         <div className="mt-2 rounded-lg bg-surface-sunken border border-surface-border p-3 space-y-2">
-          <div className="flex flex-wrap gap-3">
-            <label className="inline-flex items-center gap-1.5">
-              From{' '}
-              <input
-                className="input-sm"
-                type="date"
-                value={facets.from ?? ''}
-                onChange={(e) => set('from', e.target.value)}
-              />
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              Through{' '}
-              <input
-                className="input-sm"
-                type="date"
-                value={facets.to ?? ''}
-                onChange={(e) => set('to', e.target.value)}
-              />
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              Week{' '}
-              <input
-                className="input-sm"
-                type="week"
-                value={facets.week ?? ''}
-                onChange={(e) => set('week', e.target.value)}
-              />
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              Speaker{' '}
-              <select
-                className="input-sm"
-                value={facets.speakerId ?? ''}
-                onChange={(e) => set('speakerId', e.target.value)}
-              >
-                <option value="">Anyone</option>
-                {speakers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              Status{' '}
-              <select
-                className="input-sm"
-                value={facets.status ?? ''}
-                onChange={(e) => set('status', e.target.value)}
-              >
-                <option value="">Any</option>
-                {['pending', 'processing', 'awaiting_user', 'done', 'failed'].map((status) => (
-                  <option key={status} value={status}>
-                    {status === 'awaiting_user' ? 'Needs speaker review' : status}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              Actions{' '}
-              <select
-                className="input-sm"
-                value={facets.actions ?? ''}
-                onChange={(e) => set('actions', e.target.value)}
-              >
-                <option value="">Any</option>
-                <option value="open">Has open actions</option>
-                <option value="mine">Has my open actions</option>
-              </select>
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              Source{' '}
-              <select
-                className="input-sm"
-                value={facets.source ?? ''}
-                onChange={(e) => set('source', e.target.value)}
-              >
-                <option value="">Any</option>
-                <option value="capture">Built-in recording</option>
-                <option value="import">Imported</option>
-              </select>
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              Search in{' '}
-              <select
-                className="input-sm"
-                value={facets.content ?? ''}
-                onChange={(e) => set('content', e.target.value)}
-              >
-                <option value="">Titles, notes & transcript</option>
-                <option value="summary">Notes only</option>
-                <option value="transcript">Transcript only</option>
-              </select>
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              <input
-                className="accent-brand-solid"
-                type="checkbox"
-                checked={!!facets.warning}
-                onChange={(e) => set('warning', e.target.checked ? true : '')}
-              />{' '}
-              Capture recovery warning
-            </label>
-          </div>
-          <div className="border-t border-surface-border pt-2 flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5">
-              Saved{' '}
-              <select
-                className="input-sm"
-                value={selected}
-                onChange={(e) => {
-                  setSelected(e.target.value);
-                  setName(saved.find((f) => f.id === e.target.value)?.name ?? '');
+          <details open={expanded === undefined ? true : undefined}>
+            <summary className="cursor-pointer font-semibold">Dates, speakers and content</summary>
+            <div className="flex flex-wrap gap-3 mt-3">
+              <label className="inline-flex items-center gap-1.5">
+                From{' '}
+                <input
+                  className="input-sm"
+                  type="date"
+                  value={facets.from ?? ''}
+                  onChange={(e) => set('from', e.target.value)}
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                Through{' '}
+                <input
+                  className="input-sm"
+                  type="date"
+                  value={facets.to ?? ''}
+                  onChange={(e) => set('to', e.target.value)}
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                Week{' '}
+                <input
+                  className="input-sm"
+                  type="week"
+                  value={facets.week ?? ''}
+                  onChange={(e) => set('week', e.target.value)}
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                Speaker{' '}
+                <select
+                  className="input-sm"
+                  value={facets.speakerId ?? ''}
+                  onChange={(e) => set('speakerId', e.target.value)}
+                >
+                  <option value="">Anyone</option>
+                  {speakers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.displayName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                Status{' '}
+                <select
+                  className="input-sm"
+                  value={facets.status ?? ''}
+                  onChange={(e) => set('status', e.target.value)}
+                >
+                  <option value="">Any</option>
+                  {['pending', 'processing', 'awaiting_user', 'done', 'failed'].map((status) => (
+                    <option key={status} value={status}>
+                      {status === 'awaiting_user' ? 'Needs speaker review' : status}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                Actions{' '}
+                <select
+                  className="input-sm"
+                  value={facets.actions ?? ''}
+                  onChange={(e) => set('actions', e.target.value)}
+                >
+                  <option value="">Any</option>
+                  <option value="open">Has open actions</option>
+                  <option value="mine">Has my open actions</option>
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                Source{' '}
+                <select
+                  className="input-sm"
+                  value={facets.source ?? ''}
+                  onChange={(e) => set('source', e.target.value)}
+                >
+                  <option value="">Any</option>
+                  <option value="capture">Built-in recording</option>
+                  <option value="import">Imported</option>
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                Search in{' '}
+                <select
+                  className="input-sm"
+                  value={facets.content ?? ''}
+                  onChange={(e) => set('content', e.target.value)}
+                >
+                  <option value="">Titles, notes & transcript</option>
+                  <option value="summary">Notes only</option>
+                  <option value="transcript">Transcript only</option>
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  className="accent-brand-solid"
+                  type="checkbox"
+                  checked={!!facets.warning}
+                  onChange={(e) => set('warning', e.target.checked ? true : '')}
+                />{' '}
+                Capture recovery warning
+              </label>
+            </div>
+          </details>
+          <details
+            open={expanded === undefined ? true : undefined}
+            className="border-t border-surface-border pt-2"
+          >
+            <summary className="cursor-pointer font-semibold">Saved collections</summary>
+            <div className="mt-3 mb-2 flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-1.5">
+                Saved{' '}
+                <select
+                  className="input-sm"
+                  value={selected}
+                  onChange={(e) => {
+                    setSelected(e.target.value);
+                    setName(saved.find((f) => f.id === e.target.value)?.name ?? '');
+                  }}
+                >
+                  <option value="">New collection</option>
+                  {saved.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className="btn-secondary"
+                type="button"
+                disabled={!selected}
+                onClick={() => {
+                  const f = saved.find((f) => f.id === selected);
+                  if (f) {
+                    onQuery(f.query);
+                    onChange(f.facets);
+                  }
                 }}
               >
-                <option value="">New collection</option>
-                {saved.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="btn-secondary"
-              type="button"
-              disabled={!selected}
-              onClick={() => {
-                const f = saved.find((f) => f.id === selected);
-                if (f) {
-                  onQuery(f.query);
-                  onChange(f.facets);
+                Apply
+              </button>
+              <input
+                aria-label="Saved filter name"
+                placeholder="Collection name"
+                maxLength={80}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="input-sm"
+              />
+              <button
+                className="btn-secondary"
+                type="button"
+                disabled={
+                  !name.trim() ||
+                  (!selected && saved.length >= 30) ||
+                  (query.trim().length < 2 &&
+                    (!Object.keys({ ...facets, ...saveScope }).length || !!facets.content))
                 }
-              }}
-            >
-              Apply
-            </button>
-            <input
-              aria-label="Saved filter name"
-              placeholder="Collection name"
-              maxLength={80}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="input-sm"
-            />
-            <button
-              className="btn-secondary"
-              type="button"
-              disabled={
-                !name.trim() ||
-                (!selected && saved.length >= 30) ||
-                (query.trim().length < 2 &&
-                  (!Object.keys({ ...facets, ...saveScope }).length || !!facets.content))
-              }
-              onClick={() => {
-                const id = selected || crypto.randomUUID();
-                if (
-                  persist([
-                    ...saved.filter((f) => f.id !== id),
-                    { id, name: name.trim(), query, facets: { ...facets, ...saveScope } },
-                  ])
-                )
-                  setSelected(id);
-              }}
-            >
-              {selected ? 'Update collection' : 'Save collection'}
-            </button>
-            <button
-              className="btn-secondary"
-              type="button"
-              disabled={!selected}
-              onClick={() => {
-                if (!persist(saved.filter((f) => f.id !== selected))) return;
-                setSelected('');
-                setName('');
-              }}
-            >
-              Delete
-            </button>
-          </div>
-          {notice ? (
-            <p role="status" className="text-brand-indigo">
-              {notice}
-            </p>
-          ) : (
-            <p className="text-ink-muted">
-              {!selected && saved.length >= 30
-                ? 'You have 30 collections. Update or remove one to continue.'
-                : facets.content
-                  ? 'Enter at least two characters to search notes or transcripts.'
-                  : 'Enter a topic or choose filters, then name your collection. Results update as meetings change.'}
-            </p>
-          )}
+                onClick={() => {
+                  const id = selected || crypto.randomUUID();
+                  if (
+                    persist([
+                      ...saved.filter((f) => f.id !== id),
+                      { id, name: name.trim(), query, facets: { ...facets, ...saveScope } },
+                    ])
+                  )
+                    setSelected(id);
+                }}
+              >
+                {selected ? 'Update collection' : 'Save collection'}
+              </button>
+              <button
+                className="btn-secondary"
+                type="button"
+                disabled={!selected}
+                onClick={() => {
+                  if (!persist(saved.filter((f) => f.id !== selected))) return;
+                  setSelected('');
+                  setName('');
+                }}
+              >
+                Delete
+              </button>
+            </div>
+            {notice ? (
+              <p role="status" className="text-brand-indigo">
+                {notice}
+              </p>
+            ) : (
+              <p className="text-ink-muted">
+                {!selected && saved.length >= 30
+                  ? 'You have 30 collections. Update or remove one to continue.'
+                  : facets.content
+                    ? 'Enter at least two characters to search notes or transcripts.'
+                    : 'Enter a topic or choose filters, then name your collection. Results update as meetings change.'}
+              </p>
+            )}
+          </details>
           {error && (
             <p role="alert" className="text-danger">
               {error}

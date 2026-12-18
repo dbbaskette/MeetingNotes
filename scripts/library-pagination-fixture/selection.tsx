@@ -162,16 +162,19 @@ const { ToastHost } = await import('../../electron/renderer/src/components/Toast
   },
   statusChanged() { data.find((row) => row.id === 'selection-11')!.status = 'done'; },
 };
+const { RecordingPill } = await import('../../electron/renderer/src/components/motion/RecordingPill');
 const DetailView = rename ? (await import('../../electron/renderer/src/views/MeetingDetailView')).MeetingDetailView : null;
 // Match App's retained Library: navigation hides it instead of remounting it.
 function Fixture(): React.JSX.Element {
   const [id, setId] = React.useState<string | null>(null);
   return <>
-    <div hidden={id !== null} style={{ height: '100vh' }}><LibraryView
+    {new URLSearchParams(location.search).has('live') &&
+      <RecordingPill sessionId="synthetic-live" label="Synthetic live capture" startedAt={new Date().toISOString()} onStopped={() => {}} onRestarted={() => {}} />}
+    <div hidden={id !== null} style={{ height: '100vh' }}><LibraryView initialFiltersOpen
       active={id === null}
       onOpen={meetingId => { calls.opened.push(meetingId); if (rename) setId(meetingId); }} onNav={() => {}} onOpenSearch={() => {}}
       liveRecording={new URLSearchParams(location.search).has('live') ? {sessionId: 'synthetic-live',label: 'Synthetic live capture',startedAt: new Date().toISOString()} : null}
-      onStartRecording={() => { throw new Error('Recording is forbidden in this synthetic fixture'); }} onRecordingStopped={() => {}}
+      onStartRecording={() => { throw new Error('Recording is forbidden in this synthetic fixture'); }}
     /></div>
     {id && DetailView && <div style={{ height: '100vh' }}><DetailView id={id} onBack={() => setId(null)} /></div>}
   </>;

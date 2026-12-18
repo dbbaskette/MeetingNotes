@@ -6,7 +6,7 @@
 // so a meeting cataloged later picks both up there. This covers the meeting
 // that already exists.
 import type { MeetingsRepo } from '../storage/meetings-repo.js';
-import { parseAudioHijackFilename } from '../lib/title-from-filename.js';
+import { parseRecordingFilename } from '../lib/title-from-filename.js';
 import type { CalendarEventSnapshot } from './service.js';
 
 export function attachLateCalendarEvent(
@@ -18,7 +18,7 @@ export function attachLateCalendarEvent(
   meetings.setCalendarEvent(meeting.id, info.event);
   // Only replace the automatic title the catalog gave it: a rename by the
   // user (or any other title) in the meantime wins.
-  if (info.title && !meeting.titleExplicit && meeting.title === parseAudioHijackFilename(info.outputPath).autoTitle) {
+  if (info.title && !meeting.titleExplicit && meeting.title === parseRecordingFilename(info.outputPath).autoTitle) {
     meetings.updateTitle(meeting.id, info.title, true);
   }
 }

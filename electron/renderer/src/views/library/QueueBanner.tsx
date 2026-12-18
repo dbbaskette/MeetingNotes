@@ -95,7 +95,7 @@ export function QueueBanner({ status, meetings, onOpen, onChanged, toast }: Queu
           <button type="button" disabled={busy} onClick={() => void togglePause()}
             title={paused ? 'Resume queued meetings' : 'Pause the queue after the current meeting'}
             className={`text-xs !px-1.5 !py-1.5 ${paused ? 'btn-primary' : 'btn-secondary'}`}>
-            {paused ? 'Resume' : 'Pause queue'}
+            {paused ? 'Resume' : currentId ? 'Pause after current' : 'Pause queue'}
           </button>
           {currentId && <CancelProcessingButton key={currentId} meetingId={currentId} title={current?.title}
             cancelling={cancelling} placement="card" />}

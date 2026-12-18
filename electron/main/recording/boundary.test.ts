@@ -127,7 +127,8 @@ describe('meeting boundaries: the next calendar meeting', () => {
     // The old recording was stopped and finalized normally...
     expect(t.procs[0]!.kill).toHaveBeenCalledWith('SIGTERM');
     expect(t.repo.finalize).toHaveBeenCalledWith(t.sessionId);
-    expect(t.onFinalized).toHaveBeenCalledWith(t.sessionId, expect.stringContaining(t.sessionId));
+    // Automatic splits keep the configured policy, without a manual stop choice.
+    expect(t.onFinalized).toHaveBeenCalledWith(t.sessionId, expect.stringContaining(t.sessionId), undefined);
     // ...before a new one started from the same source, mic and group, with no title.
     expect(t.spawn).toHaveBeenCalledTimes(2);
     expect(t.spawn.mock.calls[0]![1].slice(0, 3)).toEqual(['--pid', '77', '--mic']);

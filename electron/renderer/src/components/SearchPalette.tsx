@@ -377,6 +377,7 @@ export function SearchPalette({
                 </p>
               ) : (
                 <SearchFilters
+                  clearLabel={subset ? 'Clear filters' : 'Search everywhere'}
                   facets={facets}
                   onChange={setFacets}
                   query={q}

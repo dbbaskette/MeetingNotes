@@ -10,7 +10,7 @@ import { api } from '../ipc/client';
 import type { RecordingStartInput } from '../App';
 import { GroupPicker } from './GroupPicker';
 import { useGroupsStore } from '../store/groups';
-import { recordingStartFeedback, type RecordingStartFeedback } from '../lib/recording-start-feedback';
+import { allowRecordingMic, MIC_PERMISSION_MESSAGE, recordingStartFeedback, type RecordingStartFeedback } from '../lib/recording-start-feedback';
 import { meetingDetection, titleFromDetected, useDetectedMeeting } from '../lib/meeting-detection';
 
 export type { BrowserDetected, NativeAppDetected, Detected } from '../lib/meeting-detection';
@@ -26,6 +26,7 @@ export function MeetingDetectedBanner({
   // App shows it above the other views, so detection is visible everywhere.
   const detected = useDetectedMeeting();
   const [busy, setBusy] = useState(false);
+  const [mic, setMic] = useState(true);
   const [feedback, setFeedback] = useState<RecordingStartFeedback | null>(null);
   const [saveGroupId, setSaveGroupId] = useState<string | null>(groupId ?? null);
   const groups = useGroupsStore(state => state.groups);
@@ -48,7 +49,11 @@ export function MeetingDetectedBanner({
       // Name the recording after the meeting when the tab title carries one,
       // instead of leaving a timestamped default to rename later (#297).
       const title = titleFromDetected(detected);
-      const input: RecordingStartInput = { targetPid, targetLabel: label, mic: true, groupId: saveGroupId, ...(title ? { title } : {}) };
+      if (mic && !await allowRecordingMic(api.permissions)) {
+        setFeedback({ kind: 'error', message: MIC_PERMISSION_MESSAGE });
+        return;
+      }
+      const input: RecordingStartInput = { targetPid, targetLabel: label, mic, groupId: saveGroupId, ...(title ? { title } : {}) };
       const { sessionId } = await api.recording.start(input) as { sessionId: string };
       onStartRecording({ sessionId, label, startInput: input });
       meetingDetection.clear();
@@ -78,7 +83,7 @@ export function MeetingDetectedBanner({
     : 'Started producing audio just now — record this meeting?';
   const captureHint = detected.source === 'browser-tab'
     ? `Other tabs in ${detected.browserLabel} will also be captured — close or mute them first if you don't want them in the recording.`
-    : `MeetingNotes will record only ${detected.appName}'s audio plus your mic.`;
+    : `MeetingNotes will record ${detected.appName} audio${mic ? ' and your microphone' : ' only'}.`;
 
   return (
     <div role="status" className={`${className} rounded-xl border border-brand-indigo/30 bg-brand-indigo/5 px-4 py-3 flex flex-wrap items-center gap-3`}>
@@ -96,6 +101,11 @@ export function MeetingDetectedBanner({
           </div>
         )}
       </div>
+      <label className="flex items-center gap-1.5 text-xs">
+        <input type="checkbox" checked={mic} disabled={busy}
+          onChange={e => { setMic(e.target.checked); setFeedback(null); }} />
+        Include microphone
+      </label>
       <GroupPicker value={saveGroupId} onSelect={(choice) => setSaveGroupId(choice ?? null)} compact
         triggerLabel={`Save to: ${saveGroupId ? groups.find((group) => group.id === saveGroupId)?.name ?? 'Ungrouped' : 'Ungrouped'}`} />
       <button
@@ -107,6 +117,7 @@ export function MeetingDetectedBanner({
       </button>
       <button
         onClick={dismiss}
+        disabled={busy}
         className="rounded-lg px-3 py-1.5 text-xs font-semibold text-ink-muted hover:text-ink"
       >
         Dismiss

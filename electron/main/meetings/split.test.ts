@@ -284,6 +284,21 @@ describe('recoverInterruptedSplits', () => {
     expect(fs.existsSync(trashDirForMeeting(dir, id))).toBe(false);
   });
 
+  it('retains the parts and journal when an interrupted original cannot safely be returned', async () => {
+    const { id, parts, partIds } = await crashedSplit();
+    const m = meetings.findById(id)!;
+    moveToTrash({ libraryRoot: dir, meetingId: id, audioPath: m.audioPath, slug: m.slug });
+    fs.writeFileSync(original, 'newer recording');
+    expect(recoverInterruptedSplits({ meetings, libraryRoot: dir })).toBe(0);
+    expect(fs.readFileSync(original, 'utf8')).toBe('newer recording');
+    expect(fs.existsSync(splitJournalPath(dir, id))).toBe(true);
+    for (const part of parts) expect(fs.existsSync(part)).toBe(true);
+    for (const partId of partIds) expect(meetings.findById(partId)).not.toBeNull();
+    fs.unlinkSync(original);
+    expect(recoverInterruptedSplits({ meetings, libraryRoot: dir })).toBe(1);
+    expect(fs.readFileSync(original, 'utf8')).toBe('original');
+  });
+
   it('only drops the journal when the split had finished (original in Trash)', async () => {
     const { id, parts, partIds } = await crashedSplit();
     meetings.softDelete(id);

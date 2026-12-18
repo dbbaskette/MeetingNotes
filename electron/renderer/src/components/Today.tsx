@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../ipc/client';
-import { APP_SHELL_CLASS, AppHeader } from './AppHeader';
+import { APP_SHELL_CLASS } from './AppHeader';
 import type { NavTarget } from './AppNav';
 import type { SearchSeed } from './SearchPalette';
 import { GroupBrief } from './GroupBrief';
@@ -348,7 +348,6 @@ export function Today({
   }
   return (
     <div className={APP_SHELL_CLASS}>
-      <AppHeader active="today" onNav={onNav} className="mb-3" />
       <main className="desk today">
         <header className="desk-title">
           <div>

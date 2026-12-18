@@ -125,11 +125,9 @@ native payload absence/presence checks and summary transport with synthetic loop
 global URL handler or touch the installed app's data. Results include screenshots
 and runtime logs; the temporary app/profile are removed after testing.
 
-The packaged view must match the real microphone permission state: populated
-Library on an already-granted host, or the production Permissions needed screen
-on an ungranted clean VM. Both verify real preload paging and no active capture.
-Permission-gate rendering is reported separately from populated-Library rendering;
-the test never grants/fakes TCC or initiates recording to reach Library.
+The packaged smoke check requires a populated Library with real preload paging
+even on a clean Mac without microphone permission. It records the permission
+state and verifies that no capture is active. It never grants access or starts recording.
 
 The processing UX fixture renders the real Library with synthetic queue events.
 It checks one scroll surface in Organized and All meetings at three window sizes

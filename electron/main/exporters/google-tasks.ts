@@ -1,3 +1,5 @@
+import type { TaskDeliveryReport } from '../../shared/export.js';
+import { deliverTasks, TaskRejected } from './task-delivery.js';
 // electron/main/exporters/google-tasks.ts
 //
 // Real Google Tasks exporter. Inserts the user's action items into a
@@ -33,26 +35,14 @@ export class GoogleTasksExporter implements Exporter {
     this.fetchImpl = deps.fetchImpl ?? fetch;
   }
 
-  async export(input: ExportInput): Promise<string> {
-    if (input.items.length === 0) return 'No action items to send.';
+  async export(input: ExportInput): Promise<TaskDeliveryReport> {
+    if (input.items.length === 0) return { outcomes: [] };
     if (this.deps.auth.scopeKnownMissing?.(GOOGLE_TASKS_SCOPE))
       throw new Error('Google Tasks access was not allowed when you signed in. Sign in with Google again in Settings › Integrations and allow Tasks.');
     const token = await this.deps.auth.getAccessToken();
     const listId = await this.resolveListId(token);
 
-    let added = 0;
-    const failures: string[] = [];
-    for (const item of input.items) {
-      try {
-        await this.insertTask(token, listId, input.meetingTitle, item);
-        input.onItemExported?.(item.id);
-        added += 1;
-      } catch (e) {
-        failures.push(`"${item.text.slice(0, 40)}": ${(e as Error).message}`);
-      }
-    }
-    const base = `${added} task${added === 1 ? '' : 's'} added to Google Tasks`;
-    return failures.length ? `${base} — ${failures.length} failed` : base;
+    return deliverTasks(input, (item) => this.insertTask(token, listId, input.meetingTitle, item));
   }
 
   /** Find the "MeetingNotes" task list, creating it if absent. */
@@ -106,6 +96,7 @@ export class GoogleTasksExporter implements Exporter {
 
   private async api(token: string, url: string, init: RequestInit = {}): Promise<{ id?: string; items?: { id: string; title: string }[]; nextPageToken?: string; error?: { message?: string } }> {
     const resp = await this.fetchImpl(url, {
+      signal: AbortSignal.timeout(30_000),
       ...init,
       headers: {
         authorization: `Bearer ${token}`,
@@ -115,7 +106,9 @@ export class GoogleTasksExporter implements Exporter {
     });
     const json = (await resp.json().catch(() => ({}))) as { error?: { message?: string } };
     if (!resp.ok) {
-      throw new Error(`Google Tasks ${resp.status}: ${json.error?.message ?? 'request failed'}`);
+      const message = `Google Tasks ${resp.status}: ${json.error?.message ?? 'request failed'}`;
+      if (resp.status >= 400 && resp.status < 500 && resp.status !== 408) throw new TaskRejected(message);
+      throw new Error(message);
     }
     return json;
   }

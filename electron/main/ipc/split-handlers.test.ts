@@ -52,6 +52,7 @@ describe('meeting handlers while a recording is being split', () => {
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args);
 
   it('refuses start, re-run and start-many for the meeting being split', () => {
+    expect(() => call('meetings:delete', 'busy')).toThrow(/being split/);
     expect(() => call('meetings:start', 'busy')).toThrow(/being split/);
     expect(() => call('meetings:rerun', 'busy', 'transcribing')).toThrow(/being split/);
     expect(call('meetings:start-many-detailed', ['busy'])).toEqual({ startedIds: [], failedIds: ['busy'] });

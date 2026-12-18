@@ -29,7 +29,7 @@ Paths below use the default Library, `~/Documents/MeetingNotes`. If **Settings �
 - [ ] Drop a known-good MP3 into `<library>/recordings/` (or the **Extra watch folder** from Settings → Storage, if one is set).
 - [ ] The Library shows it as a new unprocessed meeting in **Ungrouped** within a few seconds.
 - [ ] Open it and click **Process recording**. Transcription and voice analysis report progress separately, then the stages advance: merging → identifying. If any voice shows **Needs review** (unknown, similarity below 0.80, or fewer than two diarization segments), processing pauses and the Library row shows `NAME VOICES`.
-- [ ] While paused, name a few voices and click **Continue**, or tick **Skip speaker ID step**; the pipeline continues to summarizing → extracting → done.
+- [ ] While paused, name a few voices and click **Continue**, or tick **Continue without reviewing speaker names**; the pipeline continues to summarizing → extracting → done.
 - [ ] A meeting where every voice is named, at 0.80 similarity or above, with two or more diarization segments, continues automatically without a naming prompt. Confirm the notes use the roster names. A recording with no detected voices also continues without an empty naming prompt. An unnamed voice with under 10 seconds of speech is listed under **brief voices** and does not pause the meeting.
 - [ ] The **Transcript** tab renders. The **Notes** tab renders styled Markdown (headings, bullets, not raw text). The **Actions** tab lists the action items.
 - [ ] Export to Markdown: the save dialog appears and the saved file is well formatted.
@@ -37,7 +37,7 @@ Paths below use the default Library, `~/Documents/MeetingNotes`. If **Settings �
 ### Cancel a run
 
 - [ ] Queue two meetings. Open the current meeting from the purple card with a click or Enter. At the narrowest list width, confirm the stage, title and controls have separate space. Pause the queue and check the current meeting continues. Resume, expand the queued count and dismiss **Clear queue…**.
-- [ ] Try **Cancel processing…** on the meeting page and **Cancel run…** from both the bottom status bar and Library card. Confirm each dialog names the meeting, starts on **Keep processing** and dismisses on Escape. If the queue advances, the old confirmation must close.
+- [ ] Try **Stop processing…** on the meeting page and **Stop processing…** from both the bottom status bar and Library card. Confirm each dialog names the meeting, starts on **Keep processing** and dismisses on Escape. If the queue advances, the old confirmation must close.
 - [ ] Confirm **Stop processing**. Check the recording is still playable, can be retried and other queued meetings continue.
 
 ### Notes before names
@@ -61,20 +61,20 @@ Paths below use the default Library, `~/Documents/MeetingNotes`. If **Settings �
 ### First-launch permissions
 
 - [ ] On a fresh user account (or after `tccutil reset Microphone com.dbbaskette.meetingnotes` and a similar reset of "Screen & System Audio Recording" for the bundle ID), launch the `.app`.
-- [ ] After the three-step setup (Permissions, Speech, Summary model; each can be skipped), **Permissions needed** appears with two rows, Microphone and System audio, if either is still missing.
+- [ ] Choose Browse Library with microphone access denied. Search, read and export. Open Record and check the permission guidance with the microphone enabled.
 - [ ] **Grant** requests microphone access. **Open System Settings** goes to Privacy & Security, where "Screen & System Audio Recording" is.
 - [ ] Toggle MeetingNotes on in each pane.
-- [ ] The dialog closes within a few seconds (it rechecks every 2 seconds).
+- [ ] The setup screen updates the permission indicators within a few seconds. Continue to the disposable test or choose Browse Library.
 
 ### Recording
 
 - [ ] Click ⏺ Record. The source picker opens within about a second showing apps that are currently making sound.
 - [ ] Meeting apps (Zoom, Teams, FaceTime, etc.) appear first with a `MEETING` badge.
-- [ ] Browsers and other apps appear after, then **All system audio (catch-all)** at the bottom.
-- [ ] Pick an app (for example Music or QuickTime playing audio).
-- [ ] The live recording row appears at the top of the Library: "Recording: <app name>", an elapsed timer, a level meter that responds to audio, and Mic / App / File indicators.
+- [ ] Browsers and other apps appear after, then **All system audio** at the bottom.
+- [ ] Select a source. Check the microphone and group. Confirm that capture starts only after Start recording.
+- [ ] Open the recording controls in the title bar. Check levels, enter Focus, open Review and return to the Library. Stop remains reachable throughout.
 - [ ] Talk into the mic for about 10 seconds.
-- [ ] Click **Stop**, then **Confirm stop**. The row disappears. The file is at `<library>/recordings/recording-YYYYMMDD-HHMMSS-<sessionId>.m4a` (UTC timestamp), with `.voice` and `.system` stems beside it.
+- [ ] Click **Stop**, then **Save without processing**. The title bar clears. The file is at `<library>/recordings/recording-YYYYMMDD-HHMMSS-<sessionId>.m4a` (UTC timestamp), with `.voice` and `.system` stems beside it.
 - [ ] Within about a second, the new recording appears in the Library as an unprocessed meeting.
 - [ ] Open the file in QuickTime or `afplay`: both your voice and the app's audio are audible, mixed mono.
 - [ ] ⌘R opens the source picker from the Actions, Weekly and Settings views, not only from the Library.
@@ -152,6 +152,6 @@ Needs calendar access granted (above). Create two back-to-back events, A and B, 
 
 ## Known limitations to NOT mark as bugs
 
-- "All system audio (catch-all)" may not work standalone — relies on the same per-PID enumeration as per-app capture.
+- "All system audio" may not work standalone — relies on the same per-PID enumeration as per-app capture.
 - Recordings are always 128 kbps AAC. There is no recording-quality setting.
 - Helper standalone (run from a Terminal outside MeetingNotes.app) cannot capture system audio because TCC requires the parent .app's signed identity. The helper only works when spawned by the packaged MeetingNotes.app.

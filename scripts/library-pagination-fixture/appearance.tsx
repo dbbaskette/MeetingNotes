@@ -8,6 +8,8 @@ import '../../electron/renderer/src/index.css';
 
 // Only in-memory bridge data; never the app main, file audio or real services.
 window.api = createPreviewApi();
+window.api.permissions.micStatus = async () => 'denied';
+window.api.export.taskDeliveryHistory = async () => [];
 const setMediaAttribute = HTMLMediaElement.prototype.setAttribute;
 HTMLMediaElement.prototype.setAttribute = function (name, value) {
   if (name === 'src' && value.startsWith('file://')) return;
@@ -217,8 +219,8 @@ function Fixture(): React.JSX.Element {
   (window as any).showView = setView;
   if (view === 'workspace') return <App />;
   return <ToastHost><div className="window-drag-strip" /><div className="h-full flex flex-col">
-    {view === 'library' ? <LibraryView onOpen={() => setView('detail')} onNav={setView}
-      onOpenSearch={() => {}} liveRecording={null} onStartRecording={() => {}} onRecordingStopped={() => {}} />
+    {view === 'library' ? <LibraryView initialFiltersOpen onOpen={() => setView('detail')} onNav={setView}
+      onOpenSearch={() => {}} liveRecording={null} onStartRecording={() => {}} />
       : view === 'weekly' ? <WeeklyView onNav={setView} onOpenMeeting={() => setView('detail')} />
       : view === 'actions' ? <ActionsView onNav={setView} onOpen={() => setView('detail')} />
       : view === 'settings' ? <SettingsView onNav={setView} />

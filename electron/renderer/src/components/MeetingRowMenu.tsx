@@ -1,3 +1,4 @@
+import { deleteMeeting, selectionConfirmation } from '../lib/selection';
 import { hasMeetingDraft } from '../lib/unsaved-guard';
 // A compact "…" actions menu for a row in Inbox or Library. Offers:
 //   Rename — inline modal with a text input
@@ -280,15 +281,16 @@ function DeleteDialog({
   const [err, setErr] = useState<string | null>(null);
   const toast = useToast();
   const pipeline = usePipelineSnapshot();
-  const running = pipeline.currentId === meeting.id;
-  const queued = pipeline.queueIds.includes(meeting.id);
+  const preview = selectionConfirmation([meeting.id]).preview(pipeline);
 
   async function confirm(): Promise<void> {
     setBusy(true); setErr(null);
     try {
       if (hasMeetingDraft(meeting.id)) throw new Error('Save or discard your edits before deleting this meeting.');
-      if (running) await api.pipeline.cancel(meeting.id);
-      await api.meetings.delete(meeting.id);
+      const deleted = await deleteMeeting(meeting.id, api.meetings.delete, {
+        runningId: preview.runningId, cancel: api.pipeline.cancel,
+      });
+      if (!deleted) throw new Error('This meeting is no longer in the library. Check Recently deleted.');
       // Offer a quick undo toast (10s) for the "oops, wrong row" case.
       // After the toast is gone, the meeting stays restorable from the
       // Library's "Recently deleted" section for the full 30-day trash
@@ -301,10 +303,10 @@ function DeleteDialog({
             try {
               const restored = await api.meetings.undoDelete(meeting.id);
               if (!restored) {
-                toast.show({ message: 'Too late — this meeting has already been purged.', variant: 'error' });
+                toast.show({ message: 'This meeting is no longer in Recently deleted.', variant: 'error' });
               }
             } catch (e) {
-              toast.show({ message: `Undo failed: ${(e as Error).message}`, variant: 'error' });
+              toast.show({ message: (e as Error).message, variant: 'error' });
             } finally {
               onRestored();
             }
@@ -325,15 +327,12 @@ function DeleteDialog({
       <div className="text-sm text-ink-muted mb-4">
         <span className="font-mono text-ink">{meeting.title}</span>
         <br />
-        {running && <p className="my-2">Processing will stop before this meeting moves to Recently deleted.</p>}
-        {queued && <p className="my-2">This meeting will be removed from the processing queue.</p>}
-        Moves the audio file, transcript, summary, and any exports into
-        <strong> Recently deleted</strong>, where you can restore it for
-        30 days. After that the files are permanently removed.
+        {preview.message}
       </div>
-      {err && <div className="text-xs text-danger mb-2">{err}</div>}
+      {err && <div role="alert" className="text-xs text-danger mb-2">{err}</div>}
       <div className="flex justify-end gap-2">
         <button
+          data-dialog-initial-focus
           onClick={onClose}
           disabled={busy}
           className="px-3 py-1.5 text-sm text-ink-muted hover:text-ink rounded-lg"
@@ -345,7 +344,7 @@ function DeleteDialog({
           disabled={busy}
           className="px-3 py-1.5 text-sm font-semibold text-white rounded-lg bg-danger-solid hover:brightness-90 disabled:opacity-50"
         >
-          {busy ? 'Deleting…' : running ? 'Stop and delete' : 'Delete'}
+          {busy ? 'Deleting…' : preview.confirmLabel}
         </button>
       </div>
     </ModalShell>

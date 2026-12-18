@@ -38,13 +38,15 @@ export function useWorkspacePanes(detailId: string | undefined) {
     }, 180);
     return () => clearTimeout(timer);
   }, [widths]);
-  const sidebarMax = Math.min(320, windowWidth - 840);
+  const compact = windowWidth < 1080;
+  const sidebarMax = Math.max(168, Math.min(320, windowWidth - (compact ? 528 : 840)));
   const sidebar = clamp(widths.sidebar ?? Math.min(234, windowWidth * 0.158), 168, sidebarMax);
-  const listMax = Math.min(600, windowWidth - sidebar - 528);
+  const listMax = Math.max(312, Math.min(600, windowWidth - sidebar - 528));
   const list = clamp(widths.list ?? Math.min(380, windowWidth * 0.255), 312, listMax);
   const style = { '--sidebar-size': sidebar + 'px', '--list-size': list + 'px' } as CSSProperties;
   const resize = (pane: Pane, size?: number) => setWidths((old) => ({ ...old, [pane]: size }));
   return {
+    compact,
     focused: !!detailId && focused,
     toggle: () => setFocused((value) => !value),
     style,

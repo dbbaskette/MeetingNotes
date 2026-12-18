@@ -38,7 +38,7 @@ window.api = { pipeline: {
   onStatusChange: () => () => {},
 }, meetings: {
   rename: async (id: string, title: string) => { mutations.push({ rename: id, title }); const row = data.find((row) => row.id === id)!; row.title = title; },
-  delete: async (id: string) => { mutations.push({ delete: id }); if (holdDelete) await new Promise<void>(resolve => { finishDelete = resolve; }); },
+  delete: async (id: string) => { mutations.push({ delete: id }); if (holdDelete) await new Promise<void>(resolve => { finishDelete = resolve; }); return true; },
   undoDelete: async () => true,
 } } as any;
 const { LibraryRow } = await import('../../electron/renderer/src/components/LibraryRow');

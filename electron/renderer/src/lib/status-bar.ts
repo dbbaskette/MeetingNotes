@@ -54,12 +54,12 @@ export interface StatusBarModel {
   queued: number;
 }
 
-/** Bar-friendly gerund per collapsed user step. "name voices" is deliberately
+/** Bar-friendly gerund per collapsed user step. "review names" is deliberately
  *  absent — a meeting parked at the gate isn't the pipeline's current, and
  *  anything unmapped reads as the neutral "Processing". */
 const STEP_LABEL: Partial<Record<(typeof USER_STEPS)[number], string>> = {
   transcribe: 'Transcribing',
-  'speaker ID': 'Identifying speakers',
+  'match voices': 'Identifying speakers',
   summarize: 'Summarizing',
   extract: 'Extracting',
 };

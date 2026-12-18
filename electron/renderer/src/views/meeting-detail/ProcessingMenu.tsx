@@ -64,7 +64,9 @@ export function ProcessingMenu({
   }
   async function rerunFrom(stage: string): Promise<void> {
     setRerunStage(null); setOpen(false); setBusy(true); setOperationError(null);
-    try { await api.meetings.rerun(meeting.id, stage); await onReload(); }
+    try {
+      if (hasMeetingDraft(meeting.id)) throw new Error('Save or discard your edits first.');
+      await api.meetings.rerun(meeting.id, stage); await onReload(); }
     catch (error) { setOperationError((error as Error).message); }
     finally { setBusy(false); }
   }

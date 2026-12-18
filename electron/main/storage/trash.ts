@@ -1,25 +1,17 @@
-// electron/main/storage/trash.ts
-//
-// Soft-delete limbo for meetings (UX rec #2). When the user clicks
-// Delete, we don't immediately `rm -rf` the audio and meeting folder —
-// we move them to a per-meeting directory under `<libraryRoot>/.trash/`
-// and mark the row `deleted_at` in SQLite. The toast in the renderer
-// gives the user an Undo window; clicking Undo moves the files back and
-// clears `deleted_at`. A periodic purge job in the main process
-// hard-deletes any entry whose `deleted_at` is older than the undo
-// window.
-//
-// Layout:
-//   <libraryRoot>/.trash/<meetingId>/
-//     manifest.json                — original paths so restore can undo
-//     <original audio filename>    — mixed m4a
-//     <original audio>.voice.m4a   — voice stem (if present)
-//     <original audio>.system.m4a  — system stem (if present)
-//     meeting-folder/              — the whole slug dir (transcripts etc.)
-
 import fs from 'node:fs';
 import path from 'node:path';
+import { deriveStemPaths } from '../lib/stem-paths.js';
 import { meetingFolderPath } from './meeting-folder.js';
+import type { MeetingsRepo } from './meetings-repo.js';
+
+type Part = 'audio' | 'voice' | 'system' | 'folder';
+interface TrashRequest {
+  libraryRoot: string;
+  meetingId: string;
+  audioPath: string;
+  slug: string;
+  splitInto?: string[];
+}
 
 export interface TrashManifest {
   meetingId: string;
@@ -27,138 +19,223 @@ export interface TrashManifest {
   originalStems: { voice?: string; system?: string };
   originalMeetingFolder: string;
   trashedAt: string;
-  /** Set when the meeting was trashed by "Split recording…": the two
-   *  meetings made from it, which stay in the Library after a restore. */
   splitInto?: string[];
+  /** Older releases wrote the manifest after moving files and omitted this list. */
+  parts?: Part[];
+  restoring?: boolean;
 }
 
-/** How long a soft-deleted meeting stays recoverable, in milliseconds.
- *  Was 90 s when the only restore affordance was the undo toast; now that
- *  the Library has a "Recently deleted" section with a Restore button,
- *  trash behaves like a real trash can — 30 days, matching what users
- *  expect from macOS/Gmail-style soft delete. Main process enforces via
- *  purgeExpired on startup + a periodic timer, and the trash:list IPC
- *  purges expired entries before answering so the UI never offers a
- *  restore that can't succeed. */
 export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** Path to the per-meeting trash directory. */
 export function trashDirForMeeting(libraryRoot: string, meetingId: string): string {
+  if (!meetingId || path.basename(meetingId) !== meetingId || meetingId === '.' || meetingId === '..') {
+    throw new Error('Invalid meeting ID.');
+  }
   return path.join(libraryRoot, '.trash', meetingId);
 }
 
-/** Move a meeting's files into the trash dir and write a manifest so
- *  restore() can undo without needing the DB row intact. Best-effort per
- *  file: if a stem is missing, it's not in the manifest and the restore
- *  is still correct. */
-export function moveToTrash(params: {
-  libraryRoot: string;
-  meetingId: string;
-  audioPath: string;
-  slug: string;
-  splitInto?: string[];
-}): TrashManifest {
-  const { libraryRoot, meetingId, audioPath, slug } = params;
-  const trashDir = trashDirForMeeting(libraryRoot, meetingId);
-  fs.mkdirSync(trashDir, { recursive: true });
+function stat(file: string) {
+  // A dangling symlink also occupies a restore destination.
+  return fs.lstatSync(file, { throwIfNoEntry: false });
+}
 
-  const ext = path.extname(audioPath);
-  const base = ext ? audioPath.slice(0, -ext.length) : audioPath;
-  const voicePath = `${base}.voice${ext}`;
-  const systemPath = `${base}.system${ext}`;
-
-  const manifest: TrashManifest = {
-    meetingId,
-    originalAudioPath: audioPath,
-    originalStems: {},
-    originalMeetingFolder: meetingFolderPath(libraryRoot, slug),
-    trashedAt: new Date().toISOString(),
-    ...(params.splitInto ? { splitInto: params.splitInto } : {}),
+function paths(dir: string, manifest: TrashManifest) {
+  const originals = {
+    audio: manifest.originalAudioPath,
+    ...deriveStemPaths(manifest.originalAudioPath),
+    folder: manifest.originalMeetingFolder,
   };
+  return (Object.keys(originals) as Part[]).map(part => ({
+    part, original: originals[part],
+    trashed: path.join(dir, part === 'folder' ? 'meeting-folder' : path.basename(originals[part])),
+  }));
+}
 
-  const moveIfExists = (from: string, toName: string): string | undefined => {
-    if (!fs.existsSync(from)) return undefined;
-    const to = path.join(trashDir, toName);
-    try { fs.renameSync(from, to); return from; }
-    catch {
-      // Cross-device link error — fall back to copy + unlink.
-      try { fs.copyFileSync(from, to); fs.unlinkSync(from); return from; }
-      catch { return undefined; }
-    }
-  };
+function requireFree(file: string): void {
+  if (stat(file)) throw new Error(`“${file}” already exists. Move or rename it and try again.`);
+}
 
-  moveIfExists(audioPath, path.basename(audioPath));
-  const voiceMoved = moveIfExists(voicePath, path.basename(voicePath));
-  if (voiceMoved) manifest.originalStems.voice = voiceMoved;
-  const systemMoved = moveIfExists(systemPath, path.basename(systemPath));
-  if (systemMoved) manifest.originalStems.system = systemMoved;
-
-  // Meeting folder: same rename trick.
-  const meetingFolder = meetingFolderPath(libraryRoot, slug);
-  if (fs.existsSync(meetingFolder)) {
-    const trashedFolder = path.join(trashDir, 'meeting-folder');
-    try { fs.renameSync(meetingFolder, trashedFolder); }
-    catch {
-      // Unlikely but possible with symlink-riddled slugs — walk it.
-      fs.cpSync(meetingFolder, trashedFolder, { recursive: true });
-      fs.rmSync(meetingFolder, { recursive: true, force: true });
-    }
+function move(from: string, to: string): void {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  requireFree(to);
+  if (fs.lstatSync(from).isDirectory()) {
+    // Both folders are under the library. Never merge two directory trees.
+    fs.renameSync(from, to);
+    return;
   }
+  // link + unlink, unlike rename, cannot replace a file created after preflight.
+  try { fs.linkSync(from, to); }
+  catch (error) {
+    if (!['EXDEV', 'ENOTSUP', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+    if (fs.lstatSync(from).isSymbolicLink()) throw error;
+    fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+  }
+  try { fs.unlinkSync(from); }
+  catch (error) { fs.unlinkSync(to); throw error; }
+}
 
-  fs.writeFileSync(path.join(trashDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+function writeManifest(dir: string, manifest: TrashManifest): void {
+  const temp = path.join(dir, 'manifest.tmp');
+  try {
+    fs.writeFileSync(temp, JSON.stringify(manifest), { flag: 'wx', flush: true });
+    fs.renameSync(temp, path.join(dir, 'manifest.json'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') fs.rmSync(temp, { force: true });
+    throw error;
+  }
+}
+
+export function readTrashManifest(libraryRoot: string, meetingId: string): TrashManifest | null {
+  const file = path.join(trashDirForMeeting(libraryRoot, meetingId), 'manifest.json');
+  if (!stat(file)) return null;
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as TrashManifest;
+}
+
+function finish(dir: string): void {
+  // Only remove the journal and an empty directory. Unexpected files stay put.
+  try {
+    fs.unlinkSync(path.join(dir, 'manifest.json'));
+    fs.rmdirSync(dir);
+  } catch { /* the database has already committed */ }
+}
+
+type Transfer = { original: string; trashed: string };
+
+/** Keep the journal when a rollback itself fails. Startup can reconcile the
+ *  remaining paths against SQLite without guessing which operation committed. */
+function transfer(files: Transfer[], restoring: boolean, commit: () => void, rolledBack: () => void): void {
+  const moved: Transfer[] = [];
+  const send = (file: Transfer, back: boolean) => back
+    ? move(file.trashed, file.original) : move(file.original, file.trashed);
+  try {
+    for (const file of files) {
+      send(file, restoring);
+      moved.push(file);
+    }
+    commit();
+  } catch (error) {
+    try {
+      for (const file of moved.reverse()) send(file, !restoring);
+      rolledBack();
+    } catch (rollbackError) {
+      throw new Error(`Could not finish recovering the meeting. Restart MeetingNotes to retry. ${String(error)}`, { cause: rollbackError });
+    }
+    throw error;
+  }
+}
+
+/** Persist the complete plan before the first move. SQLite commits last. */
+export function moveToTrash(params: TrashRequest, meetings?: Pick<MeetingsRepo, 'softDelete'>): TrashManifest {
+  const { libraryRoot, meetingId, audioPath, slug, splitInto } = params;
+  const dir = trashDirForMeeting(libraryRoot, meetingId);
+  const manifest: TrashManifest = {
+    meetingId, originalAudioPath: audioPath, originalStems: {},
+    originalMeetingFolder: meetingFolderPath(libraryRoot, slug),
+    trashedAt: new Date().toISOString(), ...(splitInto ? { splitInto } : {}),
+  };
+  const files = paths(dir, manifest).filter(file => stat(file.original));
+  manifest.parts = files.map(file => file.part);
+  for (const file of files) {
+    if (file.part === 'voice' || file.part === 'system') manifest.originalStems[file.part] = file.original;
+  }
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  if (stat(dir)) throw new Error('This meeting has an unfinished deletion. Restart MeetingNotes to retry recovery.');
+  fs.mkdirSync(dir);
+  try { writeManifest(dir, manifest); }
+  catch (error) {
+    fs.rmdirSync(dir);
+    throw error;
+  }
+  transfer(files, false, () => meetings?.softDelete(meetingId), () => finish(dir));
   return manifest;
 }
 
-/** The manifest of a trashed meeting, or null when there is none. */
-export function readTrashManifest(libraryRoot: string, meetingId: string): TrashManifest | null {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(trashDirForMeeting(libraryRoot, meetingId), 'manifest.json'), 'utf8')) as TrashManifest;
-  } catch { return null; }
+export function trashMeeting(params: TrashRequest, meetings: Pick<MeetingsRepo, 'softDelete'>): TrashManifest {
+  return moveToTrash(params, meetings);
 }
 
-/** Move a meeting's files out of the trash, back to their original
- *  locations. Returns true on success, false if the trash dir / manifest
- *  is missing (the purge already ran or the user nuked it manually). */
-export function restoreFromTrash(libraryRoot: string, meetingId: string): boolean {
-  const trashDir = trashDirForMeeting(libraryRoot, meetingId);
-  const manifestPath = path.join(trashDir, 'manifest.json');
-  if (!fs.existsSync(manifestPath)) return false;
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as TrashManifest;
+type RestoreRepo = Pick<MeetingsRepo, 'findById' | 'restore'>;
 
-  const moveBack = (toPath: string, fromName: string): void => {
-    const from = path.join(trashDir, fromName);
-    if (!fs.existsSync(from)) return;
-    fs.mkdirSync(path.dirname(toPath), { recursive: true });
-    try { fs.renameSync(from, toPath); }
-    catch {
-      fs.copyFileSync(from, toPath);
-      fs.unlinkSync(from);
-    }
-  };
-
-  moveBack(manifest.originalAudioPath, path.basename(manifest.originalAudioPath));
-  if (manifest.originalStems.voice)
-    moveBack(manifest.originalStems.voice, path.basename(manifest.originalStems.voice));
-  if (manifest.originalStems.system)
-    moveBack(manifest.originalStems.system, path.basename(manifest.originalStems.system));
-
-  const trashedFolder = path.join(trashDir, 'meeting-folder');
-  if (fs.existsSync(trashedFolder)) {
-    try { fs.renameSync(trashedFolder, manifest.originalMeetingFolder); }
-    catch {
-      fs.cpSync(trashedFolder, manifest.originalMeetingFolder, { recursive: true });
-      fs.rmSync(trashedFolder, { recursive: true, force: true });
-    }
+/** For an interrupted delete the row is still live. For an interrupted
+ *  restore the durable restoring flag instructs us to finish the restore. */
+export function restoreFromTrash(libraryRoot: string, meetingId: string, meetings?: RestoreRepo): boolean {
+  const dir = trashDirForMeeting(libraryRoot, meetingId);
+  const manifest = readTrashManifest(libraryRoot, meetingId);
+  if (!manifest) return false;
+  const row = meetings?.findById(meetingId);
+  if (manifest.meetingId !== meetingId || (meetings && (!row || row.audioPath !== manifest.originalAudioPath
+    || meetingFolderPath(libraryRoot, row.slug) !== manifest.originalMeetingFolder))) {
+    throw new Error('The saved paths do not match this meeting. Its files were left in Recently deleted.');
   }
-
-  try { fs.rmSync(trashDir, { recursive: true, force: true }); } catch { /* best-effort */ }
+  const resuming = !!manifest.restoring || !!(row && !row.deletedAt);
+  const entries = paths(dir, manifest);
+  const files = entries.filter(file => manifest.parts?.includes(file.part) ?? !!stat(file.trashed));
+  if (manifest.parts && files.length !== manifest.parts.length) throw new Error('The saved list of meeting files is invalid.');
+  // A missing recording at deletion time must never silently adopt a new recording at the same path.
+  if (!resuming && manifest.parts) {
+    for (const file of entries) if (!manifest.parts.includes(file.part)) requireFree(file.original);
+  }
+  const remaining: Transfer[] = [];
+  // Check every destination before moving anything, including the last folder.
+  for (const file of files) {
+    const source = stat(file.trashed);
+    const destination = stat(file.original);
+    if (resuming && destination) {
+      if (!source) continue;
+      if (source.dev === destination.dev && source.ino === destination.ino) {
+        // The process stopped between link and unlink.
+        fs.unlinkSync(file.trashed);
+        continue;
+      }
+    }
+    requireFree(file.original);
+    if (!source) throw new Error(`“${file.trashed}” is missing. Check Recently deleted and try again.`);
+    remaining.push(file);
+  }
+  if (!resuming) writeManifest(dir, { ...manifest, parts: files.map(file => file.part), restoring: true });
+  transfer(remaining, true, () => {
+    if (row?.deletedAt) meetings?.restore(meetingId);
+  }, () => {
+    if (!resuming) writeManifest(dir, manifest);
+  });
+  finish(dir);
   return true;
 }
 
-/** Hard-delete a trashed meeting's files. Called by the purge job after
- *  the undo window expires. Safe to call even if the trash dir is
- *  already gone. */
-export function purgeTrashDir(libraryRoot: string, meetingId: string): void {
-  const trashDir = trashDirForMeeting(libraryRoot, meetingId);
-  try { fs.rmSync(trashDir, { recursive: true, force: true }); } catch { /* best-effort */ }
+export function recoverInterruptedTrash(libraryRoot: string, meetings: RestoreRepo,
+  logger: { warn(message: string, data: Record<string, unknown>): void }): void {
+  const root = path.join(libraryRoot, '.trash');
+  if (!stat(root)) return;
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const id = entry.name;
+    try {
+      const row = meetings.findById(id);
+      if (!row) continue;
+      const dir = trashDirForMeeting(libraryRoot, id);
+      const manifest = readTrashManifest(libraryRoot, id);
+      // A crash during journal replacement leaves the previous complete plan
+      // authoritative. No data moves until manifest.json is published.
+      if (manifest || (!row.deletedAt && fs.readdirSync(dir).every(name => name === 'manifest.tmp'))) {
+        fs.rmSync(path.join(dir, 'manifest.tmp'), { force: true });
+        if (!manifest) fs.rmdirSync(dir);
+      }
+      if (!manifest?.parts || (row.deletedAt && !manifest.restoring)) continue;
+      restoreFromTrash(libraryRoot, id, meetings);
+    } catch (error) {
+      logger.warn('trash:recovery-failed', { meetingId: id, error: String(error) });
+    }
+  }
+}
+
+/** Leave incomplete restores and failed purges recoverable. */
+export function purgeTrashDir(libraryRoot: string, meetingId: string): boolean {
+  try {
+    const dir = trashDirForMeeting(libraryRoot, meetingId);
+    const manifest = readTrashManifest(libraryRoot, meetingId);
+    if (manifest?.restoring || (manifest && manifest.meetingId !== meetingId)) return false;
+    if (!manifest && stat(dir) && fs.readdirSync(dir).length > 0) return false;
+    fs.rmSync(dir, { recursive: true, force: true });
+    return true;
+  } catch { return false; }
 }

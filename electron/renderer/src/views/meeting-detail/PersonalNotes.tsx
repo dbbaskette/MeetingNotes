@@ -70,7 +70,7 @@ export function PersonalNotes({
       }}
     >
       <label htmlFor="personal-notes" className="text-sm font-semibold text-ink">
-        My notes
+        Private notes
       </label>
       <p className="mn-help">
         Private to this library. Only text you explicitly turn into a task joins the shared action list.

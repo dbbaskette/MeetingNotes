@@ -1,3 +1,4 @@
+import type { PipelineStatusSnapshot } from '../../lib/status-bar';
 import { hasMeetingDraft } from '../../lib/unsaved-guard';
 import { libraryChanged } from '../../lib/library-changes';
 // electron/renderer/src/views/library/useLibrarySelection.ts
@@ -122,10 +123,10 @@ export function useBulkSelectionActions({
 
   function requestDeleteSelected(): void {
     const state = librarySelection.getState();
-    if (!state.busy && state.selected.size > 0) setConfirmation(selectionConfirmation('delete', [...state.selected]));
+    if (!state.busy && state.selected.size > 0) setConfirmation(selectionConfirmation([...state.selected]));
   }
 
-  async function applyConfirmation(): Promise<void> {
+  async function applyConfirmation(pipeline: PipelineStatusSnapshot): Promise<void> {
     if (!confirmation || !librarySelection.getState().beginOperation()) return;
     const { ids } = confirmation;
     setConfirmation(null);
@@ -134,22 +135,33 @@ export function useBulkSelectionActions({
         toast.show({ message: 'Save or discard your edits before deleting the open meeting.', variant: 'error' });
         return;
       }
-      const result = await runBulkDelete(ids, api.meetings.delete);
+      const result = await runBulkDelete(ids, api.meetings.delete, {
+        runningId: confirmation.preview(pipeline).runningId, cancel: api.pipeline.cancel,
+      });
       libraryChanged({ ids: result.succeededIds, deleted: true });
       librarySelection.getState().removeSucceeded(result.succeededIds);
       const n = result.succeededIds.length;
       const failed = result.failedIds.length;
-      const message = `${n} meeting${n === 1 ? '' : 's'} moved to Recently deleted`;
+      const message = [
+        n > 0 && `${n} meeting${n === 1 ? '' : 's'} moved to Recently deleted.`,
+        failed > 0 && `${failed} still selected for retry.`,
+        result.firstError,
+      ].filter(Boolean).join(' ');
       toast.show({
-        message: message + (failed > 0 ? ` ${failed} not deleted; still selected for retry.` : ''),
+        message,
         variant: failed > 0 ? 'error' : 'default',
         durationMs: 10_000,
         action: n > 0 ? {
           label: 'Undo',
           onClick: async () => {
             // Only successful deletions are undoable — never touch failed IDs.
-            const restored = (await Promise.all(result.succeededIds.map((id) => api.meetings.undoDelete(id).catch(() => false)))).filter(Boolean).length;
-            if (restored < n) toast.show({ message: `Restored ${restored} of ${n} — the rest were already purged.`, variant: 'error' });
+            const results = await Promise.allSettled(result.succeededIds.map(id => api.meetings.undoDelete(id)));
+            const restored = results.filter(r => r.status === 'fulfilled' && r.value).length;
+            if (restored < n) {
+              const failure = results.find(r => r.status === 'rejected');
+              const reason = failure?.status === 'rejected' ? String(failure.reason) : 'Some meetings are no longer in Recently deleted.';
+              toast.show({ message: `Restored ${restored} of ${n}. ${reason}`, variant: 'error', durationMs: 10_000 });
+            }
             void invalidate();
             void refreshTrash();
           },

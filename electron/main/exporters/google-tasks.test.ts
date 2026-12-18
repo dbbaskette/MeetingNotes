@@ -75,7 +75,7 @@ describe('GoogleTasksExporter', () => {
     const out = await new GoogleTasksExporter({ auth, fetchImpl }).export(
       input({ onItemExported: (id) => exported.push(id) }),
     );
-    expect(out).toBe('2 tasks added to Google Tasks');
+    expect(out.outcomes).toEqual([{ id: 'a', status: 'sent' }, { id: 'b', status: 'sent' }]);
     expect(exported).toEqual(['a', 'b']);
   });
 
@@ -93,7 +93,7 @@ describe('GoogleTasksExporter', () => {
     }) as unknown as typeof fetch;
     const out = await new GoogleTasksExporter({ auth, fetchImpl }).export(input());
     expect(created).toBe(true);
-    expect(out).toBe('2 tasks added to Google Tasks');
+    expect(out.outcomes).toEqual([{ id: 'a', status: 'sent' }, { id: 'b', status: 'sent' }]);
   });
 
   it('formats a YYYY-MM-DD due date as RFC3339', async () => {
@@ -119,11 +119,25 @@ describe('GoogleTasksExporter', () => {
       const u = String(url);
       if (/users\/@me\/lists$/.test(u)) return { ok: true, status: 200, json: async () => ({ items: [{ id: 'L1', title: 'MeetingNotes' }] }) };
       n += 1;
-      if (n === 2) return { ok: false, status: 500, json: async () => ({ error: { message: 'boom' } }) };
+      if (n === 2) return { ok: false, status: 400, json: async () => ({ error: { message: 'boom' } }) };
       return { ok: true, status: 200, json: async () => ({ id: 't' }) };
     }) as unknown as typeof fetch;
     const out = await new GoogleTasksExporter({ auth, fetchImpl }).export(input());
-    expect(out).toMatch(/1 task added to Google Tasks — 1 failed/);
+    expect(out.outcomes).toEqual([
+      { id: 'a', status: 'sent' },
+      { id: 'b', status: 'failed', message: 'Google Tasks 400: boom' },
+    ]);
+  });
+
+  it('keeps ambiguous responses out of the retry selection', async () => {
+    const fetchImpl = route([
+      { match: /lists$/, status: 200, body: { items: [{ id: 'L1', title: 'MeetingNotes' }] } },
+      { match: /tasks$/, status: 503, body: {} },
+    ]);
+    const mark = vi.fn();
+    const result = await new GoogleTasksExporter({ auth, fetchImpl }).export(input({ onItemExported: mark }));
+    expect(result.outcomes.map((item) => item.status)).toEqual(['uncertain', 'uncertain']);
+    expect(mark).not.toHaveBeenCalled();
   });
 
   it('surfaces an auth error from getAccessToken', async () => {

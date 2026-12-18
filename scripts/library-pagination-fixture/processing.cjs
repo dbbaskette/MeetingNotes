@@ -64,7 +64,7 @@ app.whenReady().then(async () => {
     }
   }
   // Routine feedback auto-clears, never sets inert or captures keyboard focus.
-  await run(`${button('Pause queue')}.click()`); await settle();
+  await run(`${button('Pause after current')}.click()`); await settle();
   assert.ok(await run('document.body.innerText.includes("Queue paused")'));
   assert.equal(await run('document.querySelector("#root").inert'), false);
   assert.equal(await run('!!document.querySelector("[aria-modal=true]")'), false);
@@ -141,7 +141,7 @@ app.whenReady().then(async () => {
       const buttons = [queued,pause,cancel].map(b=>b.getBoundingClientRect());
       return card.scrollWidth <= card.clientWidth + 1 && open.clientWidth >= card.clientWidth - 1 &&
         buttons.every(r => r.top >= open.getBoundingClientRect().bottom && r.height >= 28) &&
-        buttons[0].right <= buttons[1].left && buttons[1].right <= buttons[2].left;
+        buttons.every((a,i)=>buttons.slice(i+1).every(b=>a.right<=b.left || a.bottom<=b.top))
     })()`),'Meeting title gets its own row and controls fit without overlapping');
   }
   await run(`${card}.querySelector('button').click()`);
@@ -158,10 +158,13 @@ app.whenReady().then(async () => {
   await click('Clear queue');
   assert.equal(await run('window.queueTest.calls.clear'),1);
   assert(await run(`${card}.innerText.includes('Customer feedback')`));
-  for (const which of ['card','detail','bar']) {
-    const trigger = which==='card' ? `${card}.querySelector('[aria-haspopup=dialog]')`
-      : which==='detail' ? `Array.from(document.querySelectorAll('.detail-chrome button')).find(b=>b.textContent==='Cancel processing…')`
-        : `Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Cancel run…' && !${card}.contains(b))`;
+  for (const which of ['detail','card','bar']) {
+    if (which === 'card') {
+      await run(`[...document.querySelectorAll('.meeting-row')].find(r=>r.innerText.includes('Weekly product sync')).click()`);
+    }
+    if (which === 'bar') await run('document.querySelector(".focus-toggle").click()');
+    const trigger = `document.querySelector('[data-stop-processing="${which}"]')`;
+    await until(`${trigger}?.getClientRects().length && [...document.querySelectorAll('[data-stop-processing]')].filter(b=>b.getClientRects().length).length===1`);
     await run(`${trigger}.focus(); ${trigger}.click()`);
     await until(`document.activeElement.textContent==='Keep processing'`);
     assert(await run(`document.querySelector('[aria-modal=true]').innerText.includes('Customer feedback')`));
@@ -169,12 +172,15 @@ app.whenReady().then(async () => {
     await until(`!document.querySelector('[aria-modal=true]')`);
     assert.deepEqual(await run('window.queueTest.calls.cancel'),[]);
   }
-  await click('Cancel run…');
+  await run('document.querySelector(".focus-toggle").click()');
+  await run(`${card}.querySelector('button').click()`);
+  await until(`!!document.querySelector('[data-stop-processing=detail]')`);
+  await run(`document.querySelector('[data-stop-processing=detail]').click()`);
   await run(`window.queueTest.publish({currentId:'design-2',speechWork:undefined})`);
   await until(`!document.querySelector('[aria-modal=true]') && ${card}.innerText.includes('Release readiness')`);
   assert.deepEqual(await run('window.queueTest.calls.cancel'),[],'An old confirmation cannot cancel the next run');
-  assert.equal(await run(`!!${button('Cancel processing…')}`), false, 'Detail drops stale cancellation when another meeting starts');
-  await click('Cancel run…');
+  assert.equal(await run(`!!document.querySelector('[data-stop-processing=detail]')`), false, 'Detail drops stale cancellation when another meeting starts');
+  await run(`${card}.querySelector('[data-stop-processing=card]').click()`);
   await click('Stop processing');
   assert.deepEqual(await run('window.queueTest.calls.cancel'),['design-2']);
   assert(await run(`${card}.querySelector('[aria-haspopup=dialog]').disabled`));
@@ -194,7 +200,7 @@ app.whenReady().then(async () => {
   assert.deepEqual(await run('window.queueTest.calls.cancel'), ['design-2', 'design-2']);
   assert(await run(`${card}.innerText.includes('Customer feedback')`), 'Removing a waiting meeting leaves the active one alone');
   await run(`${card}.querySelector('button').click()`);
-  await until(`!!${button('Cancel processing…')}`);
+  await until(`!!document.querySelector('[data-stop-processing=detail]')`);
   await run(`document.querySelector('.detail-chrome button[aria-label^="Actions for"]').click()`);
   await until(`!!${button('Delete…')}`);
   await click('Delete…');

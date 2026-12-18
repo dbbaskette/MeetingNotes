@@ -22,10 +22,10 @@ interface Props {
   /** Open the meeting detail view for the given id when a meeting
    *  row in the list is clicked. */
   onOpenMeeting: (id: string) => void;
-  onNav: (target: NavTarget) => void;
+  onNav?: (target: NavTarget) => void;
 }
 
-export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.JSX.Element {
+export function WeeklyView({ active=true, onOpenMeeting }: Props): React.JSX.Element {
   const [week, setWeek] = useState(() => currentIsoWeek());
   const [structured, setStructured] = useState<WeeklyStructured | null>(null);
   const [narrative, setNarrative] = useState<WeeklyNarrativeResult | null>(null);
@@ -213,7 +213,7 @@ export function WeeklyView({ active=true, onOpenMeeting, onNav }: Props): React.
     <div className="app-view h-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col">
       {/* Header — pinned via shrink-0; only the content region below scrolls,
           matching the Library page's top bar. */}
-      <AppHeader active="weekly" onNav={onNav} navKey={active ? 'shown' : 'hidden'}>
+      <AppHeader>
         <div className="flex-1" />
         <div className="flex items-center gap-1">
           <button
