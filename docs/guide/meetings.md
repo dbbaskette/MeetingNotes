@@ -1,6 +1,6 @@
 # Working with meetings
 
-Use the sidebar or top navigation to switch between **Library**, **Today**, **Actions**, **People**, **Collections**, **Weekly** and **Settings**. A meeting page has four tabs, **Notes**, **Transcript**, **Actions** and **Private notes**.
+Use the sidebar to switch between **Library**, **Today**, **Actions**, **People**, **Collections**, **Weekly** and **Settings**. A meeting page has four tabs, **Summary**, **Transcript**, **Actions** and **Private notes**.
 
 Open a meeting from the Library and choose **Private notes** to jot down a reminder while processing runs. Click **Save notes** to keep it with that meeting. You can return to edit it after processing finishes. Regenerating the summary preserves your personal notes.
 

@@ -399,6 +399,10 @@ app.whenReady().then(async () => {
   await click('Filter');
   await until(`!!document.querySelector('select[aria-label="Sort meetings"]')`);
   await screenshot('workspace-filters');
+  await run(`document.querySelector('.browser-main [data-search-filters] summary').click()`);
+  await until(`document.querySelector('.browser-main input[type=date]')?.getClientRects().length > 0`);
+  await run(`document.querySelector('.browser-main [data-search-filters] summary').click()`);
+
   await run('window.dispatchEvent(new KeyboardEvent("keydown",{key:"k",metaKey:true,bubbles:true}))');
   await until('document.body.innerText.includes("Search everywhere")');
   await click('Search everywhere');

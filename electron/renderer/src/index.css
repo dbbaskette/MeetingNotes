@@ -803,10 +803,5 @@ button, a, input, select, textarea {
 body:has([data-stop-processing=detail]) :is([data-stop-processing=card], [data-stop-processing=bar]),
 body:not(:has(.reader-panel)):has(.library-workspace:is([data-layout=browse],[data-layout=list]) [data-stop-processing=card]) [data-stop-processing=bar] { display:none; }
 
-.browser-main [data-search-filters] > .space-y-2 {
-  max-height: min(32vh, 310px);
-  overflow: auto;
-  scrollbar-gutter: stable;
-}
 .browser-main [data-search-filters] .input-sm { max-width:100%; min-width:0; }
 .browser-main [data-search-filters] label { min-width:0; max-width:100%; }
