@@ -119,6 +119,14 @@ export class JournalRepo {
       .pluck()
       .all(id) as string[];
   }
+  seriesMeetings(series: string, before: string) {
+    return this.db.prepare(`SELECT m.id,m.title,m.slug,coalesce(m.started_at,m.created_at) startedAt
+      FROM meetings m JOIN meeting_calendar_events e ON e.meeting_id=m.id
+      WHERE m.deleted_at IS NULL AND m.status='done' AND e.series_id=?
+        AND julianday(coalesce(m.started_at,m.created_at)) < julianday(?)
+      ORDER BY julianday(coalesce(m.started_at,m.created_at)) DESC,m.id LIMIT 5`)
+      .all(series, before) as { id: string; title: string; slug: string; startedAt: string }[];
+  }
   seriesGroup(series: string) {
     const candidates = this.db
       .prepare(

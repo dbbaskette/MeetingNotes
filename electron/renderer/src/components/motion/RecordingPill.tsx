@@ -35,10 +35,11 @@ export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): R
   const boundary = useBoundaryPrompt(sessionId);
   const boundarySeconds = useCountdownSeconds(boundary?.autoActionAtMs ?? null);
   const boundaryPending = boundary !== null && !silencePending;
-  useEffect(() => { if (boundaryPending) setOpen(true); }, [boundaryPending]);
+  useEffect(() => { if (boundaryPending && boundary?.autoActionAtMs != null) setOpen(true); }, [boundaryPending, boundary?.autoActionAtMs]);
+  const time = elapsed !== null ? fmtElapsed(elapsed) : '0s';
   const boundaryLabel = !boundary ? ''
-    : boundary.kind === 'reminder' ? 'Same meeting?'
-      : boundary.autoActionAtMs !== null ? `Next meeting · new in ${fmtCountdown(boundarySeconds)}` : 'Next meeting started';
+    : boundary.kind === 'reminder' ? `${time} · Still recording`
+      : boundary.autoActionAtMs !== null ? `Next meeting · new in ${fmtCountdown(boundarySeconds)}` : `${time} · Calendar`;
 
   useEffect(() => {
     if (!open) return;
@@ -56,7 +57,6 @@ export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): R
     return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey); };
   }, [open]);
 
-  const time = elapsed !== null ? fmtElapsed(elapsed) : '0s';
   return (
     <div ref={root} className="fixed top-0.5 left-1/2 z-[950] -translate-x-1/2">
       <div className="flex items-center gap-1 max-w-[min(252px,calc(100vw-180px))]">
@@ -64,11 +64,11 @@ export function RecordingPill(props: ComponentProps<typeof LiveRecordingRow>): R
         aria-label={silencePending
           ? `Recording, ${time}. All audio stopped, stopping in ${fmtCountdown(silenceSeconds)}. ${open ? 'Hide' : 'Show'} controls`
           : boundaryPending
-            ? `Recording, ${time}. ${boundaryLabel}. ${open ? 'Hide' : 'Show'} controls`
+            ? `Recording. ${boundaryLabel}. ${open ? 'Hide' : 'Show'} controls`
             : `Recording ${props.label}, ${time}, microphone ${props.micEnabled === false ? 'off' : 'on'}. ${warning ?? ''} ${open ? 'Hide' : 'Show'} controls`}
         title={warning ?? `Recording: ${props.label}`}
         onClick={() => setOpen((value) => !value)}
-        className={`flex min-w-0 h-6 items-center gap-2 rounded-full px-3 text-xs font-semibold tabular-nums shadow-card transition hover:opacity-90 ${silencePending || boundaryPending || warning ? 'bg-status-warnSolid text-white' : 'bg-ink text-surface'}`}>
+        className={`flex min-w-0 h-6 items-center gap-2 rounded-full px-3 text-xs font-semibold tabular-nums shadow-card transition hover:opacity-90 ${silencePending || boundary?.autoActionAtMs != null || warning ? 'bg-status-warnSolid text-white' : 'bg-ink text-surface'}`}>
         {warning && !silencePending && !boundaryPending
           ? <Icon name="alert-triangle" className="w-3.5 h-3.5 shrink-0" />
           : <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-danger-solid" />}

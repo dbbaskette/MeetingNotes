@@ -68,8 +68,8 @@ describe('next-meeting prompt store', () => {
 
   it('words the banner for each kind', () => {
     expect(boundaryPromptText(P, 30, '1:30')).toBe('“Weekly sync” has started — starting a new recording in 1:30');
-    expect(boundaryPromptText({ ...P, nextTitle: null, autoActionAtMs: null }, 30, '0:00')).toBe('The next meeting has started — start a new recording?');
-    expect(boundaryPromptText({ ...P, kind: 'reminder', nextTitle: null, autoActionAtMs: null }, 60, '0:00')).toBe('Recording for 60 min — still the same meeting?');
+    expect(boundaryPromptText({ ...P, nextTitle: null, autoActionAtMs: null }, 30, '0:00')).toBe('The next meeting is on your calendar. Your current recording continues.');
+    expect(boundaryPromptText({ ...P, kind: 'reminder', nextTitle: null, autoActionAtMs: null }, 60, '0:00')).toBe('Recording for 60 min. Recording continues until you choose to switch or stop.');
   });
 
   it('matches the reasons the main process sends', () => {

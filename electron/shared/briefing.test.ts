@@ -64,6 +64,17 @@ describe('evidence and portable previews', () => {
       ['Resolve', 'a'],
     ]);
   });
+  it('separates explicit revisions from newly mentioned decisions with original source links', () => {
+    const m = { id: 'b', title: 'B', startedAt: '', decisions: ['Ship later', 'Publish notes'],
+      questions: [], overview: '', missingNotes: false, prep: [] };
+    const rows = agenda({ meetings: [
+      { ...m, changes: [{ source: 'Ship today', text: 'Ship later', status: 'Revised' }] },
+      { ...m, id: 'a', decisions: ['Discuss timing'] },
+    ], actions: [], openActionCount: 0 }, '2026-12-01');
+    expect(rows.map(r => [r.topic, r.quote])).toEqual([
+      ['Revised decision', 'Ship today'], ['New since last meeting', 'Publish notes'], ['Decision', 'Discuss timing'],
+    ]);
+  });
   it('uses the supplied report date and excludes finished items', () => {
     const task = {
       isYou: true,

@@ -13,7 +13,7 @@ import {
   recurring,
   chapters,
   stamp,
-  compose,
+  compose, followUpSources,
   quoteTime,
   formats,
 } from '../../shared/meeting-insights.js';
@@ -70,6 +70,28 @@ describe('meeting journal', () => {
     app.actions.update(task.id,{reminderDate:null});
     expect(app.actions.live({owner:'all',due:'reminders'},{id:null,name:null}).total).toBe(0);
   });
+  it('finds repeated open commitments across meetings before deadline filtering', () => {
+    app = setup();
+    const { insert, actions, db } = app;
+    insert('one');
+    insert('two');
+    const me = { id: null, name: null };
+    const repeated = () => actions.live({ repeated: true, owner: 'all' }, me);
+    actions.create('one', { text: 'Send proposal', ownerName: 'Jo' });
+    actions.create('one', { text: 'Send proposal', ownerName: 'Jo' });
+    actions.create('two', { text: 'Send proposal', ownerName: 'Sam' });
+    expect(repeated().total).toBe(0);
+    const again = actions.create('two', { text: 'Send PROPOSAL', ownerName: 'Jo' });
+    actions.update(again.id, { dueDate: '2000-01-01' });
+    expect(repeated().total).toBe(3);
+    expect(actions.live({ repeated: true, owner: 'all', due: 'overdue' }, me).total).toBe(1);
+    expect(actions.live({ owner: 'all' }, me, ['one']).total).toBe(2);
+    actions.setStatus(again.id, 'done');
+    expect(repeated().total).toBe(0);
+    actions.setStatus(again.id, 'open');
+    db.exec("UPDATE meetings SET deleted_at='2026-12-08' WHERE id='two'");
+    expect(repeated().total).toBe(0);
+  });
   it('links only on approval, preserves revisions, scopes recurring meetings and purges deleted history',()=>{
     app=setup();
     const {insert,db,journal,actions,meetings}=app;
@@ -80,6 +102,8 @@ describe('meeting journal', () => {
       meetings.setCalendarEvent(id,{seriesId:'series',start:'2026',end:'2026',title:'Same series',attendees:[]});
     }
     expect(journal.seriesGroup('series')).toBe('g');
+    expect(journal.seriesMeetings('series', '2026-12-02T00:00:00Z').map(row => row.id)).toEqual(['01']);
+    expect(journal.seriesMeetings('other', '2026-12-03T00:00:00Z')).toEqual([]);
     const prior=actions.create('01',{text:'Send pricing proposal',ownerName:'Pat'});
     const current=actions.create('02',{text:'Send pricing proposal',ownerName:'Lee'});
     actions.update(current.id,{dueDate:'2027-01-15'});
@@ -224,6 +248,19 @@ describe('meeting journal', () => {
       expect(text).toContain('Open task');
       expect(text).not.toContain('Done task');
     }
+  });
+  it('marks missing details and anchors only exact follow-up sources, including time zero', () => {
+    const md = '## Decisions\n- Release today\n- Review later';
+    const tasks = [{ text: 'Send recap', ownerName: null, dueDate: null, status: 'open', sourceQuote: 'I will email it' }];
+    const sources = followUpSources(md, [], tasks, [
+      { seconds: 0, text: 'Release today.', speaker: 'A' },
+      { seconds: 75, text: 'I will email it.', speaker: 'B' },
+    ]);
+    expect(sources.map(r => r.seconds)).toEqual([0, undefined, 75]);
+    const draft = compose('Attendee email', 'Review', md, [], tasks, [], sources);
+    expect(draft).toContain('Release today (pending review) [00:00]');
+    expect(draft).toContain('Send recap · Owner needed · Date needed [01:15]');
+    expect(draft).not.toContain('I will email it');
   });
   it('compares changed dates in matching statements without joining different topics', () => {
     const before = milestones('## Decisions\n- Launch is January 12\n- Billing resumes January 12');

@@ -56,6 +56,7 @@ const rows = Array.from({ length: 8 }, (_, i) => ({ ...meeting, id: `design-${i}
 const journal: Awaited<ReturnType<typeof window.api.journal.read>>={marks:[],reviewed:false,history:[],resolved:[]};
 window.api.journal.memory=async()=>[];
 window.api.journal.series=async()=>groupId;
+window.api.journal.seriesBrief=async()=>window.api.groups.brief(groupId);
 window.api.journal.read=async()=>structuredClone(journal);
 window.api.journal.change=async(_id,edit)=>{
  if(edit.op==='mark')journal.marks.push({...edit,id:'test-mark'});
@@ -67,7 +68,7 @@ window.api.journal.wave=async()=>Array.from({length:512},(_,i)=>20+(i*23)%77);
 window.api.journal.pending=async()=> (await window.api.journal.recent(null)).filter(r=>!r.reviewed);
 window.api.journal.recent=async()=>[{id:rows[0]!.id,title:meeting.title,groupId,groupName:meeting.groupName,startedAt:meeting.startedAt!,reviewed:journal.reviewed,decisions:['Keep expandable meeting groups in the Library.'],history:journal.history,questions:['When should we share the prototype?']}];
 window.api.permissions.calendar=async()=>({enabled:true,state:'fullAccess'});
-window.api.permissions.calendarCheck=async()=>({ok:true,source:'mac',now:null,next:{title:meeting.title,start:meeting.startedAt!,end:meeting.startedAt!,attendees:[]}});
+window.api.permissions.calendarCheck=async()=>({ok:true,source:'mac',now:null,next:{seriesId:"series",title:meeting.title,start:meeting.startedAt!,end:meeting.startedAt!,attendees:[]}});
 (window as any).resetActions=()=>{actionDone=false;};
 (window as any).sharedQueries=[];
 window.api.search.run=async(query,_limit,_group,request)=>{

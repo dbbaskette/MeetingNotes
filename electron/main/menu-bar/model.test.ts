@@ -91,8 +91,8 @@ describe('buildMenuBarItems', () => {
     expect(items.slice(0, 6)).toEqual([
       { type: 'status', label: 'Recording Zoom · 30:00' },
       { type: 'status', label: '“Weekly sync” has started — new recording in 1:30' },
-      { type: 'action', action: 'boundary-split', label: 'Start New Recording', enabled: true },
-      { type: 'action', action: 'boundary-keep', label: 'Keep as One', enabled: true },
+      { type: 'action', action: 'boundary-keep', label: 'Keep Recording', enabled: true },
+      { type: 'action', action: 'boundary-split', label: 'Switch Meetings', enabled: true },
       { type: 'action', action: 'stop', label: 'Stop now', enabled: true },
       { type: 'separator' },
     ]);
@@ -100,8 +100,8 @@ describe('buildMenuBarItems', () => {
     expect(menuBarTitle(state, 1_800_000)).toBe(' 30:00 · new recording in 1:30');
     // No automatic split: no countdown.
     const asking: MenuBarState = { ...state, boundaryPrompt: { kind: 'calendar', nextTitle: null, autoSplitAt: null } };
-    expect(menuBarBoundaryStatus(asking, 1_800_000)).toBe('The next meeting has started');
-    expect(menuBarTitle(asking, 1_800_000)).toBe(' 30:00 · new meeting?');
+    expect(menuBarBoundaryStatus(asking, 1_800_000)).toBe('The next meeting on calendar · recording continues');
+    expect(menuBarTitle(asking, 1_800_000)).toBe(' 30:00 · still recording');
     const reminder: MenuBarState = { ...state, boundaryPrompt: { kind: 'reminder', nextTitle: null, autoSplitAt: null } };
     expect(menuBarBoundaryStatus(reminder, 3_600_000)).toBe('Recording for 60 min — still the same meeting?');
     // The silence prompt wins.

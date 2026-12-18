@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { notesWithoutActionItems } from './document-content.js';
+import { notesWithoutActionItems, presetNotes } from './document-content.js';
 
 describe('document sections', () => {
   it('recognizes formatted, indented and setext action headings and nested sections', () => {
@@ -22,4 +22,13 @@ describe('document sections', () => {
   it('does not export an empty heading if tasks are the entire summary', () => {
     expect(notesWithoutActionItems('## Action Items\n- Old\n## Action items\n- Another')).toBe('');
   });
+});
+
+it('limits each document preset to matching sections and skips nested private material', () => {
+  const md = '## Overview\nStart\n### Internal\nPrivate\n## **Decisions**\nShip\n## Action Items\nOld\n## Open questions\nWhen?';
+  expect(presetNotes(md, 'decisions')).toBe('## **Decisions**\nShip');
+  expect(presetNotes(md, 'customer')).toBe('## Overview\nStart\n\n## **Decisions**\nShip');
+  expect(presetNotes(md, 'executive')).toBe('## Overview\nStart\n\n## **Decisions**\nShip\n\n## Open questions\nWhen?');
+  expect(presetNotes(md, 'internal')).toBe(notesWithoutActionItems(md));
+  expect(presetNotes('Some prose without headings', 'customer')).toBe('');
 });

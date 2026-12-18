@@ -18,6 +18,7 @@ export function ReadingList({
   onClose,
   speakerId,
   onRows,
+  pendingOnly = false,
   showReview = true,
   showDecisions = true,
   showQuestions = true,
@@ -26,6 +27,7 @@ export function ReadingList({
   onClose: () => void;
   speakerId?: string;
   onRows?: (rows: Reading[]) => void;
+  pendingOnly?: boolean;
   showReview?: boolean;
   showDecisions?: boolean;
   showQuestions?: boolean;
@@ -36,7 +38,7 @@ export function ReadingList({
   const [problem, setProblem] = useState('');
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
-  const [filter, setFilter] = useState('All');
+  const [filter, setFilter] = useState(pendingOnly ? 'Pending' : 'All');
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -212,13 +214,14 @@ export function ReadingList({
           {expanded ? 'Show fewer' : 'Show all ' + pending.length}
         </button>
       )}
-      {showDecisions && decisions.length > 0 && (
+      {pendingOnly && !shown.length && !loading && !problem && <p className="mn-help">No pending decisions in the loaded meetings.</p>}
+      {showDecisions && (pendingOnly ? shown.length : decisions.length) > 0 && (
         <details open={!groupId}>
           <summary>
-            Decision log · {decisions.length}
+            {pendingOnly ? 'Pending decisions' : 'Decision log'} · {pendingOnly ? shown.length : decisions.length}
             {more && ' in loaded meetings'}
           </summary>
-          <select
+          {!pendingOnly && <select
             aria-label="Decision status"
             className="input !w-auto my-2"
             value={filter}
@@ -227,7 +230,7 @@ export function ReadingList({
             {['All', 'Pending', 'Confirmed', 'Revised', 'Superseded'].map((f) => (
               <option key={f}>{f}</option>
             ))}
-          </select>
+          </select>}
           {shown.map(({ meeting, entry }) => (
             <div className="mn-line" key={meeting.id + entry.source}>
               <span className="mn-tag">{entry.status}</span>

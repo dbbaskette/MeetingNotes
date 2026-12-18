@@ -42,9 +42,13 @@ Use **Bookmark** or **⌘⇧B** during recording or playback. Choose Important, 
 
 Choose **Review** to check uncertain speakers, dictionary matches, and assignments. **Edit** lets you change a task, owner and due date directly in Review. Choose **Save** to keep the assignment, then **Draft follow-up** to start writing. Review opens beside the notes or underneath them on small windows. The decision log starts with decisions found under saved decision headings. Confirm, revise or supersede them and expand History to see earlier versions. Check questions off to resolve them. **Mark reviewed** clears the review queue entry without changing any individual decision status. Close to skip. Reprocessing, task changes and decision revisions reopen review.
 
+## Preparing for recurring meetings
+
+With calendar awareness on, **Today** prepares each matching upcoming series from its five most recent completed meetings. The preview shows overdue work, revised decisions and unresolved questions. Select a source to open that meeting. A matching quote jumps to the recording. Group preparation remains available from the Library.
+
 ## Follow-ups and personal notes
 
-**Follow-up** drafts an executive recap, attendee email, Slack or Teams update, decisions and commitments, or next meeting agenda. It uses saved meeting content locally. Edit, choose **Preview**, then **Approve and copy**. Nothing is sent. Each edited format saves separately on this Mac. Check the save status before leaving. A saved draft survives switching meetings and is included in local library backups. If the meeting changes, use **Reset draft** to replace your edits with a fresh version.
+**Follow-up** drafts an executive recap, attendee email, Slack or Teams update, decisions and commitments, or next meeting agenda. It uses saved meeting content locally. **Check sources** lists missing owners and dates and links exact transcript matches to audio. Private notes and bookmarks stay out of generated drafts. Edit, choose **Preview**, then **Approve and copy**. Nothing is sent. Each edited format saves separately on this Mac. Check the save status before leaving. A saved draft survives switching meetings and is included in local library backups. If the meeting changes, use **Reset draft** to replace your edits with a fresh version.
 
 In **Private notes**, insert a timestamp while listening and use it to jump back. Select a passage or position the cursor on a line, choose **Make task from selection** and review the text before creating a shared action. Use **Today → Search my notes** or **⌘K → My notes** for local, opt-in search of saved personal notes. Personal notes and bookmarks are excluded from AI and shared exports. They are stored in the local library database and included in library backups.
 
@@ -148,6 +152,8 @@ Deleting an individual task offers immediate **Undo**, preserving its identity, 
 
 ### Export a PDF
 
+Choose a document preset for PDF, Markdown or Google Docs. **Internal meeting notes** includes the full summary. **Executive briefing** includes overview, decisions and open questions. **Customer recap** includes overview and decisions. Select tasks explicitly for these last two presets. **Decisions only** excludes all tasks. Presets use section headings, so review the preview for sensitive wording. **Save as default** remembers this choice on your Mac.
+
 Click **Export** in the meeting toolbar and choose **PDF**. Check the preview and, if you have edits, choose whether to save them first or use the last saved version. Select the tasks to include,
 or choose **None** for notes only. Choose **Export PDF** and pick a save location.
 The PDF includes the meeting date and duration when available. Use your PDF
@@ -155,6 +161,8 @@ reader’s bookmarks to jump to a heading. Markdown tables keep their column
 alignment and repeat the header row when they continue on another page.
 
 ## Actions view
+
+Choose **Repeated commitments** to find matching open task text and owners across meetings. Combine it with **Overdue** to see missed deadlines. Each occurrence stays separate. **Pending decisions** opens a paged list across all meetings with links to the source and Review.
 
 *Every open action item, in one list.*
 

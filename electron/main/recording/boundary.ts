@@ -8,7 +8,7 @@
 //  - calendar: while recording (and only with calendar-aware recording on),
 //    ask the calendar every minute which event is happening. When it is a
 //    different event from the one the recording is in, ask whether to start
-//    a new recording, and start one when nobody answers.
+//    a new recording, and switch only with permission.
 //  - reminder: without a calendar, once a recording has run a set time, ask
 //    whether it is still the same meeting. Nothing happens automatically.
 //
@@ -29,7 +29,7 @@ export interface BoundaryPolicy {
   /** Remind after a recording has run this long. 0 = never. */
   reminderAfterMs: number;
 }
-export const DEFAULT_BOUNDARY_POLICY: BoundaryPolicy = { calendarAware: false, autoSplit: true, countdownMs: 90_000, reminderAfterMs: 60 * 60_000 };
+export const DEFAULT_BOUNDARY_POLICY: BoundaryPolicy = { calendarAware: false, autoSplit: false, countdownMs: 90_000, reminderAfterMs: 60 * 60_000 };
 /** How often the calendar is asked while recording. */
 export const BOUNDARY_CHECK_INTERVAL_MS = 60_000;
 /** A recording with no calendar event at its start takes the first event
@@ -99,7 +99,7 @@ export class MeetingBoundaryWatcher {
   private asked: CalendarEventSnapshot[] = [];
   private reminded = false;
   /** The event the recording has taken as its own after it started
-   *  (adopted, or kept); wins over the start-of-recording lookup. */
+   *  when recording started early. Wins over the initial lookup. */
   private adopted: CalendarEventSnapshot | null = null;
   private checkTimer: Timer | null = null;
   private countdownTimer: Timer | null = null;
@@ -124,10 +124,11 @@ export class MeetingBoundaryWatcher {
 
   private pendingKind(): BoundaryKind | null { return this.prompt?.kind ?? null; }
 
-  /** The recording stays one: the event asked about becomes the one the
-   *  recording is in, so it is not asked about again. */
+  /** Keep recording without repeating the reminder. */
   keep(): void {
-    if (this.promptEvent) this.adopted = this.promptEvent;
+    // Keeping the existing meeting must not replace its identity with a conflict.
+    // The asked list already suppresses duplicate calendar prompts.
+    this.reminded = true;
     this.clear('kept');
   }
 
@@ -188,17 +189,19 @@ export class MeetingBoundaryWatcher {
       // The calendar is asked only with the setting on, and only once the
       // recording's own event is known (else every recording would be asked
       // about the meeting it was started for).
+      if (this.promptEvent && (!policy.calendarAware || Date.parse(this.promptEvent.end) <= Date.now())) this.clear('superseded');
       if (policy.calendarAware && this.deps.lookup && atStart !== undefined && this.prompt?.kind !== 'calendar') {
         const now = Date.now();
-        let event: CalendarEventSnapshot | null = null;
-        try { event = (await this.deps.lookup(new Date(now))).event; } catch { event = null; }
+        let match: CalendarLookup | undefined;
+        try { match = await this.deps.lookup(new Date(now)); } catch { /* Keep recording. */ }
+        const event = match?.available ? match.event : null;
         // The recording may have ended, or another prompt appeared, while the calendar answered.
         if (this.stopped || this.deps.silencePromptActive() || this.pendingKind() === 'calendar') return;
-        if (event && this.isNextMeeting(event, atStart)) {
+        if (event && readBoundaryPolicy(this.deps.policy).calendarAware && this.isNextMeeting(event, atStart)) {
           // The calendar question wins over a pending reminder.
           if (this.prompt) this.clear('superseded');
           this.asked.push(event);
-          this.raise('calendar', event, readBoundaryPolicy(this.deps.policy));
+          this.raise('calendar', event, readBoundaryPolicy(this.deps.policy), match?.conflict);
           return;
         }
       }
@@ -218,7 +221,7 @@ export class MeetingBoundaryWatcher {
     const now = Date.now();
     const start = Date.parse(event.start);
     // An event about to start is not one that "has started": wait for it.
-    if (!(start <= now)) return false;
+    if (!(start <= now && Date.parse(event.end) > now)) return false;
     if (this.asked.some((e) => sameCalendarEvent(e, event))) return false;
     const own = this.adopted ?? atStart.event;
     if (own && sameCalendarEvent(event, own)) return false;
@@ -237,8 +240,12 @@ export class MeetingBoundaryWatcher {
     return start > this.deps.startedAtMs && start > Date.parse(own.start);
   }
 
-  private raise(kind: BoundaryKind, event: CalendarEventSnapshot | null, policy: BoundaryPolicy): void {
-    const automatic = kind === 'calendar' && policy.autoSplit;
+  private raise(kind: BoundaryKind, event: CalendarEventSnapshot | null, policy: BoundaryPolicy, conflict = false): void {
+    const own = this.adopted ?? this.deps.recordingEvent()?.event;
+    // An overlapping invite or an unidentified recording is never enough
+    // evidence to end a capture, even for users who opted into switching.
+    const automatic = kind === 'calendar' && policy.calendarAware && policy.autoSplit &&
+      !conflict && !!event && !!own && Date.parse(event.start) >= Date.parse(own.end);
     const prompt: BoundaryPrompt = {
       sessionId: this.deps.sessionId,
       kind,
@@ -250,15 +257,30 @@ export class MeetingBoundaryWatcher {
     if (automatic) this.setTimer('countdown', policy.countdownMs, () => {
       this.countdownTimer = null;
       if (this.stopped || this.prompt !== prompt) return;
-      // Turned off while the prompt was showing: keep asking, do nothing.
-      if (!readBoundaryPolicy(this.deps.policy).autoSplit) {
-        this.prompt = { ...prompt, autoActionAtMs: null };
-        this.emitPrompt();
-        return;
-      }
-      try { this.deps.onAutoSplit({ ...prompt }); } catch { /* the owner reports its own failures */ }
+      void this.confirmSwitch(prompt, event);
     });
     this.emitPrompt();
+  }
+
+  private async confirmSwitch(prompt: BoundaryPrompt, event: CalendarEventSnapshot): Promise<void> {
+    const enabled = () => {
+      const policy = readBoundaryPolicy(this.deps.policy);
+      return policy.calendarAware && policy.autoSplit;
+    };
+    let current: CalendarEventSnapshot | null = null;
+    if (enabled() && this.deps.lookup) {
+      try {
+        const lookup = await this.deps.lookup(new Date());
+        if (lookup.available && !lookup.conflict) current = lookup.event;
+      } catch { /* An unavailable calendar cannot authorize a switch. */ }
+    }
+    if (this.stopped || this.prompt !== prompt || this.deps.silencePromptActive()) return;
+    if (!enabled() || !current || !sameCalendarEvent(event, current) || !(Date.parse(current.end) > Date.now())) {
+      this.prompt = { ...prompt, autoActionAtMs: null };
+      this.emitPrompt();
+      return;
+    }
+    try { this.deps.onAutoSplit({ ...prompt }); } catch { /* the owner reports its own failures */ }
   }
 
   private emitPrompt(): void {

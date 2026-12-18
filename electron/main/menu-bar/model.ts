@@ -52,7 +52,7 @@ export function menuBarTitle(state: MenuBarState, now: number): string {
   if (state.silencePrompt) return `${elapsed} · stops in ${formatElapsed(state.silencePrompt.autoStopAt - now)}`;
   const boundary = state.boundaryPrompt;
   if (boundary?.autoSplitAt != null) return `${elapsed} · new recording in ${formatElapsed(boundary.autoSplitAt - now)}`;
-  if (boundary) return `${elapsed} · new meeting?`;
+  if (boundary) return `${elapsed} · still recording`;
   return elapsed;
 }
 
@@ -65,7 +65,7 @@ export function menuBarBoundaryStatus(state: MenuBarState, now: number): string 
   const next = boundary.nextTitle ? `“${clip(boundary.nextTitle, 32)}”` : 'The next meeting';
   return boundary.autoSplitAt != null
     ? `${next} has started — new recording in ${formatElapsed(boundary.autoSplitAt - now)}`
-    : `${next} has started`;
+    : `${next} on calendar · recording continues`;
 }
 
 /** The pending automatic stop, or null. The menu is built when it opens, so
@@ -103,8 +103,8 @@ export function buildMenuBarItems(state: MenuBarState, now: number): MenuBarItem
     ] satisfies MenuBarItem[] : []),
     ...(boundary ? [
       { type: 'status', label: boundary },
-      { type: 'action', action: 'boundary-split', label: 'Start New Recording', enabled: true },
-      { type: 'action', action: 'boundary-keep', label: 'Keep as One', enabled: true },
+      { type: 'action', action: 'boundary-keep', label: 'Keep Recording', enabled: true },
+      { type: 'action', action: 'boundary-split', label: 'Switch Meetings', enabled: true },
       { type: 'action', action: 'stop', label: 'Stop now', enabled: true },
     ] satisfies MenuBarItem[] : []),
     { type: 'separator' },

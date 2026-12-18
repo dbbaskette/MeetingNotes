@@ -82,9 +82,9 @@ export function useBoundaryPrompt(sessionId: string | null | undefined): Boundar
 
 /** The banner's words. `countdown` is what is left of it, formatted. */
 export function boundaryPromptText(prompt: BoundaryPrompt, elapsedMinutes: number, countdown: string): string {
-  if (prompt.kind === 'reminder') return `Recording for ${Math.max(1, elapsedMinutes)} min — still the same meeting?`;
+  if (prompt.kind === 'reminder') return `Recording for ${Math.max(1, elapsedMinutes)} min. Recording continues until you choose to switch or stop.`;
   const next = prompt.nextTitle ? `“${prompt.nextTitle}”` : 'The next meeting';
   return prompt.autoActionAtMs !== null
     ? `${next} has started — starting a new recording in ${countdown}`
-    : `${next} has started — start a new recording?`;
+    : `${next} is on your calendar. Your current recording continues.`;
 }

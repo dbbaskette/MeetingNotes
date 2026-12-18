@@ -135,11 +135,10 @@ Needs a Google OAuth client set up as in [docs/google-setup.md](google-setup.md)
 
 Needs calendar access granted (above). Create two back-to-back events, A and B, each a few minutes long, starting now.
 
-- [ ] Record during A without a title, and keep recording past B's start. Within a minute the live row says "“B” has started — starting a new recording in 1:30" with **Start new recording**, **Keep as one** and **Stop**; the menu-bar item counts down beside the elapsed time; with the window unfocused a notification asks the same.
-- [ ] Let the countdown run out: A's recording is saved to the Library, a new recording starts at once from the same source and microphone (same group), the live row and pill follow it, it is titled "B", and a notification says "Started a new recording for “B”".
-- [ ] Repeat and choose **Keep as one**: the recording carries on and is not asked about B again. Repeat and choose **Stop**: the recording stops and is saved, and nothing new starts.
-- [ ] Untick **Settings → Recording → When the next meeting starts → start a new recording automatically**: the question still appears, without a countdown, and nothing happens until you answer.
-- [ ] Turn **Calendar** off and set **Remind me after a recording runs** to 15 minutes. After 15 minutes the row asks "Recording for 15 min — still the same meeting?" once; nothing happens until you answer. Restore 60.
+- [ ] Record during A past B’s start. Leave the prompt unanswered for two minutes. The original timer and session continue. Open the recording pill and choose **Keep recording**. The suggestion stays dismissed.
+- [ ] Repeat and choose **Switch meetings**. A saves before B starts with the same source, microphone choice and group.
+- [ ] Enable automatic switching in Settings. Back-to-back meetings switch after the countdown. Overlapping invitations wait for a click. Cancel B during the countdown and check A continues.
+- [ ] Set the long recording reminder to 15 minutes. It appears once and never switches on its own. Restore 60.
 - [ ] While the question is showing, keep every source silent until the silence prompt appears: the next-meeting question disappears and only the silence prompt shows.
 - [ ] Record a single app (not All system audio), then quit that app just before the countdown ends: the recording is saved and a notification says no new recording was started.
 - [ ] `app.log` has `recording:boundary-prompt` and `recording:boundary-split` lines with no event titles.

@@ -236,11 +236,11 @@ export function LiveRecordingRow({
             {answering === 'split' ? 'Saving this recording and starting a new one…'
               : boundaryPromptText(boundary, elapsed !== null ? Math.floor(elapsed / 60) : 0, fmtCountdown(boundarySeconds))}
           </span>
-          <button type="button" className="btn-secondary" disabled={answering !== null} onClick={() => void answerBoundary('split')}>
-            Start new recording
-          </button>
           <button type="button" className="btn-secondary" disabled={answering !== null} onClick={() => void answerBoundary('keep')}>
-            {answering === 'keep' ? 'Keeping…' : 'Keep as one'}
+            {answering === 'keep' ? 'Keeping…' : 'Keep recording'}
+          </button>
+          <button type="button" className="mn-link" disabled={answering !== null} onClick={() => void answerBoundary('split')}>
+            Switch meetings
           </button>
           {!pillStop && <button type="button" className="btn-danger px-2.5 py-1 text-xs" disabled={answering !== null} onClick={() => void stop()}>Stop</button>}
         </div>

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { documentMarkdown, meetingMetadata, notesWithoutActionItems } from '../../../main/exporters/document-content';
+import { documentMarkdown, meetingMetadata, presetNotes } from '../../../main/exporters/document-content';
 import { EXPORT_TARGETS } from '../../../main/ipc/export-targets';
-import type { TaskOutcome } from '../../../shared/export';
+import { presetIds, presets, type DocumentPreset, type TaskOutcome } from '../../../shared/export';
 import { IconLabel } from '../components/icons';
 import { ModalShell } from '../components/ModalShell';
 import { api } from '../ipc/client';
@@ -32,7 +32,15 @@ export function MeetingExportPanel(props: ExportProps): React.JSX.Element {
   </>;
 }
 
+const preference = 'meetingNotes.documentPreset';
+function preferredPreset(): DocumentPreset {
+  const saved = localStorage.getItem(preference);
+  return presetIds.find(id => id === saved) ?? 'internal';
+}
+
 function ExportDialog(props: ExportProps & { onClose: () => void }): React.JSX.Element {
+  const [preset, setPreset] = useState(preferredPreset);
+  const [preferred, setPreferred] = useState(preferredPreset);
   const [destination, setDestination] = useState<Destination>('pdf');
   const [busy, setBusy] = useState(false);
   return (
@@ -52,12 +60,14 @@ function ExportDialog(props: ExportProps & { onClose: () => void }): React.JSX.E
           ))}
         </div>
       </header>
-      <ExportForm key={destination} {...props} destination={destination} busy={busy} setBusy={setBusy} />
+      <ExportForm key={destination} preset={preset} setPreset={setPreset} preferred={preferred}
+        saveDefault={() => { localStorage.setItem(preference, preset); setPreferred(preset); }} {...props} destination={destination} busy={busy} setBusy={setBusy} />
     </ModalShell>
   );
 }
 
-function ExportForm({ meeting, summaryDraft, summarySaved, onSaveDraft, onClose, onReload, destination, busy, setBusy }: ExportProps & {
+function ExportForm({ meeting, summaryDraft, summarySaved, onSaveDraft, onClose, onReload, destination, busy, setBusy, preset, setPreset, preferred, saveDefault }: ExportProps & {
+  preset: DocumentPreset; setPreset: (id: DocumentPreset) => void; preferred: DocumentPreset; saveDefault: () => void;
   destination: Destination; busy: boolean; setBusy: (busy: boolean) => void; onClose: () => void;
 }): React.JSX.Element {
   const target = EXPORT_TARGETS[destination];
@@ -66,7 +76,7 @@ function ExportForm({ meeting, summaryDraft, summarySaved, onSaveDraft, onClose,
   const dirty = !personal && summaryDraft !== summarySaved;
   const saveFirst = dirty && !useSaved;
   const summary = personal ? undefined : saveFirst ? summaryDraft : dirty ? meeting.summaryMd ?? '' : summarySaved;
-  const notes = useMemo(() => notesWithoutActionItems(summary ?? ''), [summary]);
+  const notes = useMemo(() => presetNotes(summary ?? '', preset), [summary, preset]);
   const [google, setGoogle] = useState<GoogleStatus>();
   const [previous, setPrevious] = useState<TaskOutcome[]>();
   const [connectionError, setConnectionError] = useState('');
@@ -95,7 +105,8 @@ function ExportForm({ meeting, summaryDraft, summarySaved, onSaveDraft, onClose,
 
   // Hold the reviewed rows steady across reloads. A later external delivery
   // cannot silently turn a checked, previously unsent item into a resend.
-  const [items] = useState(() => eligibleItems(meeting.actionItems, personal));
+  const [available] = useState(() => eligibleItems(meeting.actionItems, personal));
+  const items = !personal && preset === 'decisions' ? [] : available;
   const history = new Map<string, TaskOutcome>();
   if (personal) {
     for (const item of items) {
@@ -103,9 +114,9 @@ function ExportForm({ meeting, summaryDraft, summarySaved, onSaveDraft, onClose,
     }
     for (const outcome of previous ?? []) history.set(outcome.id, outcome);
   }
-  const selected = selection ?? initialSelection(items, history);
+  const selected = selection ?? (personal || preset === 'internal' ? initialSelection(items, history) : new Set<string>());
   const chosen = items.filter((it) => selected.has(it.id));
-  const review = exportReview(meeting.title, summary, chosen, history);
+  const review = { ...exportReview(meeting.title, summary, chosen, history), preset: personal ? undefined : preset };
   const resendCount = review.resendIds?.length ?? 0;
   const googleBlocked = target.requiresGoogle && (!google?.signedIn ||
     (personal ? google.tasksGranted === false : google.docsGranted === false));
@@ -197,10 +208,20 @@ function ExportForm({ meeting, summaryDraft, summarySaved, onSaveDraft, onClose,
           <button disabled={busy} className="mn-link" onClick={() => setUseSaved(!useSaved)}>
             {saveFirst ? 'Use last saved version' : 'Use unsaved edits'}</button>
         </div>}
+        {!personal && !location && <div className="flex items-center flex-wrap gap-3">
+          <label className="flex gap-2 items-center">Document preset
+            <select className="input" aria-label="Document preset" value={preset} disabled={busy}
+              onChange={event => { setPreset(event.target.value as DocumentPreset); setSelection(undefined); setError(''); }}>
+              {presetIds.map(id => <option key={id} value={id}>{presets[id].title}</option>)}
+            </select>
+          </label>
+          {preferred === preset ? <span className="text-ink-muted">Default</span>
+            : <button className="mn-link" disabled={busy} onClick={saveDefault}>Save as default</button>}
+        </div>}
         <p className="text-ink-muted text-[13px]">{personal
           ? 'Only your open tasks go to the MeetingNotes list. Notes stay private.'
-          : `${notes ? 'Summary and selected tasks' : 'Selected tasks only'}. The checklist replaces the Action Items section. Personal notes and transcript are excluded.`}</p>
-        {!hasContent && !checking && !attempted && !identityRequired && <p>{items.length
+          : `${presets[preset].includes}${preset === 'customer' || preset === 'executive' ? ' plus any tasks you select' : ''}. Personal notes and transcript are excluded.${preset === 'customer' ? ' Review the wording before sharing.' : ''}`}</p>
+        {!hasContent && !checking && !attempted && !identityRequired && <p>{!personal && preset !== 'internal' ? 'No matching sections. Choose another preset or select an available task.' : items.length
           ? 'Select an item to continue.' : personal ? 'No open tasks are assigned to you.' : 'Add a summary or action items before exporting.'}</p>}
       </div>
       <div className={`border-t border-surface-border ${personal || !items.length ? '' : 'grid md:grid-cols-[minmax(17rem,2fr)_3fr]'}`}>

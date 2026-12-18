@@ -1,3 +1,4 @@
+import { ReadingList } from '../components/ReadingList';
 import { useCallback, useEffect, useState } from 'react';
 import { OwnerField } from '../components/OwnerField';
 import { QuickAction } from '../components/QuickAction';
@@ -39,6 +40,7 @@ export function ActionsView({
       ? { owner: 'all', due: 'all', offset: 0, groupId: initialGroupId }
       : { owner: 'mine', due: 'all', offset: 0 },
   );
+  const [showPending, setShowPending] = useState(false);
   const [data, setData] = useState<ActionPage | null>(null),
     [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState(''),
@@ -274,7 +276,7 @@ export function ActionsView({
             onClose={() => setAdding(false)}
             onAdded={() => {
               setAdding(false);
-              change({ owner: 'all', groupId: undefined, ungrouped: false, due: 'all' });
+              change({ owner: 'all', groupId: undefined, ungrouped: false, due: 'all', repeated: false });
               reload();
               toast.show({ message: 'Action added' });
             }}
@@ -390,6 +392,18 @@ export function ActionsView({
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto py-2" aria-busy={loadingInitial}>
+        <div className="flex items-center flex-wrap gap-4 mb-2 text-sm">
+          <div className="scope-switch" role="group" aria-label="Commitment frequency">
+            <button aria-pressed={!filter.repeated} onClick={() => change({ repeated: false })}>All commitments</button>
+            <button aria-pressed={!!filter.repeated} onClick={() => change({ repeated: true })}>Repeated commitments</button>
+          </div>
+          <button className="mn-link" aria-expanded={showPending} onClick={() => setShowPending(!showPending)}>
+            Pending decisions · All meetings {showPending ? '▴' : '▾'}
+          </button>
+        </div>
+        {filter.repeated && <p className="mn-help">Same task and owner in two or more meetings. Each task stays separate.</p>}
+        {showPending && <ReadingList groupId={null} onClose={() => setShowPending(false)}
+          pendingOnly showReview={false} showQuestions={false} />}
         {error && (
           <p
             role="alert"
@@ -421,15 +435,15 @@ export function ActionsView({
         {data && !data.items.length && !refreshing && !error && (
           <div className="empty-actions">
             <h3>
-              {filter.owner === 'all' && !groupValue && filter.due === 'all'
+              {filter.owner === 'all' && !groupValue && !filter.repeated && filter.due === 'all'
                 ? 'All caught up'
                 : 'No open actions in this view'}
             </h3>
-            {filter.owner !== 'all' || groupValue || filter.due !== 'all' ? (
+            {filter.owner !== 'all' || groupValue || filter.repeated || filter.due !== 'all' ? (
               <button
                 className="mn-link"
                 onClick={() =>
-                  change({ owner: 'all', groupId: undefined, ungrouped: false, due: 'all' })
+                  change({ owner: 'all', groupId: undefined, ungrouped: false, due: 'all', repeated: false })
                 }
               >
                 Show everyone across all dates and groups →

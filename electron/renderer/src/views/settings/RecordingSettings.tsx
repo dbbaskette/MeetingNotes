@@ -110,7 +110,7 @@ function NextMeetingSettings({ s, update, googleMissing }: { s: Settings; update
   /** Google is the calendar source but its calendar cannot be read. */
   googleMissing: boolean }): React.JSX.Element {
   const calendarOn = (s.calendarAware ?? false) && !googleMissing;
-  const autoSplit = s.autoSplitOnNextMeeting ?? true;
+  const autoSplit = s.autoSplitOnNextMeeting ?? false;
   const countdown = s.boundaryCountdownS ?? 90;
   const [reminder, setReminder] = useState(String(s.longRecordingReminderMin ?? 60));
   useEffect(() => { setReminder(String(s.longRecordingReminderMin ?? 60)); }, [s.longRecordingReminderMin]);
@@ -123,10 +123,10 @@ function NextMeetingSettings({ s, update, googleMissing }: { s: Settings; update
         <input type="checkbox" className="mt-0.5 accent-brand-solid" checked={autoSplit}
           onChange={(e) => void update('autoSplitOnNextMeeting', e.target.checked)} />
         <div className="flex-1">
-          <div className="text-sm text-ink">When the next calendar meeting starts: start a new recording automatically</div>
+          <div className="text-sm text-ink">Automatically switch recordings for back-to-back meetings</div>
           <div className="text-xs text-ink-muted mt-0.5">
-            If you are still recording when your next calendar meeting starts, MeetingNotes asks whether to start a
-            new recording. With no answer, it saves the current recording and starts a new one. Turn this off to only ask.
+            By default your recording continues until you switch. Turn this on to save the current recording
+            and start another after a countdown. Overlapping invites always wait for your choice.
           </div>
           {!calendarOn && <div className="text-xs text-status-warnText mt-1">
             {s.calendarAware && googleMissing ? 'Needs Google Calendar connected above.' : 'Needs Calendar turned on above.'}</div>}

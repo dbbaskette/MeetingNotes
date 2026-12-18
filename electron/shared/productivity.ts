@@ -7,6 +7,7 @@ export const ActionFilterSchema = z.object({
   speakerId: z.string().min(1).max(200).optional(),
   unassigned: z.boolean().optional(),
   waiting: z.boolean().optional(),
+  repeated: z.boolean().optional(),
   due: z.enum(['all', 'overdue', 'soon', 'undated', 'today', 'reminders']).default('all'),
   offset: z.number().int().min(0).max(1_000_000).default(0),
 });
@@ -20,6 +21,7 @@ export interface LiveAction {
 export interface ActionPage { items: LiveAction[]; total: number; owners: string[]; identified: boolean }
 export interface GroupBrief {
   meetings: { id: string; title: string; startedAt: string; decisions: string[]; questions: string[]; overview: string; missingNotes: boolean;
+    changes?: { source: string; text: string; status: 'Revised' | 'Superseded' }[];
     /** Forward-looking sections other templates write (1:1 "Topics for Next
      *  Time", standup "Blockers" / "Planned Next", decision "Next Steps").
      *  Only sections that exist in the notes and have content. */

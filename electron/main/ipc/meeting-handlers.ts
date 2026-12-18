@@ -119,19 +119,31 @@ export function registerMeetingListHandlers(ipc: IpcMain, s: IpcServices): void 
 export function registerGroupHandlers(ipc: IpcMain, s: IpcServices): void {
   ipc.handle(IPC_CHANNELS.groupsList, () => s.groups.listWithCounts());
   ipc.handle(IPC_CHANNELS.groupsPin, (_e, id: string, pinned: boolean) => s.groups.pin(id, pinned));
-  ipc.handle(IPC_CHANNELS.groupsBrief, async (_e, id: string) => {
-    const rows = s.groups.recentMeetings(id);
-    const meetings = await Promise.all(rows.map(async row => {
+  async function briefMeetings(rows: ReturnType<typeof s.groups.recentMeetings>) {
+    return Promise.all(rows.map(async row => {
       const notes = await s.artifactCache.readText(path.join(meetingFolderPath(s.libraryRoot, row.slug), 'summary.md'));
       const summary = sections(notes ?? '');
       const resolved = new Set(s.meetings.journal.resolved(row.id));
       const decisions = decisionList(summary.decisions, s.meetings.journal.history(row.id));
       return { id: row.id, title: row.title, startedAt: row.startedAt, missingNotes: !notes,
         decisions: decisions.filter(d=>d.status!=='Superseded').map(d=>d.text),
+        changes: decisions.flatMap(d => d.status === 'Revised' || d.status === 'Superseded'
+          ? [{ source: d.source, text: d.text, status: d.status }] : []),
         questions: summary.questions.filter(q=>!resolved.has(q)),
         overview: summary.overview.slice(0, 1500),
         prep: briefPrepSections(notes ?? '') };
     }));
+  }
+  ipc.handle(IPC_CHANNELS.journalSeriesBrief, async (_e, series: string, before: string) => {
+    const rows = s.meetings.journal.seriesMeetings(series, before);
+    if (!rows.length) return { meetings: [], actions: [], openActionCount: 0 };
+    const meetings = await briefMeetings(rows);
+    const actions = s.actionItems.live({ owner: 'all' }, { id: null, name: null }, rows.map(row => row.id));
+    return { meetings, actions: actions.items, openActionCount: actions.total };
+  });
+  ipc.handle(IPC_CHANNELS.groupsBrief, async (_e, id: string) => {
+    const rows = s.groups.recentMeetings(id);
+    const meetings = await briefMeetings(rows);
     const actions = s.actionItems.live({ owner: 'all', groupId: id }, { id: null, name: null });
     return { meetings, actions: actions.items, openActionCount: actions.total };
   });

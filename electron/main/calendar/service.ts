@@ -35,7 +35,7 @@ export interface CalendarEventSnapshot {
 
 /** A lookup's answer: `available` is false when the setting is off or
  *  calendar access is not granted, so no event could have been seen. */
-export interface CalendarLookup { available: boolean; event: CalendarEventSnapshot | null }
+export interface CalendarLookup { available: boolean; conflict?: boolean; event: CalendarEventSnapshot | null }
 
 export const CalendarEventSnapshotSchema = z.object({
   title: z.string().max(500),
@@ -157,7 +157,7 @@ export class CalendarService {
     }
     if (state !== 'fullAccess') return { available: false, event: null };
     if (source === 'google') return this.readGoogleEventAt(now);
-    return { available: true, event: await this.readEventAt(now) };
+    return this.readEventAt(now);
   }
 
   private statusCache: { state: CalendarState; at: number; source: CalendarSource } | null = null;
@@ -170,7 +170,7 @@ export class CalendarService {
       });
       const picked = pickEventAt(events, now);
       this.deps.logger?.info('calendar:lookup', { source: 'google', events: events.length, matched: picked ? 1 : 0, attendees: picked?.attendees.length ?? 0 });
-      return { available: true, event: picked };
+      return calendarMatch(events, now, picked);
     } catch (error) {
       const reason = error instanceof GoogleCalendarError ? error.reason : 'failed';
       this.deps.logger?.warn('calendar:lookup-failed', { source: 'google', reason });
@@ -215,7 +215,7 @@ export class CalendarService {
     return { ok: true, source, now: current && checkEvent(current), next, ...(upcoming.length>2?{upcoming}:{}) };
   }
 
-  private async readEventAt(now: Date): Promise<CalendarEventSnapshot | null> {
+  private async readEventAt(now: Date): Promise<CalendarLookup> {
     try {
       const from = new Date(now.getTime()).toISOString();
       const to = new Date(now.getTime() + EVENT_LEAD_MS).toISOString();
@@ -223,10 +223,10 @@ export class CalendarService {
       const events = parseEvents(stdout);
       const picked = pickEventAt(events, now);
       this.deps.logger?.info('calendar:lookup', { events: events.length, matched: picked ? 1 : 0, attendees: picked?.attendees.length ?? 0 });
-      return picked;
+      return calendarMatch(events, now, picked);
     } catch (error) {
       this.deps.logger?.warn('calendar:lookup-failed', { reason: reasonOf(error) });
-      return null;
+      return { available: true, event: null };
     }
   }
 }
@@ -315,6 +315,14 @@ export function nextEventAfter(events: readonly HelperCalendarEvent[], now: Date
     end: new Date(Date.parse(best.event.end)).toISOString(),
     attendees: cleanAttendees(best.event.attendees),
   };
+}
+
+// A best match is useful for naming a recording. It is insufficient
+// evidence for interrupting one when multiple invitations overlap.
+function calendarMatch(events: HelperCalendarEvent[], now: Date, event: CalendarEventSnapshot | null): CalendarLookup {
+  const count = events.filter(e => !e.allDay && !e.declined &&
+    Date.parse(e.start) <= now.getTime() && Date.parse(e.end) > now.getTime()).length;
+  return { available: true, event, ...(count > 1 ? { conflict: true } : {}) };
 }
 
 /** The event a recording starting at `now` belongs to: all-day and declined
